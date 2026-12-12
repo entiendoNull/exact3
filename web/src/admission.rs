@@ -32,9 +32,35 @@ pub fn check_source(entry: &Path, source: &str) -> Vec<Diagnostic> {
         development: false,
         fragment: None,
     };
-    crate::prepare_checked(&options, &mut Default::default(), Some(&compiled))
-        .err()
-        .unwrap_or_default()
+    let Err(mut findings) =
+        crate::prepare_checked(&options, &mut Default::default(), Some(&compiled))
+    else {
+        return Vec::new();
+    };
+
+    // Published provenance includes the app directory. The check API returns
+    // paths within the app, including sources supplied by an editor overlay.
+    let root = app.canonicalize().unwrap_or_else(|_| app.to_owned());
+    let parent = root.parent().unwrap_or(&root);
+    let sources: std::collections::BTreeMap<_, _> = compiled
+        .1
+        .compiled_sources()
+        .filter_map(|(file, _)| {
+            Some((
+                file.strip_prefix(parent).ok()?,
+                file.strip_prefix(&root).ok()?,
+            ))
+        })
+        .collect();
+    for range in findings
+        .iter_mut()
+        .filter_map(|finding| finding.range.as_mut())
+    {
+        if let Some(relative) = sources.get(Path::new(&range.file)) {
+            range.file = relative.to_string_lossy().into_owned();
+        }
+    }
+    findings
 }
 
 enum Source<'a> {

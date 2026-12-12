@@ -175,6 +175,7 @@ grow = [
   [328, "Publish app-local game bundles with their relative imports and bind each canvas to its game mount."],
   [12, "Preserve explicit image decoding hints across document and live publication (LLP 1263.001 D2)."],
   [2, "Leave native writing substitutions to the browser editor (LLP 1253.000 D3)."],
+  [23, "Resolve web check ranges against compiled source files, including editor overlays."],
 ]
 
 [[piece]]
@@ -217,6 +218,7 @@ grow = [
   [105, "Follow the imported Mac TypeScript sources and package choices across live rebuilds (LLP 1199)."],
   [3, "Surface macOS reader admission failures as actionable findings (LLP 1253.002)."],
   [-3, "Collect dev watch inputs in vectors and sort the app files once per poll (LLP 1199)."],
+  [2, "Keep virtual source names when displaying host check ranges."],
 ]
 
 [[piece]]
