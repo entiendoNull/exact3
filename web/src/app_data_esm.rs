@@ -777,10 +777,15 @@ fn apply_edits(
     out
 }
 
-/// Convert a Contract positional-array value expression into the JS object/value form expected by `app.ts`.
-fn encode_arg(plan: &Plan, ty: TypesId, value: &str, depth: usize) -> Result<String, String> {
+/// Express a Contract value at a JavaScript call boundary, naming record fields by their declared type.
+pub(crate) fn encode_arg(
+    plan: &Plan,
+    ty: TypesId,
+    value: &str,
+    depth: usize,
+) -> Result<String, String> {
     if depth > 32 {
-        return Err("app.ts argument type nests deeper than 32".into());
+        return Err("JavaScript argument type nests deeper than 32".into());
     }
     let row = plan.type_(ty);
     Ok(match row.kind {

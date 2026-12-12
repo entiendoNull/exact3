@@ -1058,13 +1058,8 @@ fn lower_checked(
                         .ok_or("send arguments")?;
                     let args: Vec<_> = stack.split_off(n).into_iter().map(|a| a.js).collect();
                     let name = plan.str(exact_plan::StrId(i.args[1] as u32));
-                    if let Some((ext, op)) = plan.facts.modules.operation(name) {
-                        statements.push_str(&format!(
-                            "moduleSend({id},{},{},[{}]);",
-                            quote(ext),
-                            quote(op),
-                            args.join(",")
-                        ));
+                    if let Some(call) = plan.facts.modules.call(plan, name, &args)? {
+                        statements.push_str(&format!("moduleSend({id},{call});"));
                     } else {
                         let source = plan
                             .fetches

@@ -33,6 +33,7 @@ pub(crate) struct Selection {
     geometry: bool,
     blur: bool,
     event_commands: bool,
+    module_command: bool,
     pub(crate) scheme: bool,
     pub window: bool,
     pub(crate) open_window: bool,
@@ -140,7 +141,10 @@ pub(crate) fn selected<'a>(plan: &'a Plan) -> &'a Selection {
                 "setScheme" => seen.scheme = true,
                 "openWindow" => seen.open_window = true,
                 "postMessage" if plan.facts.worlds.enabled() => seen.post_message = true,
-                _ if plan.facts.modules.has_operation(name) => {}
+                _ if plan.facts.modules.has_operation(name) => {
+                    seen.module_command = true;
+                    seen.browser = true;
+                }
                 _ => {
                     seen.browser = true;
                     seen.dialog |= name == "showModal";
@@ -289,15 +293,11 @@ pub(crate) fn lower(
             "browserCommands.push([worldPost,{text},{target}]);"
         ));
     }
-    if let Some((ext, op)) = plan.facts.modules.operation(name) {
-        return Ok(format!(
-            "moduleCommand({},{},[{}]);",
-            crate::resource::quote(ext),
-            crate::resource::quote(op),
-            args.join(",")
-        ));
+    if let Some(call) = plan.facts.modules.call(plan, name, args)? {
+        return Ok(format!("browserCommands.push([moduleCommand,[{call}]]);"));
     }
     match (name, args) {
+        ("copyText", _) => return Err("On the web, use the clipboard package operation `writeText(text=value)`. Run `contract vocab native-module` for the import and write grant.".into()),
         ("preventDefault" | "stopPropagation", [])
             if handler.is_some_and(|site| crate::events::keyboard(site.event)) =>
         {
@@ -370,7 +370,7 @@ pub(crate) fn lower(
 
 impl Selection {
     fn ordered(&self) -> bool {
-        self.focus || self.blur || self.event_commands || self.post_message
+        self.focus || self.blur || self.event_commands || self.post_message || self.module_command
     }
 }
 
