@@ -237,6 +237,8 @@ int32_t exact_session_resize_placed(void *s, const ExactViewportSample *sample, 
 
 static ExactOwnerSample g_owner;
 static int g_owner_calls;
+static float g_owner_keyboard = -1;
+float probe_owner_keyboard(void) { return g_owner_keyboard; }
 static bool g_cover = true;
 void probe_contain(void) { g_cover = false; }
 void probe_cover(void) { g_cover = true; }
@@ -247,6 +249,10 @@ int32_t exact_session_update_owner(void *s, ExactContentOwnerId id, const ExactO
     g_owner = *sample;
     g_owner_calls++;
     return sample->cover ? 0 : 1;
+}
+int32_t exact_session_update_owner_with_keyboard(void *s, ExactContentOwnerId id, const ExactOwnerSample *sample, float keyboard) {
+    g_owner_keyboard = keyboard;
+    return exact_session_update_owner(s, id, sample);
 }
 bool exact_session_viewport_cover(void *s) {
     (void)s;
@@ -308,6 +314,7 @@ int probe_sample_calls(void);
 void probe_contain(void);
 void probe_cover(void);
 int probe_owner_calls(void);
+float probe_owner_keyboard(void);
 ExactOwnerSample probe_owner(void);
 int probe_insets_calls(void);
 ExactViewportSample probe_last_sample(void);
@@ -431,6 +438,10 @@ struct ProbeSnapshot {
     return node
   }
 }
+@MainActor func observedKeyboardOverlap(_ host: UIView) -> CGRect? {
+  (host.subviews.first { $0 is SessionView } as? SessionView)?.observed
+}
+@MainActor func usesOwnerKeyboard(_ view: SessionView) -> Bool { true }
 @MainActor func acceptsOwner(_ view: SessionView, _ route: UInt32) -> Bool { route == 1 }
 @MainActor func sceneContentDidLayoutHook(_ view: SessionView, _ content: UIView) {
   if let c = content as? SceneContent { view.scheduleOwnerReport(c) }
@@ -447,6 +458,7 @@ struct ProbeSnapshot {
 }
 
 final class SessionView: UIView {
+  var observed: CGRect?
   var scrollInsets = ViewportScrollInsets()
   var terms = ExactScrollTerms()
   var padding = ExactSafeAreaInsets()
@@ -752,12 +764,19 @@ struct FoldHostProbeMain {
     content.layoutSubviews()
     RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
     check(probe_owner_calls() > 0, "layout did not report the mounted owner")
+    check(probe_owner_keyboard() == 0, "dismissed controller keyboard \(probe_owner_keyboard()), guide \(content.keyboardLayoutGuide.layoutFrame), bounds \(content.bounds), host \(hostWindow.bounds)")
     let owner = probe_owner()
     check(owner.cover == 0 && owner.width == 390 && owner.height == 844, "owner allocation")
     check(owner.safe_area.top == 106 && owner.safe_area.bottom == 34 && owner.safe_area.left == 20 && owner.safe_area.right == 10, "owner edges")
+    view.observed = content.convert(CGRect(x:0, y:824, width:390, height:328), to:hostWindow)
+    content.layoutSubviews()
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+    check(probe_owner_keyboard() == 20, "keyboard inside the controller band was lost")
+    view.observed = .zero
     view.top = 47
     content.safeAreaInsetsDidChange()
     RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+    check(probe_owner_keyboard() == 0, "stale overlap after dismissal")
     check(probe_owner().safe_area.top == 47, "collapse at fixed bounds")
     let calls = probe_owner_calls()
     content.layoutSubviews()
@@ -948,7 +967,8 @@ struct FoldHostProbeMain {
     embedded.snapshot?.header.revision = 9
     embedded.views[11] = port
     embedded.locateScrollInset(11, under: embedded)
-    embedded.terms.keyboard.bottom = 328
+    // The placed-session report already deducted the 34-point host gap.
+    embedded.terms.keyboard.bottom = 294
     embedded.applyScrollInsets(cover:false,barChanges:[])
     check(port.contentInset.bottom == 300, "host already cleared 34 points beneath the session")
     embedded.padding.bottom = 294

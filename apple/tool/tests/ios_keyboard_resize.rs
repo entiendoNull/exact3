@@ -315,6 +315,15 @@ struct KeyboardResizeMain {
       "offscreen keyboard frame must restore full-bleed 844; got \(session.lastResize)"
     )
 
+    // A reported docked rectangle can be shallower than the safe band.
+    postKeyboard(UIResponder.keyboardWillChangeFrameNotification,
+      screenRect: CGRect(x: 0, y: 824, width: 390, height: 20))
+    check(session.lastResize.height == 824 && FoldHost.sampleKeyboardHeight(of: session) == 20,
+      "a short docked overlap must invalidate layout at fixed window size")
+    postKeyboard(UIResponder.keyboardWillHideNotification, screenRect: nil)
+    check(session.lastResize.height == 844 && FoldHost.sampleKeyboardHeight(of: session) == 0,
+      "short overlap must clear on explicit dismissal")
+
     // 7. Floating keyboard not touching the bottom edge must not clip the viewport.
     postKeyboard(
       UIResponder.keyboardWillChangeFrameNotification,

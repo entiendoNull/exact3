@@ -489,6 +489,14 @@ impl<const DATA: bool, const SELECT: u32> Session<DATA, SELECT> {
             .ok()
             .map(|h| h.action)
     }
+    /// Return the authored plan node ID mounted at `slot`, whether static or inside a region.
+    pub fn node_site(&self, slot: SlotId) -> Option<exact_plan::NodesId> {
+        self.occurrence(slot)
+            .map(|(id, _)| exact_plan::NodesId(*id))
+            .or_else(|| self.mounted.node(slot))
+            .or_else(|| self.core.declaration(slot).map(exact_plan::NodesId))
+    }
+
     fn occurrence(&self, id: SlotId) -> Option<&(u32, Context<Value>)> {
         let r = self.state.as_ref()?.region.as_ref()?;
         let key = self.core.repeated_row(id)?.fields().first()?;
