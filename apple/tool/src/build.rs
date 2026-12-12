@@ -125,7 +125,7 @@ include!("build/archive_recipes.rs");
 pub mod account_origin;
 mod auth;
 mod canvas;
-mod delivery;
+pub mod delivery;
 pub mod native_views;
 mod sdui;
 mod world;
@@ -173,6 +173,7 @@ use publication::{plist, plist_for_world};
 pub use scene_headers::scene_headers;
 pub use swift_hooks::{
     emit_image_loader_hooks, emit_row_raster_list_links, scene_catalogue, TIER2_TEXT_C_HEADER,
+    WORKER_ENGINE_C_HEADER,
 };
 pub mod resident;
 pub mod seed_patches;
@@ -668,6 +669,8 @@ fn build_at(
         }
         image_control_hit =
             images && (resident.is_some() || crate::selection::image_control_hit(&plan));
+        let image_edges =
+            images && (resident.is_some() || dynamic_core || images::uses_edges(&plan));
         image_load =
             images && ((resident.is_some() && !canvas) || images::plan_uses_image_load(&plan));
         accessibility =
@@ -1177,6 +1180,7 @@ fn build_at(
             vectors,
             hrefs,
             images,
+            image_edges,
             image_load,
             video,
             native_views,

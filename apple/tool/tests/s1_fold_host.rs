@@ -436,6 +436,11 @@ struct ProbeSnapshot {
   if let c = content as? SceneContent { view.scheduleOwnerReport(c) }
 }
 @MainActor func refreshScrollTerms(_ view: SessionView) { view.applyReportedInsets() }
+@MainActor func usesScrollPadding(_ view: SessionView) -> Bool { true }
+@MainActor func scrollPaddingHook(_ view: SessionView, _ revision: UInt64, _ node: UInt32) -> ExactScrollClearance? {
+  guard revision == 9 && node == 11 else { return nil }
+  return ExactScrollClearance(padding: view.used ?? view.padding, credit: view.padding)
+}
 @MainActor func usesScrollTerms(_ view: SessionView) -> Bool { true }
 @MainActor func scrollTermsHook(_ view: SessionView, _ revision: UInt64, _ node: UInt32) -> ExactScrollTerms? {
   revision == 9 && node == 11 ? view.terms : nil
@@ -444,6 +449,8 @@ struct ProbeSnapshot {
 final class SessionView: UIView {
   var scrollInsets = ViewportScrollInsets()
   var terms = ExactScrollTerms()
+  var padding = ExactSafeAreaInsets()
+  var used: ExactSafeAreaInsets?
   var views: [UInt32: UIView] = [:]
   var snapshot: ProbeSnapshot? = ProbeSnapshot()
   var entryByNode: [UInt32: ProbeEntry] = [7: ProbeEntry()]
@@ -810,6 +817,16 @@ struct FoldHostProbeMain {
       check(writes == (native.contentWrites, native.indicatorWrites), "moving native edge rewrote insets")
     }
     let paid = native.safeAreaInsets.top
+    session.padding.top = 4
+    session.applyReportedInsets()
+    check(native.adjustedContentInset.top == paid - 1, "document padding cleared twice")
+    check(native.verticalScrollIndicatorInsets == .zero, "padding changed the automatic indicator")
+    let writes = native.contentWrites
+    session.applyReportedInsets()
+    check(native.contentWrites == writes, "unchanged padding rewrote insets")
+    session.padding.top = 0
+    session.applyReportedInsets()
+    check(native.contentInset.top == 3, "removing padding lost the app contribution")
     session.terms.overlap.top = Float(paid + 15)
     session.applyReportedInsets()
     check(native.contentInset.top == 18 && native.adjustedContentInset.top == paid + 18,
@@ -835,6 +852,75 @@ struct FoldHostProbeMain {
     check(native.contentInsetAdjustmentBehavior == .never && !native.automaticallyAdjustsScrollIndicatorInsets,
       "manual adjustment was overridden")
     nativeWindow.isHidden = true
+
+    // The document can absorb all keyboard clearance. The final row
+    // should follow the keyboard only when the user was at the end.
+    let typing = SessionView(frame:.zero)
+    typing.snapshot?.header.revision = 9
+    let messages = UIScrollView(frame:CGRect(x:0,y:0,width:360,height:400))
+    messages.contentSize = CGSize(width:1000,height:1000)
+    typing.views[11] = messages
+    typing.locateScrollInset(11, under:typing)
+    for start: CGFloat in [500,600] {
+      messages.contentOffset = CGPoint(x: start + 40, y:start)
+      for height: CGFloat in [280,0] {
+        let saved = ViewportScrollInsets.Position(messages)
+        typing.terms.keyboard.bottom = Float(height)
+        typing.padding.bottom = Float(height)
+        typing.terms.overlap.right = Float(height / 10)
+        typing.padding.right = Float(height / 10)
+        messages.contentSize = CGSize(width:1000 + height / 10,height:1000 + height)
+        typing.applyReportedInsets([11:saved])
+        let expected = start == 600 ? CGPoint(x:640 + height / 10, y:600 + height) : CGPoint(x:540,y:500)
+        check(messages.contentOffset == expected, "trailing padding lost the reading position")
+        check(messages.contentInset == .zero, "fully credited keyboard changed content insets")
+        check(messages.verticalScrollIndicatorInsets.bottom == height, "keyboard obscured the indicator")
+      }
+    }
+
+    // A style switch can change which edge is paying while leaving all
+    // document frames unchanged. Only the native inset should move.
+    let same = SessionView(frame:.zero)
+    same.snapshot?.header.revision = 9
+    let middle = UIScrollView(frame:CGRect(x:0,y:0,width:360,height:400))
+    middle.contentSize = CGSize(width:1000,height:1000)
+    same.views[11] = middle
+    same.locateScrollInset(11, under:same)
+    same.terms.overlap.top = 32
+    same.terms.overlap.left = 32
+    same.used = same.terms.overlap
+    same.applyReportedInsets()
+    let marker = UIView(frame:CGRect(x:532,y:532,width:20,height:20))
+    middle.addSubview(marker)
+    middle.contentOffset = CGPoint(x:500,y:500)
+    for amount: Float in [32,0,32] {
+      same.padding.top = amount
+      same.padding.left = amount
+      same.applyReportedInsets()
+      check(middle.contentInset.top == CGFloat(32 - amount), "unchanged padding lost the source switch")
+      check(marker.frame.origin.x - middle.contentOffset.x == 32 &&
+        marker.frame.origin.y - middle.contentOffset.y == 32, "equal padding moved the reader")
+    }
+
+    // Removing a 32-point inset as another 8 points of content disappear can shorten
+    // both final ranges beyond the saved reading position.
+    let adjusted = SessionView(frame:.zero)
+    let reader = UIScrollView(frame: CGRect(x:0,y:0,width:360,height:400))
+    reader.contentSize = CGSize(width:1000,height:1000)
+    adjusted.views[11] = reader
+    adjusted.snapshot?.header.revision = 9
+    adjusted.locateScrollInset(11, under: adjusted)
+    adjusted.terms.overlap.top = 32
+    adjusted.terms.overlap.left = 32
+    adjusted.padding.top = 32
+    adjusted.padding.left = 32
+    adjusted.applyReportedInsets()
+    reader.contentOffset = CGPoint(x:636,y:596)
+    let saved = ViewportScrollInsets.Position(reader)
+    reader.contentSize = CGSize(width:960,height:960)
+    adjusted.padding = ExactSafeAreaInsets()
+    adjusted.applyReportedInsets([11:saved])
+    check(reader.contentOffset == CGPoint(x:600,y:560), "reader outside final range")
 
     let port = UIScrollView(frame: CGRect(x:0,y:0,width:360,height:400))
     port.contentSize = CGSize(width:360,height:1000)
@@ -865,6 +951,11 @@ struct FoldHostProbeMain {
     embedded.terms.keyboard.bottom = 328
     embedded.applyScrollInsets(cover:false,barChanges:[])
     check(port.contentInset.bottom == 300, "host already cleared 34 points beneath the session")
+    embedded.padding.bottom = 294
+    embedded.applyScrollInsets(cover:false,barChanges:[])
+    check(port.contentInset.bottom == 6, "keyboard padding counted twice")
+    check(port.verticalScrollIndicatorInsets.bottom == 296, "padding consumed the indicator clearance")
+    embedded.padding.bottom = 0
     embedded.terms.keyboard.bottom = 0
     embedded.applyScrollInsets(cover:false,barChanges:[])
     embedded.removeFromSuperview()

@@ -11,9 +11,30 @@ import Foundation
 /// - Never touches `field.alignment` / `placeholderString` while `currentEditor() != nil` without
 ///   preserving editing state, and clamps selection ranges after `makeFirstResponder`.
 
+extension NSTextView {
+  func applySubstitutionHints(correctionOff: Bool, spellingOff: Bool) {
+    let allowCorrection = !correctionOff
+    let allowSpelling = !spellingOff
+    isAutomaticTextReplacementEnabled = allowCorrection
+    isAutomaticQuoteSubstitutionEnabled = allowCorrection
+    isAutomaticDashSubstitutionEnabled = allowCorrection
+    isAutomaticSpellingCorrectionEnabled = allowCorrection && allowSpelling
+    isContinuousSpellCheckingEnabled = allowSpelling
+  }
+}
+
 /// Custom cell snapping single-line baseline to backing pixels so focus does not shift text
 /// upward by 0.5–1 pt on Retina displays (`Exact2 #3902`, `Trap 13`).
 final class SceneTextFieldCell: NSTextFieldCell {
+  // The first keystroke can precede controlTextDidBeginEditing.
+  override func setUpFieldEditorAttributes(_ textObj: NSText) -> NSText {
+    let editor = super.setUpFieldEditorAttributes(textObj)
+    if let field = controlView as? SceneTextField, let view = editor as? NSTextView {
+      field.applyEditorSubstitutionHints(to: view)
+    }
+    return editor
+  }
+
   private func snappedTextRect(forBounds rect: NSRect) -> NSRect {
     let scale = controlView?.window?.backingScaleFactor ?? 2.0
     let textH = cellSize(forBounds: NSRect(x: 0, y: 0, width: max(1, rect.width), height: 1000))
@@ -153,19 +174,10 @@ final class SceneTextField: NSTextField, NSTextFieldDelegate {
   }
 
   func applyEditorSubstitutionHints(to editor: NSTextView) {
-    let allowCorrection = !correctionOff
-    let allowSpelling = !spellingOff
-    editor.isAutomaticTextReplacementEnabled = allowCorrection
-    editor.isAutomaticQuoteSubstitutionEnabled = allowCorrection
-    editor.isAutomaticDashSubstitutionEnabled = allowCorrection
-    editor.isAutomaticSpellingCorrectionEnabled = allowCorrection && allowSpelling
-    editor.isContinuousSpellCheckingEnabled = allowSpelling
+    editor.applySubstitutionHints(correctionOff: correctionOff, spellingOff: spellingOff)
   }
 
   func controlTextDidBeginEditing(_ obj: Notification) {
-    if let editor = currentEditor() as? NSTextView {
-      applyEditorSubstitutionHints(to: editor)
-    }
     editingStartValue = activeEditor?.string ?? stringValue
     host?.flushPendingFocusOut()
     host?.deliverFieldFocus(nodeId: nodeId, focused: true)
@@ -258,6 +270,7 @@ final class SceneTextAreaView: NSTextView {
     isVerticallyResizable = true
     isHorizontallyResizable = false
     autoresizingMask = [.width]
+    placeholderField.setAccessibilityElement(false)
     placeholderField.isEditable = false
     placeholderField.isSelectable = false
     placeholderField.isBordered = false
@@ -281,16 +294,6 @@ final class SceneTextAreaView: NSTextView {
     placeholderField.textColor = resolved
     placeholderField.font = font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
     syncPlaceholderVisibility()
-  }
-
-  func applySubstitutionHints(correctionOff: Bool, spellingOff: Bool) {
-    let allowCorrection = !correctionOff
-    let allowSpelling = !spellingOff
-    isAutomaticTextReplacementEnabled = allowCorrection
-    isAutomaticQuoteSubstitutionEnabled = allowCorrection
-    isAutomaticDashSubstitutionEnabled = allowCorrection
-    isAutomaticSpellingCorrectionEnabled = allowCorrection && allowSpelling
-    isContinuousSpellCheckingEnabled = allowSpelling
   }
 
   func syncPlaceholderVisibility() {
@@ -320,29 +323,61 @@ final class SceneTextAreaView: NSTextView {
 
   override var undoManager: UndoManager? { editorUndo }
 
-  @objc func undo(_ sender: Any?) {
-    guard editorUndo.canUndo else { return }
-    editorUndo.undo()
-    pendingValue = nil
-    lastAuthoredValue = string
-    if !changeOnly {
-      host?.deliverFieldText(nodeId: nodeId, value: string)
+  private var acceptsHistory: Bool { isEditable && !hasMarkedText() && !writingValue }
+
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+    guard modifiers == .command || modifiers == [.command, .shift],
+      event.charactersIgnoringModifiers?.lowercased() == "z"
+    else { return super.performKeyEquivalent(with: event) }
+    // A window can ask every child about a key equivalent. Only the focused editor may consume it.
+    guard let window, window.firstResponder === self,
+      NSApp.keyWindow == nil || NSApp.keyWindow === window,
+      event.window == nil || event.window === window, acceptsHistory
+    else { return false }
+    if modifiers.contains(.shift) {
+      guard editorUndo.canRedo else { return false }
+      redo(nil)
+    } else {
+      guard editorUndo.canUndo else { return false }
+      undo(nil)
     }
+    return true
+  }
+
+  override func keyDown(with event: NSEvent) {
+    let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+    if event.keyCode == 48 && (modifiers == .control || modifiers == [.control, .shift]) {
+      if modifiers.contains(.shift) {
+        window?.selectKeyView(preceding: self)
+      } else {
+        window?.selectKeyView(following: self)
+      }
+      return
+    }
+    super.keyDown(with: event)
+  }
+
+  private func applyHistory(_ apply: () -> Void) {
+    // TextKit can mutate the storage without calling didChangeText. Publish once either way.
+    writingValue = true
+    apply()
+    writingValue = false
+    syncPlaceholderVisibility()
+    publishEdit()
+  }
+
+  @objc func undo(_ sender: Any?) {
+    if acceptsHistory && editorUndo.canUndo { applyHistory(editorUndo.undo) }
   }
 
   @objc func redo(_ sender: Any?) {
-    guard editorUndo.canRedo else { return }
-    editorUndo.redo()
-    pendingValue = nil
-    lastAuthoredValue = string
-    if !changeOnly {
-      host?.deliverFieldText(nodeId: nodeId, value: string)
-    }
+    if acceptsHistory && editorUndo.canRedo { applyHistory(editorUndo.redo) }
   }
 
   override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-    if item.action == #selector(undo(_:)) { return editorUndo.canUndo }
-    if item.action == #selector(redo(_:)) { return editorUndo.canRedo }
+    if item.action == #selector(undo(_:)) { return acceptsHistory && editorUndo.canUndo }
+    if item.action == #selector(redo(_:)) { return acceptsHistory && editorUndo.canRedo }
     return super.validateUserInterfaceItem(item)
   }
 
@@ -359,6 +394,10 @@ final class SceneTextAreaView: NSTextView {
       return
     }
     let prev = selectedRange()
+    // A reused editor can now represent a different note. A normal edit echo returned above.
+    breakUndoCoalescing()
+    editorUndo.removeAllActions()
+    editingStartValue = value
     writingValue = true
     string = value
     let len = (value as NSString).length
@@ -372,6 +411,10 @@ final class SceneTextAreaView: NSTextView {
     super.didChangeText()
     syncPlaceholderVisibility()
     guard !writingValue, !hasMarkedText() else { return }
+    publishEdit()
+  }
+
+  private func publishEdit() {
     pendingValue = nil
     lastAuthoredValue = string
     if !changeOnly {
@@ -433,7 +476,12 @@ final class SceneTextAreaScroll: NSScrollView {
   override func layout() {
     super.layout()
     let clipSize = contentView.bounds.size
-    if clipSize.width > 0 && textArea.frame.width != clipSize.width {
+    if clipSize.width > 0 && clipSize.height > 0 {
+      textArea.minSize = NSSize(width: 0, height: clipSize.height)
+    }
+    if clipSize.width > 0
+      && (textArea.frame.width != clipSize.width || textArea.frame.height < clipSize.height)
+    {
       textArea.setFrameSize(
         NSSize(width: clipSize.width, height: max(clipSize.height, textArea.frame.height)))
     }
@@ -581,4 +629,10 @@ extension SessionView {
   func noteFieldBlur(_ nodeId: UInt32) {
     pendingFocusOutNode = nodeId
   }
+}
+
+/// AppKit installs one shared NSTextView while editing single-line fields. The first
+/// responder covers both that editor and a multiline field without scanning any views.
+func macWorkspaceComposing(_ host: SessionView) -> Bool {
+  (host.window?.firstResponder as? NSTextView)?.hasMarkedText() == true
 }

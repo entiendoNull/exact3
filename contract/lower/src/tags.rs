@@ -436,6 +436,7 @@ pub fn attr(name: &str) -> Option<AttrTarget> {
         return Some(target);
     }
     Some(match name {
+        "-exact-safe-area-extend" => AttrTarget::Prop(PropId::SafeAreaExtend),
         "datetime" => AttrTarget::Prop(PropId::Datetime),
         "format" => AttrTarget::Prop(PropId::TimeFormat),
         "start" => AttrTarget::Prop(PropId::Start),
