@@ -8,6 +8,23 @@ fn emit_tier2_selects_per_plan_solver_driver_and_shared_predicate_matches() {
     )
     .unwrap();
     assert!(exact_core_link::needs_tier2_text(&block_tier2));
+    // Android asks several questions of the same plan. Keep their order and the promotion reason.
+    let dir = std::env::temp_dir().join(format!("exact-core-tier2-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("app.plan");
+    std::fs::write(&path, block_tier2.encode()).unwrap();
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_exact-core-link"))
+        .args(["--has-images", "--tier2-text", "--has-video"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(result.stdout, b"0 1 0\n");
+    assert!(String::from_utf8(result.stderr)
+        .unwrap()
+        .contains("balance"));
+
     let block_links = exact_core_link::emit_tier2(&block_tier2).unwrap();
     assert!(
         block_links.contains("exact_core_layout::driver_block_tier2"),
