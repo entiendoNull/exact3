@@ -299,11 +299,9 @@ export async function bundleJs(entry, sources, { minify = true, marks = false } 
     return { main: chunks.find(c => c.isEntry), chunks };
   } finally { await b.close(); }
 }
-export function bundleScripts(sources, { embed, heard, minify }) {
-  const entries = [embed ? ['./host.mjs', './embed.mjs'] : './host.mjs', './worker.mjs'];
-  if (heard) entries.push('./worklet.mjs');
-  return Promise.all(entries.map(entry => bundleJs(entry, sources, { minify })));
-}
+export const bundleScripts = (sources, { embed, heard, minify }) => Promise.all([
+  embed ? ['./host.mjs', './embed.mjs'] : './host.mjs', './worker.mjs', ...(heard ? ['./worklet.mjs'] : []),
+].map(entry => bundleJs(entry, sources, { minify })));
 export function stripRingFixture(source) {
   const out = source.replace('\n  #module;\n', '\n').replace(/\n  \/\*\*[^*]*\*\/\n  async encode_fixture\([^)]*\) \{[\s\S]*?\n  \}\n/, '\n');
   assert(out !== source && !out.includes('encode_fixture') && !out.includes('fixture.wasm'), 'ring.mjs encode_fixture strip missed; fix: update stripRingFixture');
@@ -653,14 +651,11 @@ export async function build(argv = process.argv) {
   assert.equal(Object.keys(refusals).length, tables.reduce((n, t) => n + Object.keys(t).length, 0), 'refusal codes are unique across crates');
   if (heard) refusals.names = JSON.parse(await run(['cargo', 'run', '--manifest-path', place.manifest, '-p', game.package, '--example', 'sounds', '--quiet'], schemaEnv));
   await writeFile(`${dist}/refusals.json`, JSON.stringify(refusals));
-  const baseSources = {
-    './schema.mjs': shapes + (game.embed && !bridge ? '\nexport const publications = {};\n' : '\n'), './protocol.mjs': protocol(messages),
-    './host.mjs': await readFile('game/web/host.mjs', 'utf8'), './worker.mjs': await readFile('game/web/worker.mjs', 'utf8'),
-    './refusal.mjs': await readFile('game/web/refusal.mjs', 'utf8'), './wire.mjs': await readFile('game/web/wire.mjs', 'utf8'),
-    './record.mjs': await readFile('game/web/record.mjs', 'utf8'),
-    './ring/ring.mjs': await readFile('gpu/ring/ring.mjs', 'utf8'), './ring/command-reader.mjs': await readFile('gpu/ring/command-reader.mjs', 'utf8'),
-    './ring/reply-schema.mjs': await readFile('gpu/ring/reply-schema.mjs', 'utf8'), './ring/shared/replies.mjs': await readFile('gpu/web/shared/replies.mjs', 'utf8'),
-  };
+  const baseSources = { './schema.mjs': shapes + (game.embed && !bridge ? '\nexport const publications = {};\n' : '\n'),
+    './protocol.mjs': protocol(messages) };
+  for (const name of ['host', 'worker', 'refusal', 'wire', 'record']) baseSources[`./${name}.mjs`] = await readFile(`game/web/${name}.mjs`, 'utf8');
+  for (const name of ['ring', 'command-reader', 'reply-schema']) baseSources[`./ring/${name}.mjs`] = await readFile(`gpu/ring/${name}.mjs`, 'utf8');
+  baseSources['./ring/shared/replies.mjs'] = await readFile('gpu/web/shared/replies.mjs', 'utf8');
   const omitted = Object.entries(schemaValues?.publications ?? {}).filter(([, shape]) => publication(shape).plain === null).map(([name]) => name);
   baseSources['./worker.mjs'] = baseSources['./worker.mjs'].replace('OMITTED_PUBLICATIONS', JSON.stringify(omitted));
   if (game.embed) baseSources['./plain.mjs'] = await readFile('game/web/plain.mjs', 'utf8');
