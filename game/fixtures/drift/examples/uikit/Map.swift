@@ -9,11 +9,14 @@ private struct Dot {
 private final class Picture {
   var dots: [Dot] = []
 
-  init() {
-    drift_preview(Unmanaged.passUnretained(self).toOpaque()) { context, x, y, cell in
-      let picture = Unmanaged<Picture>.fromOpaque(context!).takeUnretainedValue()
-      picture.dots.append(Dot(x: CGFloat(x), y: CGFloat(y), cell: Int(cell)))
-    }
+  static let copy: DriftDraw = { context, x, y, cell in
+    let picture = Unmanaged<Picture>.fromOpaque(context!).takeUnretainedValue()
+    picture.dots.append(Dot(x: CGFloat(x), y: CGFloat(y), cell: Int(cell)))
+  }
+
+  func replace<T>(_ read: (UnsafeMutableRawPointer, DriftDraw) -> T) -> T {
+    dots.removeAll(keepingCapacity: true)
+    return read(Unmanaged.passUnretained(self).toOpaque(), Self.copy)
   }
 }
 
@@ -32,6 +35,16 @@ final class MapView: UIView {
   }
 
   required init?(coder: NSCoder) { nil }
+
+  func preview(_ level: Int) {
+    picture.replace { drift_preview(UInt8(level), $0, $1) }
+    setNeedsDisplay()
+  }
+
+  func publish(_ run: OpaquePointer) {
+    picture.replace { drift_picture(run, $0, $1) }
+    setNeedsDisplay()
+  }
 
   override func draw(_ rect: CGRect) {
     guard let context = UIGraphicsGetCurrentContext() else { return }
@@ -65,13 +78,18 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   var window: UIWindow?
+  private var game: GameController?
+
+  func sceneDidBecomeActive(_ scene: UIScene) { game?.sceneActive(true) }
+  func sceneWillResignActive(_ scene: UIScene) { game?.sceneActive(false) }
+  func sceneDidDisconnect(_ scene: UIScene) { game?.sceneActive(false) }
 
   func scene(
     _ scene: UIScene, willConnectTo session: UISceneSession,
     options: UIScene.ConnectionOptions
   ) {
     guard let scene = scene as? UIWindowScene else { return }
-    let root = UIViewController()
+    var root = UIViewController()
     root.view.backgroundColor = .black
     do {
       guard let url = Bundle.main.url(forResource: "Palette", withExtension: "json") else {
@@ -81,21 +99,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       guard colors.count == 3, colors.allSatisfy({ $0.count == 3 }) else {
         throw CocoaError(.fileReadCorruptFile)
       }
-      let map = MapView(
+      let controller = GameController(
         palette: colors.map {
           UIColor(
             red: CGFloat($0[0]) / 255, green: CGFloat($0[1]) / 255,
             blue: CGFloat($0[2]) / 255, alpha: 1)
         })
-      map.translatesAutoresizingMaskIntoConstraints = false
-      root.view.addSubview(map)
-      let safe = root.view.safeAreaLayoutGuide
-      NSLayoutConstraint.activate([
-        map.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
-        map.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
-        map.topAnchor.constraint(equalTo: safe.topAnchor),
-        map.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
-      ])
+      game = controller
+      root = controller
     } catch {
       let message = UILabel()
       message.text = "Cannot open the Drift palette: \(error.localizedDescription)"
