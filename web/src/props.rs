@@ -133,6 +133,8 @@ pub(crate) const fn disposition(id: PropId) -> Disposition {
         P::AccessibilityPosInSet => Attribute("aria-posinset", Printer::Number, Target::Any),
         P::AccessibilitySetSize => Attribute("aria-setsize", Printer::Number, Target::Any),
         P::ImageSource => Attribute("src", Printer::Image, Target::Image),
+        P::Decoding => Attribute("decoding", Printer::String, Target::Image),
+        P::SafeAreaExtend => Inert("the browser paints the image within its authored box"),
         P::Loading => Attribute("loading", Printer::String, Target::Image),
         P::Fetchpriority => Attribute("fetchpriority", Printer::String, Target::Image),
         P::Placeholder => Attribute("placeholder", Printer::String, Target::Input),
@@ -142,6 +144,8 @@ pub(crate) const fn disposition(id: PropId) -> Disposition {
         P::Autocapitalize => Attribute("autocapitalize", Printer::String, Target::Input),
         P::Autocorrect => Attribute("autocorrect", Printer::String, Target::Input),
         P::Spellcheck => Attribute("spellcheck", Printer::String, Target::Input),
+        P::SmartQuotes | P::SmartDashes | P::TextReplacement =>
+            Inert("the browser controls text substitutions in its editor"),
         P::Accept => Attribute("accept", Printer::String, Target::Input),
         P::Min => Attribute("min", Printer::String, Target::Input),
         P::Max => Attribute("max", Printer::String, Target::Value),
@@ -1097,7 +1101,12 @@ pub(crate) fn expression_scoped(
             _ => "",
         };
         let dims = crate::img_dims::js_attrs(plan, site, tag);
-        out = format!("{loading}decoding:'async',{dims}{out}");
+        let decoding = if has_prop(plan, site, PropId::Decoding) {
+            ""
+        } else {
+            "decoding:'async',"
+        };
+        out = format!("{loading}{decoding}{dims}{out}");
     }
     if id == PropId::AccessibilityLabel && tag == "img" {
         out = out.replacen("'aria-label':", "alt:", 1);
@@ -1392,7 +1401,12 @@ pub(crate) fn attribute_at(
             _ => "",
         };
         let dims = crate::img_dims::html_attrs(plan, site, tag);
-        out = format!("{loading} decoding=\"async\"{dims}{out}");
+        let decoding = if has_prop(plan, site, PropId::Decoding) {
+            ""
+        } else {
+            " decoding=\"async\""
+        };
+        out = format!("{loading}{decoding}{dims}{out}");
     }
     if id == PropId::AccessibilityLabel && tag == "img" {
         out = out.replacen(" aria-label=", " alt=", 1);

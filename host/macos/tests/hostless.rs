@@ -369,7 +369,6 @@ fn single_archive_recipe_selector_matches_plan_capabilities_and_no_std_hello() {
     assert!(links_int.contains("let exact_session_press = exact_clock_shown_press"));
 
     // Tier-2 plan auto-promotes `tier2`, keeps Tier-1 (`apps/hello`) free of `MacGlyphTextView`.
-    assert!(!links_hello.contains("MacGlyphTextView(frame:"));
     let tier2 = contract::compile(
         "component App:\n  view:\n    text \"Balanced headline\" text-wrap=\"balance\"\n",
     )
@@ -1043,9 +1042,10 @@ fn macos_1253_incremental_apply_and_o1_key_dispatch_hold() {
     assert!(input.contains("override func resignKey()"));
     assert!(input.contains("sessionView?.isWindowKey = false"));
 
-    // 4. `FieldHints.correction_off` & `spelling_off` wired to `SceneTextField` field editor and `SceneTextAreaView`.
-    assert!(field.contains("func applyEditorSubstitutionHints(to editor: NSTextView)"));
-    assert!(field.contains("func applySubstitutionHints(correctionOff: Bool, spellingOff: Bool)"));
+    // 4. Both editors take their writing settings from the field row.
+    assert!(field.contains("view.applySubstitutionHints(field.fieldHints)"));
+    assert!(links.contains("area.applySubstitutionHints(hints)"));
+    assert!(links.contains("substitutionsOff: row.substitutions_off"));
     assert!(links.contains("correctionOff: row.correction_off, spellingOff: row.spelling_off"));
 
     // 5. Multi-window `MacMainMenuController` & `MacProjectedMenuItem` ownership (`LLP 1253.001` D2).

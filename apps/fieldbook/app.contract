@@ -564,6 +564,7 @@ component Fieldbook:
           row(gap=6, align-items="center"):
             input(
               type="search", value=query, input=setQuery, readonly=locked,
+              autocorrect="off", spellcheck=false,
               placeholder="Search title, body, tags…",
               aria-label="Search notes",
               flex=1, height=30, padding="0px 10px",
@@ -813,7 +814,8 @@ component Fieldbook:
             row(align-items="center", gap=8):
               text("Tags:", font-size=12, font-weight=600, color="light-dark(#8A857C, #7A7F8A)")
               input(
-                value=currentTags, input=editTags, readonly=editorLocked,
+                value=currentTags, input=editTags, readonly=editorLocked, spellcheck=false,
+                -exact-smart-dashes=false, -exact-text-replacement=false,
                 placeholder="Add tags, separated by commas",
                 aria-label="Tags",
                 flex=1, height=26,
@@ -896,6 +898,7 @@ component Fieldbook:
               for noteId in [activeId] key=noteId:
                 textarea(
                   value=currentBody, input=editBody, readonly=editorLocked,
+                  -exact-smart-quotes=false,
                   placeholder="Write in plain text or Markdown…",
                   aria-label="Note body",
                   width="100%", flex=1,
@@ -961,7 +964,8 @@ component Fieldbook:
           column(gap=6):
             text("Tags (optional)", font-size=12, font-weight=600, color="light-dark(#5C5850, #B4B8C2)")
             input(
-              value=newTags, input=setNewTags, submit=createEntry,
+              value=newTags, input=setNewTags, submit=createEntry, spellcheck=false,
+              -exact-smart-dashes=false, -exact-text-replacement=false,
               placeholder="travel, ideas",
               aria-label="New note tags",
               width="100%", height=30, padding="0px 10px", box-sizing="border-box",

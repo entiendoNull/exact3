@@ -7,6 +7,30 @@ struct MacKeyChord: Hashable {
   let key: String
   let modifiers: NSEvent.ModifierFlags
 
+  // AppKit matches the resulting printable character. Only the authored
+  // spelling needs translation. An event already carries the layout's glyph.
+  private static let shifted = Dictionary(
+    uniqueKeysWithValues: zip(
+      "`1234567890-=[]\\;',./".map(String.init), "~!@#$%^&*()_+{}|:\"<>?".map(String.init)))
+
+  private init(key: String, modifiers: NSEvent.ModifierFlags) {
+    if modifiers.contains(.shift), let character = key.first,
+      (33...126).contains(character.asciiValue ?? 0) || character.isLowercase,
+      key.uppercased().count == 1
+    {
+      self.key = key.uppercased()
+      self.modifiers = modifiers.subtracting(.shift)
+    } else {
+      self.key = key
+      self.modifiers = modifiers
+    }
+  }
+
+  var belongsToEditor: Bool {
+    if modifiers.intersection([.command, .control]).isEmpty { return true }
+    return modifiers == .command && ["a", "c", "v", "x", "z", "Z"].contains(key)
+  }
+
   func hash(into hasher: inout Hasher) {
     hasher.combine(key)
     hasher.combine(modifiers.rawValue)
@@ -41,7 +65,8 @@ struct MacKeyChord: Hashable {
       default: return nil
       }
     }
-    return MacKeyChord(key: key, modifiers: modifiers)
+    let glyph = modifiers.contains(.shift) ? shifted[key] ?? key : key
+    return MacKeyChord(key: glyph, modifiers: modifiers)
   }
 
   private static func logicalKey(_ name: Substring) -> String? {
@@ -101,8 +126,7 @@ struct MacProjectedMenuItem: Equatable {
   let menuTitle: String
   let title: String
   let nodeId: UInt32
-  let keyEquivalent: String
-  let modifiers: NSEvent.ModifierFlags
+  let chord: MacKeyChord?
   let enabled: Bool
   let checked: Bool
   let startsSection: Bool
@@ -145,6 +169,8 @@ final class MacMenuHost: NSObject, NSMenuDelegate {
   private var installedTopLevelItems: [NSMenuItem] = []
   private var insertedCommands: [NSMenuItem] = []
   private var documentCommands: [NSMenuItem] = []
+  private var editorKeys: [(command: NSMenuItem, standard: NSMenuItem?, key: String)] = []
+  private var editorOwnsKeys = true
   private var activeContextMenu: NSMenu?
 
   var isTracking: Bool { trackingCount > 0 }
@@ -165,6 +191,7 @@ final class MacMenuHost: NSObject, NSMenuDelegate {
     guard let mainMenu = NSApp?.mainMenu else { return }
     removeProjectedMenusFromMainMenu()
     guard !projectedItems.isEmpty else { return }
+    let edit = mainMenu.items.first { $0.submenu?.title == "Edit" }?.submenu?.items ?? []
     var sections: [(String, [MacProjectedMenuItem])] = []
     var indexByTitle: [String: Int] = [:]
     for entry in projectedItems {
@@ -222,8 +249,15 @@ final class MacMenuHost: NSObject, NSMenuDelegate {
         if offset > 0 && entry.startsSection { insert(.separator()) }
         let item = NSMenuItem(
           title: entry.title, action: #selector(handleProjectedMenuItem(_:)),
-          keyEquivalent: entry.keyEquivalent)
-        item.keyEquivalentModifierMask = entry.modifiers
+          keyEquivalent: entry.chord?.key ?? "")
+        item.keyEquivalentModifierMask = entry.chord?.modifiers ?? []
+        if let chord = entry.chord, chord.belongsToEditor {
+          let standard = edit.first {
+            $0.keyEquivalent == chord.key && $0.keyEquivalentModifierMask == chord.modifiers
+          }
+          item.keyEquivalent = ""
+          editorKeys.append((item, entry.enabled ? standard : nil, chord.key))
+        }
         item.target = self
         item.tag = Int(entry.nodeId)
         item.isEnabled = entry.enabled
@@ -241,10 +275,26 @@ final class MacMenuHost: NSObject, NSMenuDelegate {
       mainMenu.insertItem(topItem, at: slot ?? mainMenu.numberOfItems)
       installedTopLevelItems.append(topItem)
     }
+    syncEditorKeys()
+  }
+
+  // AppKit also tries the menu after the window declines a keystroke.
+  // Remove the equivalent while editing, keeping the action clickable.
+  @MainActor
+  func syncEditorKeys(restoring: Bool = false) {
+    let native = restoring || host?.window?.firstResponder is NSTextView
+    guard native != editorOwnsKeys else { return }
+    editorOwnsKeys = native
+    for (command, standard, key) in editorKeys {
+      standard?.keyEquivalent = native ? key : ""
+      command.keyEquivalent = native ? "" : key
+    }
   }
 
   @MainActor
   func removeProjectedMenusFromMainMenu() {
+    syncEditorKeys(restoring: true)
+    editorKeys.removeAll(keepingCapacity: true)
     guard let mainMenu = NSApp?.mainMenu else {
       installedTopLevelItems.removeAll(keepingCapacity: true)
       return
@@ -328,11 +378,7 @@ final class MacMenuHost: NSObject, NSMenuDelegate {
     guard host.isWindowKey, event.window == nil || event.window === host.window else {
       return false
     }
-    if host.window?.firstResponder is NSTextView {
-      // Text input, Option characters and undo/redo belong to the editor.
-      if chord.modifiers.intersection([.command, .control]).isEmpty { return false }
-      if chord.modifiers.subtracting(.shift) == .command && chord.key == "z" { return false }
-    }
+    if host.window?.firstResponder is NSTextView && chord.belongsToEditor { return false }
     for id in nodes {
       guard let node = snapshot.node(id), !snapshot.inert(id),
         (node.flags & SceneFlag.disabled) == 0

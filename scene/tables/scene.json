@@ -1997,6 +1997,15 @@
           "0 platform default, otherwise kernel ObjectFit discriminant plus one"
         ],
         [
+          "extend",
+          "u32",
+          [
+            0,
+            15
+          ],
+          "LLP 1263.001 D2. Paint beyond the sharp box at the top, right, bottom and left edges (bits 0 through 3)."
+        ],
+        [
           "tint",
           "u32",
           [
@@ -2076,6 +2085,15 @@
             0,
             1
           ]
+        ],
+        [
+          "substitutions_off",
+          "u32",
+          [
+            0,
+            7
+          ],
+          "LLP 1253.000 D3. Disable smart quotes (1), smart dashes (2) or text replacement (4)."
         ],
         [
           "secure",
@@ -3844,8 +3862,8 @@
       "strikethroughStyle"
     ]
   },
-  "native_version": 41,
-  "admission_version": 42,
+  "native_version": 43,
+  "admission_version": 44,
   "field_traits": {
     "content": [
       [
@@ -4124,6 +4142,11 @@
     "placeholder",
     "autocapitalize",
     "autocomplete",
+    "autocorrect",
+    "spellcheck",
+    "smartQuotes",
+    "smartDashes",
+    "textReplacement",
     "enterKeyHint",
     "inputMode"
   ],
@@ -4387,8 +4410,8 @@
   },
   "vector_version": 107,
   "typography_vector_version": 109,
-  "native_vector_version": 127,
-  "admission_vector_version": 128,
+  "native_vector_version": 129,
+  "admission_vector_version": 130,
   "vector_kinds": [
     {
       "name": "Svg",

@@ -367,7 +367,20 @@ impl Lowerer<'_> {
                 bindings.push(prop_row(prop, code, a.written));
             }
             tags::AttrTarget::Prop(prop) => {
+                use exact_kernel_style::PropId;
                 use values::PropSyntax;
+                if matches!(
+                    prop,
+                    PropId::SmartQuotes | PropId::SmartDashes | PropId::TextReplacement
+                ) && control != Some("field")
+                    && tag != "textarea"
+                {
+                    return err(
+                        "lower-attr-tag",
+                        format!("`{}` belongs on a text input or textarea", a.name),
+                        a.span,
+                    );
+                }
                 let rewritten = match values::prop_syntax(&a.name, prop) {
                     PropSyntax::GlassGroup => Some(values::glass_group(&a.value)?),
                     PropSyntax::IntersectMargin => {

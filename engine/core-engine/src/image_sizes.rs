@@ -13,6 +13,7 @@ pub struct ImageNodeRow {
     pub kind: u32,
     pub source: String,
     pub fit: u32,
+    pub extend: u32,
     pub tint: Option<[u32; 2]>,
     pub tint_role: Option<u8>,
     pub lazy: bool,
@@ -253,6 +254,8 @@ where
                                 kind: img_kind,
                                 source,
                                 fit,
+                                extend: crate::carried::image_edges(&row)
+                                    .map_err(|e| format!("{e:?}"))?,
                                 tint,
                                 tint_role,
                                 lazy,

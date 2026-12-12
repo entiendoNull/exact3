@@ -15,6 +15,7 @@ paths = [
     "scene/build.rs",
     "scene/tables/scene.json",
     "apple/include",
+    "apple/image-pipeline/ImageEdges.swift",
     "apple/swift/Clock.c",
     "apple/tool/src/build/core_product.rs",
     "apple/tool/src/build/scene_headers.rs",

@@ -829,6 +829,7 @@ fn emit_field_and_tier2_links(selected: &SelectedPlan, swift: &mut String) {
   let secure: UInt32
   let correctionOff: UInt32
   let spellingOff: UInt32
+  let substitutionsOff: UInt32
 }
 "#,
     );
@@ -841,7 +842,8 @@ fn emit_field_and_tier2_links(selected: &SelectedPlan, swift: &mut String) {
   }
   return MacFieldHints(
     placeholder: placeholder, coloured: row.coloured, light: row.light, dark: row.dark,
-    secure: row.secure, correctionOff: row.correction_off, spellingOff: row.spelling_off)
+    secure: row.secure, correctionOff: row.correction_off, spellingOff: row.spelling_off,
+    substitutionsOff: row.substitutions_off)
 }
 "#,
         );
@@ -951,19 +953,13 @@ func configureMacFieldView(
       field.textColor = .labelColor
     }
     field.applyControlledValue(snapshot.text(id))
-    if let hints = snapshotFieldHints(snapshot, id) {
+    field.fieldHints = snapshotFieldHints(snapshot, id)
+    if let hints = field.fieldHints {
       let phColor: NSColor? =
         hints.coloured != 0 ? packedNSColor(dark ? hints.dark : hints.light) : nil
       field.applyPlaceholder(hints.placeholder, colour: phColor)
-      field.correctionOff = hints.correctionOff != 0
-      field.spellingOff = hints.spellingOff != 0
-      if let editor = field.activeEditor {
-        field.applyEditorSubstitutionHints(to: editor)
-      }
     } else {
       field.applyPlaceholder("", colour: nil)
-      field.correctionOff = false
-      field.spellingOff = false
     }
     let name = snapshot.name(id)
     field.setAccessibilityLabel(name.isEmpty ? nil : name)
@@ -1041,15 +1037,14 @@ func configureMacFieldView(
       areaScroll.layer?.borderColor = nil
     }
     area.applyControlledValue(snapshot.text(id))
-    if let hints = snapshotFieldHints(snapshot, id) {
+    let hints = snapshotFieldHints(snapshot, id)
+    area.applySubstitutionHints(hints)
+    if let hints {
       let phColor: NSColor? =
         hints.coloured != 0 ? packedNSColor(dark ? hints.dark : hints.light) : nil
       area.applyPlaceholder(hints.placeholder, colour: phColor)
-      area.applySubstitutionHints(
-        correctionOff: hints.correctionOff != 0, spellingOff: hints.spellingOff != 0)
     } else {
       area.applyPlaceholder("", colour: nil)
-      area.applySubstitutionHints(correctionOff: false, spellingOff: false)
     }
     let name = snapshot.name(id)
     area.setAccessibilityLabel(name.isEmpty ? nil : name)
@@ -1139,6 +1134,11 @@ func resetRecycledMacGlyphText(_ view: NSView) {
 
 fn emit_media_and_vector_links(selected: &SelectedPlan, header: &mut String, swift: &mut String) {
     if selected.archive_plan.images {
+        if selected.image_edges {
+            swift.push_str(include_str!(
+                "../../../apple/image-pipeline/ImageEdges.swift"
+            ));
+        }
         let size_fn = if selected.origin {
             header.push_str(
                 "bool exact_origin_view_image_sizes(void *, const ExactSceneNaturalImageSize *, size_t, const uint8_t *, size_t);\n",
@@ -1204,6 +1204,7 @@ func configureMacImageView(
   let borderRgba = paint.map {{ dark ? $0.top_dark : $0.top_light }} ?? 0
   let borderColor: CGColor? = (borderWidth > 0 && (borderRgba & 255) != 0) ? packedNSColor(borderRgba).cgColor : nil
   imgView.axHidden = snapshot.isAccessibilityHidden(id)
+  imgView.imageEdges = style?.extend ?? 0
   imgView.applyBoxChrome(
     cornerRadius: cornerRadius, backgroundColor: bgColor, borderWidth: borderWidth,
     borderColor: borderColor)

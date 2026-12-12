@@ -57,3 +57,53 @@ fn a_title_selects_tooltips_independently_of_menus() {
         assert!(!links.contains("ExactSceneMenuCommand"));
     }
 }
+
+#[test]
+fn links_select_window_support_only_when_the_target_can_open_a_window() {
+    use exact_macos::{build::select_for_plan, MacosAppConfig};
+    let app = include_str!("links/app.contract");
+    let config = MacosAppConfig::defaults_for("Links");
+    let plain = app
+        .replace(r#" window="reuse""#, "")
+        .replace(r#" target="_blank""#, "");
+    let local = "/preferences";
+    for (href, target, windows) in [
+        (local, "", false),
+        (local, r#" target="_self""#, false),
+        (local, r#" target="_blank""#, true),
+        (
+            local,
+            r#" target=(top(nav).name == "home" ? "_blank" : "_self")"#,
+            true,
+        ),
+        (local, r#" window="new""#, true),
+        (local, r#" window="reuse""#, true),
+        (local, r#" window="auto""#, true),
+        ("https://example.org/", r#" target="_blank""#, false),
+    ] {
+        let source = plain
+            .replacen(r#"href="/preferences""#, &format!(r#"href="{href}""#), 1)
+            .replacen(
+                " aria-keyshortcuts",
+                &format!("{target} aria-keyshortcuts"),
+                1,
+            );
+        let plan = contract::compile(&source).unwrap();
+        assert!(plan.route_windows.is_empty());
+        let selected = select_for_plan(&plan, &config, true);
+        assert_eq!(selected.multi_window, windows, "{href} {target:?}");
+    }
+}
+
+#[test]
+#[ignore = "exercises link activation and target reuse in offscreen AppKit windows"]
+fn settings_link_opens_and_reuses_its_own_window() {
+    let ws = workspace_root();
+    let _home = exercise_window(
+        &ws.join("host/macos/tests/menus/links"),
+        &ws.join("target/macos-link-window"),
+        "Links",
+        include_str!("links/LinkWindow.swift"),
+        false,
+    );
+}
