@@ -424,6 +424,13 @@ impl Lowerer<'_> {
         let expanded = back.as_deref().unwrap_or(expanded);
         values::check_glass_group(&t, expanded)?;
         let has = |names: &[&str]| expanded.iter().any(|a| names.contains(&a.name.as_str()));
+        if has(&["keyboardgeometrychange"]) && !(first && tag == "main") {
+            return err(
+                "lower-keyboardgeometrychange-root",
+                "`keyboardgeometrychange` belongs to the root `main`".to_string(),
+                *span,
+            );
+        }
         if tag == "scroll" {
             scroll_bounds::check(
                 expanded,

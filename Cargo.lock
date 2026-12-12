@@ -1110,6 +1110,7 @@ dependencies = [
  "exact-js-ibex-compile",
  "exact-layout",
  "exact-loader",
+ "exact-markdown",
  "exact-motion",
  "exact-plan",
  "exact-scene",
@@ -2366,6 +2367,7 @@ name = "exact-macos"
 version = "0.1.0"
 dependencies = [
  "contract",
+ "contract-types",
  "exact-apple-tool",
  "exact-core-engine",
  "exact-core-link",

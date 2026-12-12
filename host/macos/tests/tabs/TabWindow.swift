@@ -9,6 +9,23 @@ extension ExactMacAppDelegate {
       let id = scene.order.first { scene.name($0) == title && host.views[$0] is SceneControlView }!
       return host.views[id] as! SceneControlView
     }
+    func progress(_ title: String, _ role: NSAccessibility.Role) -> SceneProgressView {
+      guard let id = scene.order.first(where: { scene.name($0) == title }),
+        let view = host.views[id] as? SceneProgressView,
+        view.isAccessibilityElement(), view.accessibilityRole() == role,
+        view.accessibilityLabel() == title,
+        !view.subviews.contains(where: { $0.isAccessibilityElement() })
+      else { fatalError("expected one accessible progress indicator for \(title)") }
+      return view
+    }
+    let spinner = progress("Loading reviews", .busyIndicator)
+    precondition(spinner.accessibilityValue() == nil)
+    let upload = progress("Upload", .progressIndicator)
+    precondition(upload.accessibilityMinValue() as? Double == 0)
+    precondition(upload.accessibilityMaxValue() as? Double == 1)
+    precondition(upload.accessibilityValue() as? Double == 0.4)
+    precondition(choice("Upload more").accessibilityPerformPress())
+    precondition(progress("Upload", .progressIndicator).accessibilityValue() as? Double == 0.8)
     let all = choice("All")
     let open = choice("Open")
     let sort = choice("Sort by price")

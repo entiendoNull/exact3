@@ -2096,6 +2096,15 @@
           "LLP 1253.000 D4. A list of addresses in an email field."
         ],
         [
+          "markdown",
+          "u32",
+          [
+            0,
+            1
+          ],
+          "LLP 1253.000 D5. Style the source of a Markdown text area."
+        ],
+        [
           "substitutions_off",
           "u32",
           [
@@ -3871,8 +3880,8 @@
       "strikethroughStyle"
     ]
   },
-  "native_version": 45,
-  "admission_version": 46,
+  "native_version": 47,
+  "admission_version": 48,
   "field_traits": {
     "content": [
       [
@@ -4419,8 +4428,8 @@
   },
   "vector_version": 107,
   "typography_vector_version": 109,
-  "native_vector_version": 131,
-  "admission_vector_version": 132,
+  "native_vector_version": 133,
+  "admission_vector_version": 134,
   "vector_kinds": [
     {
       "name": "Svg",

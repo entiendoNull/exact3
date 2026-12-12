@@ -295,6 +295,7 @@ impl CapturedInputs {
             "int32_t",
             "void *, const ExactViewportSample *",
         );
+        emit(native, "keyboard_settled", "int32_t", "void *, float");
         emit(
             native,
             "resize_placed",

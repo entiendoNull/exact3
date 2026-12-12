@@ -712,6 +712,8 @@ macro_rules! input_constructors {
 }
 input_constructors!(exact_session_create, false);
 
+#[cfg(all(exact_host_appkit, not(exact_core_no_std)))]
+mod mac_markdown;
 #[cfg(exact_native)]
 mod native;
 mod viewport;

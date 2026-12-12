@@ -463,12 +463,17 @@ pub(super) fn check_owner_clearance(expanded: &[Attr]) -> Result<(), LowerError>
         .iter()
         .find(|a| a.name == "-exact-safe-area-ignore")
     {
-        if !expanded.iter().any(|b| b.name == "navigationKey")
+        let aligned = matches!(&a.value, contract_syntax::Expr::Str(s, _) if exact_kernel_style::safe_area::Ignore::parse(s).is_some_and(|i| i.align_bottom));
+        if (aligned && expanded.iter().any(|b| b.name == "navigationKey"))
             || expanded
                 .iter()
                 .any(|b| matches!(b.name.as_str(), "navigationBack" | "-exact-safe-area"))
         {
-            return err("lower-attr-value", "Set `-exact-safe-area-ignore` on a route with `navigationKey`, without `-exact-safe-area`", a.span);
+            return err(
+                "lower-attr-value",
+                "Use one safe-area property on a route or descendant. Only descendants can align",
+                a.span,
+            );
         }
     }
     // @ref LLP 1123 D4 — the opt-out is a content owner's: a route or a

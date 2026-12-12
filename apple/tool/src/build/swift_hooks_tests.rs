@@ -402,6 +402,18 @@ fn fold_env_selection_omits_hello_and_selects_fold_regions_and_splits_1245() {
         "P9: apps/notes must not select FoldHost.swift"
     );
 
+    let keyboard = contract::compile("component App:\n  action ping():\n    let x = 1\n  view:\n    main keyboardgeometrychange=ping\n").unwrap();
+    assert!(crate::selection::fold_env(&keyboard));
+    assert!(crate::selection::keyboard_geometry(&keyboard));
+    assert!(!crate::selection::keyboard_geometry(&hello));
+    let mut links = String::new();
+    SwiftHooks {
+        fold_env: true,
+        keyboard_geometry: true,
+        ..SwiftHooks::default()
+    }
+    .emit(&mut links);
+    assert!(links.contains("exact_session_keyboard_settled"));
     let segments = contract::compile(include_str!(
         "../../../../contract/corpus/segments.contract"
     ))

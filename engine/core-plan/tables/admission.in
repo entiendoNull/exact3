@@ -40,7 +40,7 @@ admission! {
         NavigationHistory,
     }
     native_readers {
-        (1, [Autocapitalize, Autocomplete, Autocorrect, EnterKeyHint, InputMode, Multiple, Spellcheck, SmartQuotes, SmartDashes, TextReplacement]),
+        (1, [Autocapitalize, Autocomplete, Autocorrect, EnterKeyHint, InputMode, Markup, Multiple, Spellcheck, SmartQuotes, SmartDashes, TextReplacement]),
         (2, [ViewportFit]),
         (8, [DisabledStyled]),
         (16, [Closedby]),
@@ -207,7 +207,7 @@ admission! {
         ("style.scroll_snap_type", Style(P::SCROLL_SNAP_TYPE)),
         ("style.scroll_snap_align", Style(P::SCROLL_SNAP_ALIGN)),
         ("style.aspect_ratio", Style(P::ASPECT_RATIO)),
-        ("style.safe_area", Metadata),
+        ("style.safe_area", Style(P::SAFE_AREA)),
         ("style.stroke_width", Metadata),
         ("style.stroke_linecap", Metadata),
         ("style.stroke_linejoin", Metadata),
@@ -322,6 +322,7 @@ admission! {
         ("handlers.event.transformrelease", Metadata),
         ("handlers.event.dblclick", Metadata),
         ("handlers.event.longpress", Metadata),
+        ("handlers.event.keyboardgeometrychange", Metadata),
         ("handlers.event.panrelease", Metadata),
         ("command.showModal", Metadata),
         ("command.close", Metadata),

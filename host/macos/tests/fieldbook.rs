@@ -739,3 +739,45 @@ fn native_typing_traits_require_text_and_booleans() {
         );
     }
 }
+
+#[test]
+fn markdown_editor_selects_only_editable_markdown_plans() {
+    let config = exact_macos::MacosAppConfig::defaults_for("Drafts");
+    for (view, expected) in [
+        (
+            r#"textarea bind=draft markup="markdown" aria-label="Body""#,
+            true,
+        ),
+        (
+            r#"textarea bind=draft markup=(styled ? "markdown" : "none") aria-label="Body""#,
+            true,
+        ),
+        (r#"textarea bind=draft aria-label="Body""#, false),
+        (
+            r#"textarea bind=draft markup="none" aria-label="Body""#,
+            false,
+        ),
+        (r#"text "A **reader**" markup="markdown""#, false),
+    ] {
+        let src = format!(
+            "component App:\n  state draft = \"\"\n  state styled = true\n  view:\n    {view}\n"
+        );
+        let plan = contract::compile(&src).unwrap();
+        let selected = exact_macos::select::select_for_plan(&plan, &config, true);
+        let (header, links) = exact_macos::links::emit_links(&selected);
+        assert_eq!(header.contains("exact_mac_markdown("), expected, "{view}");
+        assert_eq!(
+            links.contains("class MacMarkdownEditor"),
+            expected,
+            "{view}"
+        );
+        if expected {
+            assert!(selected.native_hints && !selected.no_std);
+            assert!(links.contains(r#"["http", "https", "mailto", "tel"].contains(scheme)"#));
+            assert_ne!(
+                exact_core_plan::native_tables::selection_for_native(&plan, false),
+                0
+            );
+        }
+    }
+}

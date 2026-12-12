@@ -402,3 +402,38 @@ pub(super) fn emit_owner_hooks(out: &mut String, hooks: &super::SwiftHooks) {
         out.push_str("@MainActor func acceptsOwner(_ view: SessionView, _ route: UInt32) -> Bool { route != 0 }\n");
     }
 }
+
+impl super::SwiftHooks {
+    pub(super) fn emit_viewport_hooks(&self, out: &mut String) {
+        if self.fold_env {
+            out.push_str(
+                "@MainActor func prepareFoldHost(_ view: SessionView) { FoldHost.ensure(on: view) }\n\
+                 @MainActor func foldSampleNeedsReport(_ view: SessionView) -> Bool { FoldHost.ensure(on: view).needsReport(for: view) }\n\
+                 @MainActor func sendViewportSample(_ view: SessionView, _ session: UnsafeMutableRawPointer, _ size: CGSize, _ font: Float, _ insets: ExactSafeAreaInsets) -> Int32 { FoldHost.ensure(on: view).sendSample(session: session, view: view, size: size, font: font, insets: insets) }\n\
+                 @MainActor func engineSplitColumnFrames(_ view: SessionView, activeCols: [UInt32], height: CGFloat) -> [CGRect] { FoldHost.columnFrames(session: view.session, activeCols: activeCols, height: height) }\n\
+                 @MainActor func closeFoldHost(_ view: SessionView) { FoldHost.detach(from: view) }\n",
+            );
+        }
+        if self.field || self.fold_env || self.native_views {
+            if self.keyboard_geometry {
+                out.push_str(
+                    r#"@MainActor func prepareKeyboardHost(_ screen: ScreenController) {
+  KeyboardHost.ensure(on: screen) { view in
+    guard let session = view.session else { return }
+    let result = exact_session_keyboard_settled(session, FoldHost.sampleKeyboardHeight(of: view))
+    if result > 0 { view.take() }
+    if result < 0 { view.refuse(view.sessionError()) }
+  }
+}
+"#,
+                );
+            } else {
+                out.push_str("@MainActor @inline(__always) func prepareKeyboardHost(_ screen: ScreenController) { KeyboardHost.ensure(on: screen) }\n");
+            }
+            out.push_str(
+                "@MainActor @inline(__always) func recordKeyboardLayout(_ screen: ScreenController, _ base: CGRect, _ minY: CGFloat?) { KeyboardHost.recordLayout(on: screen, base: base, minY: minY) }\n\
+                 @MainActor @inline(__always) func observedKeyboardOverlap(_ host: UIView) -> CGRect? { KeyboardHost.overlapRect(in: host) }\n",
+            );
+        }
+    }
+}

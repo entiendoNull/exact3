@@ -142,19 +142,30 @@ impl<const DATA: bool, const SELECT: u32> super::Session<DATA, SELECT> {
         // as a constraint would lock that measurement to the last selected stop.
         let intrinsic_height = owner.is_some()
             && modal_route.is_some_and(|route| route_uses_fit_content_detent(&self.plan, route));
+        let owner = owner.map(|mut block| {
+            let ignore = self.ignored_edges(slot).unwrap_or_default();
+            block.reserved = if block.cover {
+                0
+            } else {
+                15 & !ignore.container
+            };
+            if resize_content && !ignore.keyboard {
+                block.reserved |= 16;
+            }
+            block
+        });
         if pane.owner == owner && pane.intrinsic_height == intrinsic_height {
             return Ok(false);
         }
         let previous = pane.overrides();
         if let Some(block) = owner {
-            let ignore = self.ignored_edges(slot).unwrap_or_default();
             pane.clearance = block.band;
             for (edge, depth) in pane.clearance.iter_mut().enumerate() {
-                if block.cover || ignore.container & (1 << edge) != 0 {
+                if block.reserved & (1 << edge) == 0 {
                     *depth = 0;
                 }
             }
-            if resize_content && !ignore.keyboard {
+            if block.reserved & 16 != 0 {
                 // Physical regions overlap. Preserve the full measurement for
                 // readers even if the keyboard covers the entire content box.
                 let keys = block

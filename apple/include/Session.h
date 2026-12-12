@@ -166,6 +166,7 @@ typedef struct {
 } ExactColumnRect;
 int32_t exact_session_resize_with_insets(void *, float, float, float, ExactSafeAreaInsets);
 int32_t exact_session_resize_with_sample(void *, const ExactViewportSample *);
+int32_t exact_session_keyboard_settled(void *, float);
 int32_t exact_session_resize_placed(void *, const ExactViewportSample *, float);
 size_t exact_session_column_rects(void *, ExactColumnRect *, size_t);
 bool exact_session_viewport_cover(void *);

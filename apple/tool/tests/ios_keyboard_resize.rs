@@ -52,7 +52,9 @@ const KEYBOARD_LINKS_SWIFT: &str = r#"
 import UIKit
 
 @MainActor @inline(__always) func prepareKeyboardHost(_ screen: ScreenController) {
-  KeyboardHost.ensure(on: screen)
+  KeyboardHost.ensure(on: screen) { view in
+    view.rested.append(FoldHost.sampleKeyboardHeight(of: view))
+  }
 }
 @MainActor @inline(__always) func recordKeyboardLayout(_ screen: ScreenController, _ base: CGRect, _ minY: CGFloat?) {
   KeyboardHost.recordLayout(on: screen, base: base, minY: minY)
@@ -136,6 +138,9 @@ final class FakeRootView: UIView {
 final class SessionView: UIView {
   let identity: UInt64
   var viewportCover = true
+  var mockFocus = false
+  override var isFirstResponder: Bool { mockFocus }
+  var rested: [Float] = []
   var resizeCount = 0
   var lastResize: CGRect = .zero
   init(
@@ -161,6 +166,16 @@ final class SessionView: UIView {
   func isWindowAtURL(_ url: String) -> Bool { false }
 }
 
+final class KeyboardField: UITextField {
+  var mockEditing = false
+  override var isFirstResponder: Bool { mockEditing }
+}
+
+final class KeyboardWindow: UIWindow {
+  var current = true
+  override var isKeyWindow: Bool { current }
+}
+
 @main
 @MainActor
 struct KeyboardResizeMain {
@@ -177,6 +192,10 @@ struct KeyboardResizeMain {
       info[UIResponder.keyboardFrameEndUserInfoKey] = NSValue(cgRect: screenRect)
     }
     NotificationCenter.default.post(name: name, object: nil, userInfo: info)
+    if name == UIResponder.keyboardDidHideNotification || name == UIResponder.keyboardDidShowNotification
+        || name == UIResponder.keyboardDidChangeFrameNotification {
+      RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+    }
   }
 
   static func main() {
@@ -185,12 +204,13 @@ struct KeyboardResizeMain {
     root.fakeKeyboard.overrideFrame = CGRect(x: 0, y: 810, width: 390, height: 34)
     controller.view = root
 
-    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+    let window = KeyboardWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
     window.rootViewController = controller
     window.isHidden = false
     window.layoutIfNeeded()
 
     let session = SessionView(frame: root.bounds, identity: 1)
+    session.mockFocus = true
     session.viewportCover = true
     controller.sessions = [session]
     root.addSubview(session)
@@ -221,6 +241,36 @@ struct KeyboardResizeMain {
       "FoldHost.sampleKeyboardHeight must report 336 when keyboard opens; got \(FoldHost.sampleKeyboardHeight(of: session))"
     )
 
+    check(session.rested.isEmpty, "motion must not announce a resting height")
+    postKeyboard(UIResponder.keyboardDidChangeFrameNotification, screenRect: .zero)
+    check(session.rested.isEmpty, "stale completion must be ignored")
+    NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil,
+      userInfo: [UIResponder.keyboardIsLocalUserInfoKey: false,
+                 UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: CGRect.zero)])
+    check(FoldHost.sampleKeyboardHeight(of: session) == 336, "nonlocal frame replaced pending height")
+    postKeyboard(UIResponder.keyboardDidShowNotification, screenRect: openRect)
+    postKeyboard(UIResponder.keyboardDidChangeFrameNotification, screenRect: openRect)
+    check(session.rested == [336], "one completion must see the placed height")
+    postKeyboard(UIResponder.keyboardWillShowNotification, screenRect: openRect)
+    window.current = false
+    postKeyboard(UIResponder.keyboardDidShowNotification, screenRect: openRect)
+    check(session.rested == [336], "inactive window must not receive a completion")
+    window.current = true
+    postKeyboard(UIResponder.keyboardDidChangeFrameNotification, screenRect: openRect)
+    check(session.rested == [336], "inactive completion cannot revive on reactivation")
+    postKeyboard(UIResponder.keyboardWillShowNotification, screenRect: openRect)
+    NotificationCenter.default.post(name: UIWindow.didResignKeyNotification, object: window)
+    postKeyboard(UIResponder.keyboardDidShowNotification, screenRect: openRect)
+    check(session.rested == [336], "a key-window change must expire the pending completion")
+    postKeyboard(UIResponder.keyboardWillShowNotification, screenRect: openRect)
+    let replacement = SessionView(frame: root.bounds, identity: 2)
+    root.addSubview(replacement)
+    controller.sessions = [replacement]
+    postKeyboard(UIResponder.keyboardDidShowNotification, screenRect: openRect)
+    check(replacement.rested.isEmpty && session.rested == [336], "completion cannot change sessions")
+    controller.sessions = [session]
+    replacement.removeFromSuperview()
+
     // 1b. Independent controller where keyboardLayoutGuide stays closed at 34pt safe area while
     //     keyboardWillChangeFrameNotification delivers openRect: must still shrink to 508.
     do {
@@ -228,7 +278,7 @@ struct KeyboardResizeMain {
       let r2 = FakeRootView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
       r2.fakeKeyboard.overrideFrame = CGRect(x: 0, y: 810, width: 390, height: 34)
       c2.view = r2
-      let w2 = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+      let w2 = KeyboardWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
       w2.rootViewController = c2
       w2.isHidden = false
       w2.layoutIfNeeded()
@@ -243,8 +293,91 @@ struct KeyboardResizeMain {
         s2.lastResize == CGRect(x: 0, y: 0, width: 390, height: 508),
         "keyboardWillChangeFrameNotification must shrink cover=true SessionView to height 508; got \(s2.lastResize)"
       )
+      postKeyboard(UIResponder.keyboardDidChangeFrameNotification, screenRect: openRect)
+      check(s2.rested.isEmpty, "second key window without focus must only receive placement")
+      session.mockFocus = false
+      postKeyboard(UIResponder.keyboardWillHideNotification, screenRect: nil)
+      check(session.lastResize.height == 844, "keyboardWillHideNotification must restore full height in the editing window")
+      postKeyboard(UIResponder.keyboardDidHideNotification, screenRect: nil)
+      check(s2.rested.isEmpty && session.rested.suffix(2) == [336, 0], "dismissal belongs to the editing window")
+      session.mockFocus = true
+      postKeyboard(UIResponder.keyboardWillChangeFrameNotification, screenRect: openRect)
+      postKeyboard(UIResponder.keyboardDidChangeFrameNotification, screenRect: openRect)
+      let field = KeyboardField()
+      let second = KeyboardField()
+      s2.addSubview(field)
+      s2.addSubview(second)
+      session.mockFocus = false
+      field.mockEditing = true
+      NotificationCenter.default.post(name: UITextField.textDidBeginEditingNotification, object: field)
+      let moved = CGRect(x: 0, y: 490, width: 390, height: 354)
+      postKeyboard(UIResponder.keyboardWillChangeFrameNotification, screenRect: moved)
+      field.mockEditing = false
+      second.mockEditing = true
+      NotificationCenter.default.post(name: UITextField.textDidBeginEditingNotification, object: second)
+      postKeyboard(UIResponder.keyboardDidChangeFrameNotification, screenRect: moved)
+      check(s2.rested == [354], "changing fields within one session must preserve a pending height")
+      second.mockEditing = false
+      postKeyboard(UIResponder.keyboardWillHideNotification, screenRect: nil)
+      postKeyboard(UIResponder.keyboardDidHideNotification, screenRect: nil)
+      check(session.rested == [336, 336, 0, 336] && s2.rested == [354, 0], "dismissal after a cross-window transfer belongs only to the new editor")
+      // A round trip with unchanged geometry still transfers dismissal ownership.
+      session.rested.removeAll()
+      let home = KeyboardField()
+      session.addSubview(home)
+      func focus(_ input: KeyboardField) {
+        home.mockEditing = input === home
+        field.mockEditing = input === field
+        NotificationCenter.default.post(name: UITextField.textDidBeginEditingNotification, object: input)
+      }
+      focus(home)
+      postKeyboard(UIResponder.keyboardWillChangeFrameNotification, screenRect: openRect)
+      postKeyboard(UIResponder.keyboardDidShowNotification, screenRect: openRect)
+      focus(field)
+      focus(home)
+      home.mockEditing = false
+      postKeyboard(UIResponder.keyboardWillHideNotification, screenRect: nil)
+      postKeyboard(UIResponder.keyboardDidHideNotification, screenRect: nil)
+      focus(home)
+      postKeyboard(UIResponder.keyboardWillChangeFrameNotification, screenRect: openRect)
+      postKeyboard(UIResponder.keyboardDidShowNotification, screenRect: openRect)
+      check(session.rested == [336, 0, 336] && s2.rested == [354, 0], "focus returning without a frame change must receive dismissal and reopening")
+      session.rested.removeAll()
+      home.removeFromSuperview()
+      session.mockFocus = true
       w2.isHidden = true
       w2.rootViewController = nil
+    }
+
+    // Focus transfers without an intervening hide. Both sessions stay mounted.
+    do {
+      let next = SessionView(frame: root.bounds, identity: 3)
+      root.addSubview(next)
+      controller.sessions = [session, next]
+      session.mockFocus = false
+      next.mockFocus = true
+      let other = CGRect(x: 0, y: 490, width: 390, height: 354)
+      postKeyboard(UIResponder.keyboardWillChangeFrameNotification, screenRect: other)
+      postKeyboard(UIResponder.keyboardDidChangeFrameNotification, screenRect: other)
+      let mid = CGRect(x: 0, y: 604, width: 390, height: 354)
+      postKeyboard(UIResponder.keyboardWillChangeFrameNotification, screenRect: mid)
+      next.mockFocus = false
+      postKeyboard(UIResponder.keyboardDidChangeFrameNotification, screenRect: mid)
+      check(next.rested == [354], "resignation during a transition must silence its positive completion")
+      let partial = CGRect(x: 0, y: 704, width: 390, height: 354)
+      postKeyboard(UIResponder.keyboardWillChangeFrameNotification, screenRect: partial)
+      postKeyboard(UIResponder.keyboardDidChangeFrameNotification, screenRect: partial)
+      check(next.rested == [354], "resigned editor cannot receive a partial height")
+      let outside = CGRect(x: 0, y: 844, width: 390, height: 354)
+      postKeyboard(UIResponder.keyboardWillChangeFrameNotification, screenRect: outside)
+      postKeyboard(UIResponder.keyboardWillHideNotification, screenRect: outside)
+      postKeyboard(UIResponder.keyboardDidChangeFrameNotification, screenRect: outside)
+      postKeyboard(UIResponder.keyboardDidHideNotification, screenRect: outside)
+      check(next.rested == [354, 0] && session.rested.isEmpty, "new editor must own the new height and dismissal")
+      controller.sessions = [session]
+      next.removeFromSuperview()
+      session.mockFocus = true
+      postKeyboard(UIResponder.keyboardWillChangeFrameNotification, screenRect: openRect)
     }
 
     // 2. Duplicate notification with identical frame must not trigger redundant relayout (P1).
@@ -290,6 +423,12 @@ struct KeyboardResizeMain {
     //    must report 0 (never reading stale keyboardLayoutGuide).
     root.fakeKeyboard.overrideFrame = CGRect(x: 0, y: 468, width: 390, height: 376)
     postKeyboard(UIResponder.keyboardWillHideNotification, screenRect: nil)
+    var reported = false
+    DispatchQueue.main.async { reported = true }
+    NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil)
+    check(!reported && session.rested.isEmpty, "synchronous dismissal must wait for the queued viewport")
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+    check(reported, "viewport update must run")
     check(
       session.lastResize == CGRect(x: 0, y: 59, width: 390, height: 751),
       "keyboardWillHideNotification must restore cover=false safe area (751); got \(session.lastResize)"
@@ -298,6 +437,8 @@ struct KeyboardResizeMain {
       FoldHost.sampleKeyboardHeight(of: session) == 0,
       "FoldHost.sampleKeyboardHeight must return 0 on hide even with stale keyboardLayoutGuide; got \(FoldHost.sampleKeyboardHeight(of: session))"
     )
+
+    check(session.rested == [0], "hide completion must publish zero")
 
     // 6. cover=true restores full-bleed 844 after offscreen keyboardWillChangeFrameNotification.
     session.viewportCover = true
@@ -571,6 +712,10 @@ fn ios_keyboard_notifications_resize_viewport_and_update_fold_host() {
     assert_ne!(partial, kb_src);
     let partial_bin = compile_full(tmp.path(), &partial, "keyboard_partial_width");
 
+    let stale_end = kb_src.replacen("guard let end, end == observedFrame", "guard let end", 1);
+    assert_ne!(stale_end, kb_src);
+    let stale_end_bin = compile_full(tmp.path(), &stale_end, "keyboard_stale_end");
+
     let sim = Simulator::fresh_named("keyboard-resize").expect("owned simulator");
     let res = run_on_sim(&sim, &bin);
     let stdout = String::from_utf8_lossy(&res.stdout);
@@ -579,6 +724,10 @@ fn ios_keyboard_notifications_resize_viewport_and_update_fold_host() {
         res.status.success() && stdout.contains("IOS_KEYBOARD_RESIZE_PASSED"),
         "ios keyboard resize test failed:\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
+
+    let stale = run_on_sim(&sim, &stale_end_bin);
+    assert!(!stale.status.success());
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("stale completion must be ignored"));
 
     let partial_res = run_on_sim(&sim, &partial_bin);
     assert!(!partial_res.status.success());

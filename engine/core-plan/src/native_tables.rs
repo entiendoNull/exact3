@@ -375,6 +375,7 @@ mod rows {
     }
 
     pub(super) fn field(props: &Properties, ty: &str, row: &mut FieldHints) -> Result<(), String> {
+        row.markdown = u32::from(word(props, PropId::Markup)?.as_deref() == Some("markdown"));
         row.multiple =
             u32::from(ty == "email" && props.flag(PropId::Multiple as u16) == Some(true));
         let special = matches!(ty, "email" | "url" | "password");

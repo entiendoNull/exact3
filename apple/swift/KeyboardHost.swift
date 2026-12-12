@@ -9,6 +9,11 @@ import UIKit
 @MainActor
 final class KeyboardHost: NSObject {
   private weak var controller: ScreenController?
+  private let onRest: ((SessionView) -> Void)?
+  private weak var pendingWindow: UIWindow?
+  private var generation: UInt = 0
+  private weak var owner: SessionView?
+  private weak var editor: UIView?
   private var observedFrame: CGRect?
   private var laidOutMinY: CGFloat?
 
@@ -21,9 +26,9 @@ final class KeyboardHost: NSObject {
     objc_getAssociatedObject(controller, assocKey()) as? KeyboardHost
   }
 
-  static func ensure(on controller: ScreenController) {
+  static func ensure(on controller: ScreenController, onRest: ((SessionView) -> Void)? = nil) {
     guard attached(to: controller) == nil else { return }
-    let host = KeyboardHost(controller: controller)
+    let host = KeyboardHost(controller: controller, onRest: onRest)
     objc_setAssociatedObject(controller, assocKey(), host, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
   }
 
@@ -33,7 +38,8 @@ final class KeyboardHost: NSObject {
     }
   }
 
-  private init(controller: ScreenController) {
+  private init(controller: ScreenController, onRest: ((SessionView) -> Void)?) {
+    self.onRest = onRest
     self.controller = controller
     super.init()
     let center = NotificationCenter.default
@@ -44,6 +50,22 @@ final class KeyboardHost: NSObject {
       self, selector: selector, name: UIResponder.keyboardWillShowNotification, object: nil)
     center.addObserver(
       self, selector: selector, name: UIResponder.keyboardWillHideNotification, object: nil)
+    if onRest != nil {
+      for name in [
+        UITextField.textDidBeginEditingNotification, UITextView.textDidBeginEditingNotification,
+      ] {
+        center.addObserver(self, selector: #selector(editingBegan(_:)), name: name, object: nil)
+      }
+      for name in [UIWindow.didResignKeyNotification, UIWindow.didBecomeHiddenNotification] {
+        center.addObserver(self, selector: #selector(expire(_:)), name: name, object: nil)
+      }
+      for name in [
+        UIResponder.keyboardDidChangeFrameNotification,
+        UIResponder.keyboardDidShowNotification, UIResponder.keyboardDidHideNotification,
+      ] {
+        center.addObserver(self, selector: #selector(settled(_:)), name: name, object: nil)
+      }
+    }
   }
 
   deinit {
@@ -51,6 +73,9 @@ final class KeyboardHost: NSObject {
   }
 
   @objc private func handleKeyboard(_ notification: NSNotification) {
+    if let window = controller?.viewIfLoaded?.window, !Self.belongs(notification, to: window) {
+      return
+    }
     let rect: CGRect
     if notification.name == UIResponder.keyboardWillHideNotification {
       // Explicit `.zero` overrides any lagging `keyboardLayoutGuide.layoutFrame` during dismissal.
@@ -63,11 +88,128 @@ final class KeyboardHost: NSObject {
       rect =
         (end.origin.x + end.origin.y + end.size.width + end.size.height).isFinite ? end : .zero
     }
+    if onRest != nil {
+      cancelPending()
+      if let controller, let window = controller.viewIfLoaded?.window,
+        !window.isHidden, window.isKeyWindow
+      {
+        // A screen may have more than one key window, one per scene. Keep
+        // the editing session through dismissal even after its field resigns.
+        let closing =
+          rect.isEmpty
+          || !window.bounds.intersects(
+            window.convert(rect, from: window.screen.coordinateSpace))
+        if closing || selectEditor(in: controller, window: window),
+          let owner, owner.window === window, controller.sessions.contains(where: { $0 === owner })
+        {
+          pendingWindow = window
+        }
+      }
+    }
     observedFrame = rect
     guard let controller, controller.isViewLoaded else { return }
     guard openKeyboardMinY(in: controller.view) != laidOutMinY else { return }
     controller.view.setNeedsLayout()
     if controller.view.window != nil { controller.view.layoutIfNeeded() }
+  }
+
+  private func hasEditor(in view: SessionView) -> Bool {
+    if let editor, editor.isFirstResponder, editor.isDescendant(of: view) { return true }
+    // A second field in this session can take focus during presentation
+    // without changing the frame again.
+    editor = Self.firstResponder(in: view)
+    return editor != nil
+  }
+
+  private func selectEditor(in controller: ScreenController, window: UIWindow) -> Bool {
+    for view in controller.sessions where view.window === window && hasEditor(in: view) {
+      owner = view
+      return true
+    }
+    // A partial frame can follow resignation before the offscreen frame.
+    // Retain the recipient for zero without arming a positive update.
+    return false
+  }
+
+  private static func firstResponder(in view: UIView) -> UIView? {
+    if view.isFirstResponder { return view }
+    for child in view.subviews {
+      if let input = firstResponder(in: child) { return input }
+    }
+    return nil
+  }
+
+  private func cancelPending() {
+    generation &+= 1
+    pendingWindow = nil
+  }
+
+  // Focus can move between key windows without a hide or frame change.
+  @objc private func editingBegan(_ note: NSNotification) {
+    guard let input = note.object as? UIView, let window = input.window,
+      window.isKeyWindow, !window.isHidden,
+      let controller, let host = controller.viewIfLoaded?.window,
+      host.screen === window.screen
+    else { return }
+    let target = window === host ? controller.sessions.first { input.isDescendant(of: $0) } : nil
+    if target !== owner { retireEditor() }
+    if let target {
+      owner = target
+      editor = input
+    }
+  }
+
+  @objc private func expire(_ note: NSNotification) {
+    guard let window = note.object as? UIWindow,
+      window === pendingWindow || window === owner?.window
+    else { return }
+    retireEditor()
+  }
+
+  private func retireEditor() {
+    cancelPending()
+    owner = nil
+    editor = nil
+  }
+
+  private static func belongs(_ note: NSNotification, to window: UIWindow) -> Bool {
+    if let screen = note.object as? UIScreen, screen !== window.screen { return false }
+    return note.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool != false
+  }
+
+  @objc private func settled(_ note: NSNotification) {
+    guard let onRest, let controller, let window = pendingWindow, Self.belongs(note, to: window)
+    else { return }
+    guard controller.viewIfLoaded?.window === window, !window.isHidden, window.isKeyWindow else {
+      cancelPending()
+      return
+    }
+    let end =
+      note.name == UIResponder.keyboardDidHideNotification
+      ? CGRect.zero
+      : (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+    guard let end, end == observedFrame else { return }
+    guard let view = owner else { return }
+    let current = generation
+    let hidden =
+      end.isEmpty
+      || !window.bounds.intersects(
+        window.convert(end, from: window.screen.coordinateSpace))
+    // Removing a focused field can synchronously finish hiding its keyboard
+    // before the viewport report queued by resize. Deliver after that report.
+    DispatchQueue.main.async { [weak self, weak view, weak window] in
+      guard let self, self.generation == current, let window, self.pendingWindow === window,
+        !window.isHidden, window.isKeyWindow, let view, view.window === window,
+        let controller = self.controller, controller.sessions.contains(where: { $0 === view })
+      else { return }
+      if hidden {
+        self.retireEditor()
+      } else {
+        self.cancelPending()
+        guard self.hasEditor(in: view) else { return }
+      }
+      onRest(view)
+    }
   }
 
   static func overlapRect(in host: UIView) -> CGRect? {

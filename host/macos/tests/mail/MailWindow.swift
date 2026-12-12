@@ -307,6 +307,41 @@ extension ExactMacAppDelegate {
         editor.insertText("a", replacementRange: NSRange(location: 0, length: 0))
       }
       expect("body-value", "a")
+      if cycle == 0 {
+        let italic = NSEvent.keyEvent(
+          with: .keyDown, location: .zero, modifierFlags: .command,
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, characters: "i", charactersIgnoringModifiers: "i", isARepeat: false,
+          keyCode: 34)!
+        editor.setMarkedText(
+          "あ", selectedRange: NSRange(location: 1, length: 0),
+          replacementRange: editor.selectedRange())
+        precondition(editor.hasMarkedText() && !editor.performKeyEquivalent(with: italic))
+        expect("body-value", "a")
+        editor.insertText("海🌊", replacementRange: editor.markedRange())
+        until("committed composition") { text("body-value") == "a海🌊" }
+        let selection = NSRange(location: 1, length: 3)
+        editor.setSelectedRange(selection)
+        precondition(host.performKeyEquivalent(with: italic), "italic not routed to composer")
+        let source = editor.string
+        precondition(source == "a*海🌊*", "italic changed the wrong UTF-16 range")
+        until("formatted source") { text("body-value") == source }
+        func isItalic() -> Bool {
+          let font = editor.textStorage!.attribute(.font, at: 2, effectiveRange: nil) as! NSFont
+          return NSFontManager.shared.traits(of: font).contains(.italicFontMask)
+        }
+        until("styled text") { isItalic() }
+        let selected = editor.selectedRange()
+        precondition(host.performAccessiblePress(find("format")!))
+        until("plain text") { editor.formatting == nil && !isItalic() }
+        precondition(editor.selectedRange() == selected && editor.string == source)
+        precondition(host.performAccessiblePress(find("format")!))
+        until("restyled text") { isItalic() }
+        precondition(editor.selectedRange() == selected && editor.string == source)
+        precondition(window.makeFirstResponder(editor))
+        editor.undo(nil)
+        until("undo markup") { text("body-value") == "a海🌊" }
+      }
       escape()
     }
     key("tab_rows", "\t", 48, awaitRow: 50_000)

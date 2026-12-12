@@ -676,6 +676,11 @@ where
             || self.window.env.is_some()
         {
             self.window.env = Some(Box::new(state::BoxedEnv {
+                announced_keyboard: self
+                    .window
+                    .env
+                    .as_ref()
+                    .map_or(0., |v| v.announced_keyboard),
                 env: core_env,
                 font: sample_in.font,
             }));
@@ -685,6 +690,41 @@ where
         } else {
             Verdict::Idle
         }
+    }
+
+    /// LLP 1263.002 D2. Movement changes layout. Only a matching host completion
+    /// may report the committed overlap, including the part cleared by placement.
+    pub fn keyboard_settled(&mut self, height: f32) -> Verdict {
+        if !height.is_finite() || height < 0. {
+            return Verdict::AppRefused;
+        }
+        let Some(env) = self.window.env.as_ref() else {
+            return Verdict::Idle;
+        };
+        if env.env.keyboard_height != height || env.announced_keyboard == height {
+            return Verdict::Idle;
+        }
+        let kind = exact_plan::EventKind::Keyboardgeometrychange;
+        let Some(&root) = self.view.sites.roots.first() else {
+            return Verdict::Idle;
+        };
+        if self
+            .session
+            .as_ref()
+            .and_then(|s| s.handler(root, kind))
+            .is_none()
+        {
+            return Verdict::Idle;
+        }
+        use exact_plan::Value;
+        let payload = Value::record(vec![Value::Number(f64::from(height))]);
+        let result = self.deliver_action(root, kind, Some(payload), &mut Vec::new());
+        if result == Verdict::Accepted {
+            if let Some(env) = self.window.env.as_mut() {
+                env.announced_keyboard = height;
+            }
+        }
+        result
     }
 
     /// Return the current committed [`ViewportSample`] held by this engine (`LLP 1245.000` S1).

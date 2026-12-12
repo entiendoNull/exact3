@@ -18,12 +18,16 @@ component Mail:
   state recipients = ""
   state copies = ""
   state body = ""
+  state rich = true
   resource page = mailWindow(box, start) as shape Thread[] else empty()
   derive rows = page.slice(0, 200)
   derive inbox = done.length == 0 ? rows : rows.filter(t => !done.includes(t.id))
   derive visible = mode == "search" && query != "" ? inbox.filter(t => t.subject.toLowerCase().includes(query.toLowerCase())) : inbox
   derive active = match visible.at(cursor) { case some(t) => t.id, case none => -1 }
   derive subject = match visible.at(cursor) { case some(t) => t.subject, case none => "" }
+
+  action toggleFormat:
+    rich = !rich
 
   action editCopies(value: string):
     copies = value
@@ -103,7 +107,9 @@ component Mail:
           row:
             text(recipients, testId="to-value")
             text(copies, testId="cc-value")
-          textarea(bind=body, aria-label="Message body", height=80, testId="body")
+            button(press=toggleFormat, testId="format"):
+              text(rich ? "Plain Text" : "Markdown")
+          textarea(bind=body, markup=(rich ? "markdown" : "none"), aria-label="Message body", height=80, testId="body")
           text(body, testId="body-value")
       if mode == "conversation":
         column(height=112, padding=12):

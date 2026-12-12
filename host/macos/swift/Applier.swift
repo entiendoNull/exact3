@@ -663,19 +663,22 @@ extension SessionView {
       }
       applyAppBoxShadow(box, id, snapshot, self)
 
-      let role = mapAppKitRole(snapshot.role(id), pressable: pressable)
-      let name = snapshot.name(id)
-      let tid = testIds[id] ?? ""
-      box.syncAccessibility(
-        role: role, label: name, identifier: tid, enabled: !disabled && !inert, hidden: axHidden)
-
+      let role: NSAccessibility.Role
       if let progress = box as? SceneProgressView {
         let authored: ExactSceneAuthored? = snapshot.row(id, .authored)
-        // `SceneState.valued` is bit 5 (`1 << 5`) in `scene/tables/scene.json`.
-        let determinate = ((authored?.state ?? 0) & (1 << 5)) != 0
-        let fraction = Double(authored?.value ?? 0) / 1_000_000.0
-        progress.configureProgress(determinate: determinate, fraction: fraction)
+        if let authored, authored.state & macValuedMask != 0 {
+          progress.configureProgress(Double(authored.value) / 1_000_000)
+          role = .progressIndicator
+        } else {
+          progress.configureProgress(nil)
+          role = .busyIndicator
+        }
+      } else {
+        role = mapAppKitRole(snapshot.role(id), pressable: pressable)
       }
+      box.syncAccessibility(
+        role: role, label: snapshot.name(id), identifier: testIds[id] ?? "",
+        enabled: !disabled && !inert, hidden: axHidden)
 
       if let control = box as? SceneControlView {
         syncMacChoice(control, snapshot)

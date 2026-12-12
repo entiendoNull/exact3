@@ -187,6 +187,66 @@ extension ExactMacAppDelegate {
       "undo data")
     precondition(editor.performKeyEquivalent(with: key("Z", 6, shift: true)), "redo unavailable")
     precondition(editor.string == saved, "redo data")
+    precondition(editor.formatting != nil, "missing Markdown field hint")
+    editor.setSelectedRange(NSRange(location: 0, length: 5))
+    precondition(editor.performKeyEquivalent(with: key("b", 11)), "missing bold command")
+    let bold = "**Bring**" + saved.dropFirst(5)
+    precondition(editor.string == bold, "bold changed the wrong range")
+    precondition(editor.selectedRange() == NSRange(location: 2, length: 5), "selection moved")
+    func font(at offset: Int) -> NSFont {
+      editor.textStorage!.attribute(.font, at: offset, effectiveRange: nil) as! NSFont
+    }
+    until {
+      host.snapshot?.text(id) == bold
+        && NSFontManager.shared.traits(of: font(at: 2)).contains(.boldFontMask)
+    }
+    precondition(editor.textLayoutManager != nil, "left TextKit 2")
+    precondition(editor.performKeyEquivalent(with: key("z", 6)), "format undo")
+    precondition(editor.string == saved, "format undo lost source")
+    until { host.snapshot?.text(id) == saved }
+    let sample =
+      "\n# Shore\n🌊 [Guide](https://example.org) **tide** at https://example.org/bay"
+      + "\n[Call](tel:+15550100) or [archive](file:///private/example)\n1. First"
+    editor.setSelectedRange(NSRange(location: saved.utf16.count, length: 0))
+    editor.insertText(sample, replacementRange: editor.selectedRange())
+    let marked = saved + sample
+    let link = (marked as NSString).range(of: "Guide").location
+    until {
+      host.snapshot?.text(id) == marked
+        && font(at: saved.utf16.count + 3).pointSize > font(at: 1).pointSize
+        && editor.textStorage!.attribute(.link, at: link, effectiveRange: nil) as? URL
+          == URL(string: "https://example.org")
+    }
+    let bare = (marked as NSString).range(of: "https://example.org/bay").location
+    precondition(
+      editor.textStorage!.attribute(.link, at: bare, effectiveRange: nil) as? URL
+        == URL(string: "https://example.org/bay"), "bare link missing")
+    let call = (marked as NSString).range(of: "Call").location
+    let archive = (marked as NSString).range(of: "archive").location
+    precondition(
+      editor.textStorage!.attribute(.link, at: call, effectiveRange: nil) as? URL
+        == URL(string: "tel:+15550100"), "telephone link missing")
+    precondition(editor.textStorage!.attribute(.link, at: archive, effectiveRange: nil) == nil)
+    capture("markdown")
+    let enter = NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: [],
+      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+      context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false,
+      keyCode: 36)!
+    editor.keyDown(with: enter)
+    precondition(editor.string == marked + "\n2. ", "ordered list continuation")
+    until { host.snapshot?.text(id) == editor.string }
+    editor.keyDown(with: enter)
+    precondition(editor.string == marked + "\n", "empty item did not end the list")
+    until { host.snapshot?.text(id) == editor.string }
+    editor.setSelectedRange(NSRange(location: saved.utf16.count, length: sample.utf16.count + 1))
+    editor.deleteBackward(nil)
+    until { host.snapshot?.text(id) == saved }
+    editor.setSelectedRange(NSRange(location: 0, length: 5))
+    precondition(host.performKeyEquivalent(with: key("b", 11)), "bold routing")
+    until { host.snapshot?.text(id) == bold && menuHost.shortcutIndex[chord] != nil }
+    precondition(host.performKeyEquivalent(with: key("s", 1)), "save Markdown")
+    until { macDraftReady(host) && !window.isDocumentEdited }
     guard let workspace = host.workspaceStorage as? MacWorkspace else { preconditionFailure() }
     if !workspace.showingTable { workspace.toggleTable() }
     capture("table")
@@ -258,6 +318,12 @@ extension ExactMacAppDelegate {
     let before = workspace.tableWork
     restored.selectRowIndexes(IndexSet(integer: other), byExtendingSelection: false)
     until { workspace.text(workspace.options.documentTitle) != oldTitle && macDraftReady(host) }
+    guard let returned = find("editor-body"),
+      let reopened = host.views[returned] as? SceneTextAreaScroll
+    else { fatalError("body missing on return") }
+    precondition(
+      host.snapshot?.text(returned) == bold && reopened.textArea.string == bold,
+      "lost Markdown on return")
     let after = workspace.tableWork
     precondition(
       after.selections > before.selections && restored.selectedRow == other, "stale selection")

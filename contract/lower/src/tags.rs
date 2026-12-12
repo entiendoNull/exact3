@@ -575,6 +575,7 @@ pub fn attr(name: &str) -> Option<AttrTarget> {
         "userpromptopened" => AttrTarget::Handler("userpromptopened"),
         "detentrelease" => AttrTarget::Handler("detentrelease"),
         "longpress" => AttrTarget::Handler("longpress"),
+        "keyboardgeometrychange" => AttrTarget::Handler("keyboardgeometrychange"),
         "heightrelease" => AttrTarget::Handler("heightrelease"),
         "transformgeometry" => AttrTarget::Handler("transformgeometry"),
         "transformrelease" => AttrTarget::Handler("transformrelease"),

@@ -24,6 +24,7 @@ pub struct SelectedPlan {
     pub image_edges: bool,
     pub field: bool,
     pub recipient_fields: bool,
+    pub markdown_editor: bool,
     pub textarea: bool,
     pub form_controls: bool,
     pub tab_strips: bool,
@@ -221,13 +222,17 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
                     let b = plan.binding(id);
                     b.kind == exact_plan::BindingKind::Prop
                         && PropId::from_wire(b.id) == Some(prop)
+                        && (prop != PropId::Markup
+                            || selection::literal_string(plan, b.expr) != Some("none"))
                         && (prop != PropId::Multiple
                             || plan.read_code(plan.code(b.expr)).0
                                 != [Opcode::Bool as u8, 0, Opcode::Return as u8])
                 })
         })
     };
+    let markdown_editor = text_input_has(PropId::Markup);
     let native_hints = config.store
+        || markdown_editor
         || selection::native_hints(plan)
         || text_input_has(PropId::Type)
         || menus
@@ -291,6 +296,7 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         debug_info: release,
         appkit_host: true,
         host_requires_std: webview
+            || markdown_editor
             || custom_fonts
             || multi_window
             || host_commands
@@ -354,6 +360,7 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         image_edges: plan_uses_prop(plan, PropId::SafeAreaExtend),
         field,
         recipient_fields: text_input_has(PropId::Multiple),
+        markdown_editor,
         textarea,
         form_controls,
         tab_strips: plan_uses_tab_strips(plan),
@@ -432,6 +439,7 @@ pub(crate) fn dynamic_dev_selection(minimum_os: &str) -> SelectedPlan {
         image_edges: true,
         field: true,
         recipient_fields: true,
+        markdown_editor: true,
         textarea: true,
         form_controls: true,
         tab_strips: true,
