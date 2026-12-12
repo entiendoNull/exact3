@@ -109,8 +109,22 @@ pub const KNOWN_UNITS: &[&str] = &[
     "px", "ms", "s", "deg", "rem", "em", "vh", "vw", "dvh", "dvw", "fr", "ch",
 ];
 
-/// Compound and single-character punctuation/operators, ordered longest-first.
-pub const OPERATORS: &[&str] = &[
+// Literal prefixes let the compiler specialize each comparison in the scanner.
+macro_rules! operators {
+    ($($op:literal),* $(,)?) => {
+        /// Compound and single-character punctuation/operators, ordered longest-first.
+        pub const OPERATORS: &[&str] = &[$($op),*];
+
+        pub(crate) fn match_operator(rest: &str) -> Option<&'static str> {
+            $(if rest.starts_with($op) {
+                return Some($op);
+            })*
+            None
+        }
+    };
+}
+
+operators![
     "===", "!==", "/-", "??", "?.", "::", "==", "!=", "<=", ">=", "&&", "||", "=>", "->", "..",
     "(", ")", "{", "}", "[", "]", ",", ":", ";", "?", ".", "=", "+", "-", "*", "/", "%", "<", ">",
     "!", "&", "|", "@",

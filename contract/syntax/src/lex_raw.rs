@@ -4,7 +4,7 @@
 //! Every UTF-8 byte of input belongs to exactly one [`RawToken`]; invalid characters
 //! are preserved verbatim as [`RawKind::Error`] so CST round-tripping never drops bytes.
 
-use crate::grammar_table::{known_unit_static, OPERATORS};
+use crate::grammar_table::{known_unit_static, match_operator};
 use crate::lexer::template_literal_end;
 
 /// Category of a lossless raw token.
@@ -32,7 +32,7 @@ pub enum RawKind {
     Template,
     /// `#...` hex color literal (validated by `Lexer`).
     HexColor,
-    /// Operator or punctuation token (longest match from [`OPERATORS`]).
+    /// Operator or punctuation token (longest match from [`crate::grammar_table::OPERATORS`]).
     Punct,
     /// Unrecognized byte sequence preserved losslessly for error recovery.
     Error,
@@ -292,8 +292,4 @@ fn scan_ident_tail(bytes: &[u8], pos: &mut usize) {
     {
         *pos += 1;
     }
-}
-
-fn match_operator(rest: &str) -> Option<&'static str> {
-    OPERATORS.iter().copied().find(|op| rest.starts_with(op))
 }
