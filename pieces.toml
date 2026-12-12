@@ -176,6 +176,7 @@ grow = [
   [12, "Preserve explicit image decoding hints across document and live publication (LLP 1263.001 D2)."],
   [2, "Leave native writing substitutions to the browser editor (LLP 1253.000 D3)."],
   [1, "Refuse keyboard subscriptions without a settled source (LLP 1263.002 D2)."],
+  [-46, "Resolve web command refusals from compiler spans and remove the dialog source reparser."],
 ]
 
 [[piece]]

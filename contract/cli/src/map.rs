@@ -471,6 +471,16 @@ impl SourceMap {
         Ok(())
     }
 
+    /// The authored command token at an offset in this action's bytecode.
+    pub fn command(
+        &self,
+        action: exact_plan::ActionsId,
+        pc: usize,
+    ) -> Option<(&std::path::Path, Span)> {
+        let span = *self.sites.commands.as_ref()?.get(&(action, pc))?;
+        Some((self.sources.path(span), span))
+    }
+
     /// The assignment identified by action index and relative StoreSlot offset.
     pub fn write(&self, pc: u64) -> Option<(&std::path::Path, (Span, Span))> {
         let (_, span) = self.sites.writes.iter().find(|(at, _)| *at == pc)?;

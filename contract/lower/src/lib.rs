@@ -733,7 +733,7 @@ fn lower_body<'a>(
         if let Some(origin) = &mut l.origin {
             origin.set_action(l.actions[i]);
         }
-        l.block(&mut asm, &a.body, &inner, &mut locals)?;
+        l.block(l.actions[i], &mut asm, &a.body, &inner, &mut locals)?;
         let code = l.b.code(asm);
         if let Some(sites) = &mut l.sites {
             for (pc, _) in &mut sites.writes[first..] {

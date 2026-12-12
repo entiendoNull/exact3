@@ -87,9 +87,9 @@ pub(crate) fn handler_body(
         });
         command_scope
     });
-    let body = census.expression(
+    let body = census.action_expression(
         plan,
-        plan.action(handler.action).body,
+        handler.action,
         command_scope.as_ref().unwrap_or(scope),
         site,
     );

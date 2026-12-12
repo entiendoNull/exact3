@@ -1367,9 +1367,9 @@ pub(crate) fn emit_source_tables(
         let then_fn = row
             .then
             .map(|id| {
-                let body = census.expression(
+                let body = census.action_expression(
                     plan,
-                    plan.action(id).body,
+                    id,
                     &crate::expr::Scope::default(),
                     &format!("mutation:{mutation_id}"),
                 );
@@ -1421,9 +1421,9 @@ pub(crate) fn emit_hoisted_mutations(
             let then_fn = row
                 .then
                 .map(|id| {
-                    let body = census.expression(
+                    let body = census.action_expression(
                         plan,
-                        plan.action(id).body,
+                        id,
                         &crate::expr::Scope::default(),
                         &format!("mutation:{mutation_id}"),
                     );
@@ -1466,9 +1466,9 @@ pub(crate) fn emit_sibling_mutation_registration(
         let then_fn = row
             .then
             .map(|id| {
-                let body = census.expression(
+                let body = census.action_expression(
                     plan,
-                    plan.action(id).body,
+                    id,
                     &crate::expr::Scope::default(),
                     &format!("mutation:{m}"),
                 );

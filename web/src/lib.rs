@@ -216,7 +216,7 @@ fn prepare_for(
         // The deferred draft has no publication effects. Re-emit through the
         // full session with a fresh census so a refusal cannot change its bytes.
         let previous = std::mem::take(census);
-        let reason = if let Some(((site, _), refusal)) = previous.refusals.first_key_value() {
+        let reason = if let Some(((site, _, _), refusal)) = previous.refusals.first_key_value() {
             format!("{} ({site})", refusal.message)
         } else if let Err(refusal) = &result {
             refusal.message.clone()
