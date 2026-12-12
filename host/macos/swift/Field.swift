@@ -12,12 +12,13 @@ import Foundation
 ///   preserving editing state, and clamps selection ranges after `makeFirstResponder`.
 
 extension NSTextView {
-  func applySubstitutionHints(correctionOff: Bool, spellingOff: Bool) {
-    let allowCorrection = !correctionOff
-    let allowSpelling = !spellingOff
-    isAutomaticTextReplacementEnabled = allowCorrection
-    isAutomaticQuoteSubstitutionEnabled = allowCorrection
-    isAutomaticDashSubstitutionEnabled = allowCorrection
+  func applySubstitutionHints(_ hints: MacFieldHints?) {
+    let allowCorrection = (hints?.correctionOff ?? 0) == 0
+    let allowSpelling = (hints?.spellingOff ?? 0) == 0
+    let disabled = hints?.substitutionsOff ?? 0
+    isAutomaticQuoteSubstitutionEnabled = allowCorrection && disabled & 1 == 0
+    isAutomaticDashSubstitutionEnabled = allowCorrection && disabled & 2 == 0
+    isAutomaticTextReplacementEnabled = allowCorrection && disabled & 4 == 0
     isAutomaticSpellingCorrectionEnabled = allowCorrection && allowSpelling
     isContinuousSpellCheckingEnabled = allowSpelling
   }
@@ -30,7 +31,7 @@ final class SceneTextFieldCell: NSTextFieldCell {
   override func setUpFieldEditorAttributes(_ textObj: NSText) -> NSText {
     let editor = super.setUpFieldEditorAttributes(textObj)
     if let field = controlView as? SceneTextField, let view = editor as? NSTextView {
-      field.applyEditorSubstitutionHints(to: view)
+      view.applySubstitutionHints(field.fieldHints)
     }
     return editor
   }
@@ -78,8 +79,9 @@ final class SceneTextField: NSTextField, NSTextFieldDelegate {
   var lastAuthoredValue: String = ""
   var changeOnly = false
   var editingStartValue: String = ""
-  var correctionOff = false
-  var spellingOff = false
+  var fieldHints: MacFieldHints? {
+    didSet { activeEditor?.applySubstitutionHints(fieldHints) }
+  }
   private var deferredAlignment: NSTextAlignment?
 
   init(nodeId: UInt32, frame: NSRect = .zero) {
@@ -171,10 +173,6 @@ final class SceneTextField: NSTextField, NSTextFieldDelegate {
       if placeholderAttributedString != nil { placeholderAttributedString = nil }
       if placeholderString != "" { placeholderString = "" }
     }
-  }
-
-  func applyEditorSubstitutionHints(to editor: NSTextView) {
-    editor.applySubstitutionHints(correctionOff: correctionOff, spellingOff: spellingOff)
   }
 
   func controlTextDidBeginEditing(_ obj: Notification) {

@@ -697,6 +697,12 @@ fn inspect_selected<const DATA: bool, const SELECT: u32>(
         if b.kind == BindingKind::Style && !b.written {
             mapped("style-binding.implied".into(), 1);
         }
+        if b.kind == BindingKind::Style
+            && b.id == exact_schema::StyleId::SafeArea as u16
+            && !matches!(scan.literal(p.code(b.expr)), Ok(code::Value::Str(id)) if exact_schema::safe_area::Ignore::from_plan(p.str(id)).is_some())
+        {
+            mapped("value.style.safe_area".into(), 1);
+        }
         let rule = *rule;
         let style = rule.and_then(Lower::style);
         // A style row nothing lowers asks no style link of its product.

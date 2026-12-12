@@ -699,6 +699,9 @@ pub fn attr(name: &str) -> Option<AttrTarget> {
         "autocapitalize" => AttrTarget::Prop(p("autocapitalize")),
         "autocorrect" => AttrTarget::Prop(p("autocorrect")),
         "spellcheck" => AttrTarget::Prop(p("spellcheck")),
+        "-exact-smart-quotes" => AttrTarget::Prop(PropId::SmartQuotes),
+        "-exact-smart-dashes" => AttrTarget::Prop(PropId::SmartDashes),
+        "-exact-text-replacement" => AttrTarget::Prop(PropId::TextReplacement),
         // The viewport meta's `viewport-fit=cover`, read from the first root
         // (LLP 1008 §9): the layout viewport becomes the whole screen and
         // `env(safe-area-inset-*)` lengths carry the insets.

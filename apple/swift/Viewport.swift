@@ -99,16 +99,13 @@ import UIKit
     // content and indicator insets. Keep a scrolled reader on the same row.
     func applyReportedInsets(_ positions: [UInt32: ViewportScrollInsets.Position] = [:]) {
       guard let revision = snapshot?.header.revision, revision != 0 else { return }
-      // The keyboard guide is measured in the host. An auto-fit session may
-      // already end above the host bottom before Core clears the port.
-      let hostGap = Float(max(0, (superview?.bounds.maxY ?? frame.maxY) - frame.maxY))
       for id in scrollInsets.routes.keys {
         guard let scroll = views[id] as? UIScrollView, !(scroll is UITextView) else { continue }
         let reported = scrollTermsHook(self, revision, id)
         if usesScrollTerms(self) && reported == nil { continue }
         let terms = reported ?? ExactScrollTerms()
         let overlap = terms.overlap
-        let bottom = max(overlap.bottom, terms.keyboard.bottom - hostGap - terms.reach.bottom)
+        let bottom = max(overlap.bottom, terms.keyboard.bottom - terms.reach.bottom)
         let before = scroll.adjustedContentInset
         let own = scroll.contentInset
         let safe = scroll.safeAreaInsets

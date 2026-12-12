@@ -76,7 +76,10 @@ impl CoreLayoutDriver {
                 .env
                 .as_ref()
                 .map_or(0., |env| (env.keyboard_height - env.keyboard_gap).max(0.));
-            let reach = (i64::from((f64::from(keyboard) * 64. + 0.5) as i32) - gap).max(0) as i32;
+            let units = owner
+                .keyboard
+                .unwrap_or_else(|| (f64::from(keyboard) * 64. + 0.5) as i32);
+            let reach = (i64::from(units) - gap).max(0) as i32;
             [top, right, bottom, left, reach]
         };
         let (mut x, mut y) = (0i64, 0i64);
@@ -97,6 +100,7 @@ impl CoreLayoutDriver {
                     size: self.viewport_space,
                     band: self.safe_area,
                     cover: true,
+                    keyboard: None,
                 };
                 return Some(depths(document, x, y));
             };
