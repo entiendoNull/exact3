@@ -178,6 +178,7 @@ grow = [
   [16, "Publish ordered foreground filters and combine each rotation angle and axis into one CSS declaration."],
   [36, "Apply an accepted root font size to the owning document and preserve the browser percentage basis."],
   [14, "Deliver the context menu event with optional pointer records and accepted default cancellation."],
+  [1, "Identify style rows printed together in the generated web reference."],
 ]
 
 [[piece]]

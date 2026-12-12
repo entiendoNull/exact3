@@ -426,6 +426,8 @@ pub(crate) enum Disposition {
     Print(Printer),
     /// Printing it would not reproduce what it does; the reason says what does.
     Behaviour(&'static str),
+    /// Part of the declaration printed by another row.
+    MergedInto(StyleId),
     /// Not printed yet; the reason says what printing it waits on.
     NotYet(&'static str),
 }
@@ -508,7 +510,7 @@ pub(crate) const fn disposition(id: StyleId) -> Disposition {
         S::PlaceholderColor => Behaviour("the field paints its hint through ::placeholder"),
         S::FontSmoothing => NotYet("-webkit-font-smoothing affects macOS rasterization; this browser comparison cannot qualify it on Linux"),
         S::Rotate => Print(Text),
-        S::RotateAxis => Behaviour("the rotate declaration includes its axis"),
+        S::RotateAxis => MergedInto(S::Rotate),
         S::Translate | S::TranslatePercent | S::TranslateZ => NotYet("translation needs its pixel and percentage rows combined"),
         S::AnimationTimeline | S::AnimationRange | S::TimelineScope | S::AnimationTrigger
         | S::ScrollTimelineName | S::ViewTimelineName | S::ViewTimelineInset => NotYet("timeline values need an animated target and scroll-driven browser cases"),
@@ -582,7 +584,7 @@ pub(crate) fn declaration(
     id: StyleId,
     plan: &crate::plan::Plan,
 ) -> Result<String, String> {
-    if id == StyleId::RotateAxis {
+    if matches!(disposition(id), Disposition::MergedInto(_)) {
         return Ok(String::new());
     }
     let Disposition::Print(printer) = disposition(id) else {
