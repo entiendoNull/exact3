@@ -175,6 +175,7 @@ grow = [
   [328, "Publish app-local game bundles with their relative imports and bind each canvas to its game mount."],
   [12, "Preserve explicit image decoding hints across document and live publication (LLP 1263.001 D2)."],
   [2, "Leave native writing substitutions to the browser editor (LLP 1253.000 D3)."],
+  [14, "Deliver the context menu event with optional pointer records and accepted default cancellation."],
 ]
 
 [[piece]]
