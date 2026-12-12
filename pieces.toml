@@ -472,6 +472,7 @@ grow = [
   [254, "Publish AppKit worker frames, ordered input and owned store replies (LLP 1252)."],
   [3, "Pass Ibex and native provider replies to the AppKit engine worker (LLP 1252)."],
   [89, "LLP 1245.000 S3. Share the revision check across scroll queries and account for window padding in the UIKit contribution."],
+  [-56, "Use generated property IDs and the complete scene kind table for Apple build selection (LLP 1258.001)."],
   [5, "Read advisory titles from the displayed Apple snapshot (LLP 1253.001)."],
   [32, "LLP 1245.000 S3. Publish settled scroll padding and inset credit together on Apple hosts."],
   [141, "Link native image extensions when requested and keep one sharp bitmap through remounts (LLP 1263.001 D2)."],
