@@ -772,3 +772,38 @@ fn only_images_requesting_edges_link_the_native_extension() {
         );
     }
 }
+
+#[test]
+fn route_clearance_selects_keyboard_reports_even_without_an_explicit_widget() {
+    let plan = contract::compile(
+        r#"
+routes nav
+  home "/"
+component App
+  action goBack
+    nav = back(nav)
+  view
+    main navigationKey=`${top(nav).id}` navigationBack="goBack"
+      for e in stack(nav) key=e.id
+        column navigationKey=`${e.id}` -exact-safe-area-ignore="keyboard"
+          text "Title"
+"#,
+    )
+    .unwrap();
+    let mut out = String::new();
+    SwiftHooks {
+        owner: super::owner_policy(&plan),
+        viewport: true,
+        window_host: true,
+        ..Default::default()
+    }
+    .emit(&mut out);
+    for hook in [
+        "usesOwnerViewport",
+        "usesOwnerKeyboard",
+        "keepsViewportHeight",
+        "refreshOwnerKeyboards",
+    ] {
+        assert!(out.contains(hook), "{hook}");
+    }
+}

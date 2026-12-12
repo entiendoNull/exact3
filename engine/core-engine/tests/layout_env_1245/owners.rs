@@ -404,6 +404,19 @@ component App
             0.,
             "{policy}"
         );
+        assert!(matches!(
+            engine.resize_placed(sample, 34.),
+            Verdict::Idle | Verdict::Accepted
+        ));
+        sync_snapshot(&mut engine, &mut scene);
+        assert_eq!(
+            engine
+                .scroll_terms(scene.header.revision, outer)
+                .unwrap()
+                .keyboard
+                .bottom,
+            if expected > 0. { 294. } else { 0. }
+        );
     }
 }
 
@@ -756,7 +769,7 @@ component App
   view
     main width="100%" height="100%" viewport-fit="cover" interactive-widget="resizes-visual"
       for e in stack(nav) key=e.id
-        column navigationKey=`${e.id}` position="absolute" inset=0 testId="route-map"
+        column navigationKey=`${e.id}` position="absolute" inset=0 testId="route-map" -exact-safe-area-ignore="container"
           column position="absolute" inset=0 testId="map"
           column position="absolute" inset=0 padding-top="var(--exact-safe-area-inset-top, 0px)" padding-left="var(--exact-safe-area-inset-left, 0px)" padding-right="var(--exact-safe-area-inset-right, 0px)" padding-bottom="max(var(--exact-safe-area-inset-bottom, 0px), var(--exact-keyboard-inset-bottom, 0px))"
             column flex=1 position="relative" testId="bounds"
@@ -788,7 +801,7 @@ component App
         let report = OwnerSample {
             width: 466.,
             height: 678.,
-            cover: 1,
+            cover: 0,
             safe_area: SafeAreaInsets {
                 top,
                 left,
@@ -1060,5 +1073,159 @@ component App
         let node = node_id(&mut engine, "toggle");
         engine.post(exact_engine_api::Event::Press { node });
         assert_eq!(engine.run(), Verdict::Accepted);
+    }
+}
+
+// The document and controller keep their allocation. A route clears only the
+// regions it retains, with the greater depth winning where two regions meet.
+#[test]
+fn route_ignores_only_the_requested_region() {
+    for (policy, top, down, up, keyboard) in [
+        ("container", 0., 874., 546., 0.),
+        ("keyboard", 62., 840., 840., 294.),
+        ("container keyboard", 0., 874., 874., 328.),
+        ("bottom", 62., 874., 874., 328.),
+        ("container top", 0., 840., 546., 0.),
+        ("keyboard top", 62., 840., 546., 0.),
+    ] {
+        let plan = compile(&r#"
+routes nav
+  home "/"
+
+component App
+  action back
+    nav = back(nav)
+  view
+    main navigationKey=`${top(nav).id}` navigationBack="back" interactive-widget="resizes-content" width="100%" height="100%" testId="window"
+      for e in stack(nav) key=e.id
+        column navigationKey=`${e.id}` position="absolute" inset=0 -exact-safe-area-ignore="POLICY" testId="page"
+          scroll position="absolute" inset=0 testId="list"
+            column height=1200
+          column position="absolute" inset=0 padding-top="var(--exact-safe-area-inset-top)" padding-bottom="var(--exact-keyboard-inset-bottom)"
+            column flex=1 testId="probe"
+"#.replace("POLICY", policy));
+        let sample = sample_at(402., 874.);
+        let mut engine = CoreEngine::new(&plan, 1, host(sample.viewport())).unwrap();
+        engine.open("/").unwrap();
+        let mut scene = Snapshot::default();
+        sync_snapshot(&mut engine, &mut scene);
+        let page = mounted(&mut engine, &scene, "page");
+        let owner = OwnerSample {
+            width: 402.,
+            height: 874.,
+            safe_area: SafeAreaInsets {
+                top: 62.,
+                bottom: 34.,
+                ..Default::default()
+            },
+            cover: 0,
+        };
+        for (keys, end, depth) in [(0., down, 0.), (328., up, keyboard), (0., down, 0.)] {
+            assert!(matches!(
+                engine.update_owner_with_keyboard(page, Some(owner), keys),
+                Verdict::Accepted | Verdict::Idle
+            ));
+            sync_snapshot(&mut engine, &mut scene);
+            assert_eq!(
+                node_frame(&mut engine, &scene, "page"),
+                (0., top, 402., end - top),
+                "{policy}"
+            );
+            assert_eq!(node_frame(&mut engine, &scene, "window").3, 874.);
+            let list = node_id(&mut engine, "list");
+            let terms = engine.scroll_terms(scene.header.revision, list).unwrap();
+            assert_eq!(
+                (terms.keyboard.bottom - terms.reach.bottom).max(0.),
+                depth,
+                "{policy}"
+            );
+            let seen = 62. - top;
+            assert_eq!(engine.local_safe_area(page).unwrap().top, seen);
+            assert_eq!(
+                node_frame(&mut engine, &scene, "probe"),
+                (0., seen, 402., end - top - seen - depth),
+                "{policy}"
+            );
+            assert_eq!(
+                engine.update_owner_with_keyboard(page, Some(owner), keys),
+                Verdict::Idle
+            );
+        }
+    }
+}
+
+#[test]
+fn visual_sidebar_uses_its_own_keyboard_and_keeps_its_frame() {
+    let (mut engine, mut scene, mut sample) = visual_keyboard_fixture();
+    sample.keyboard_height = 328.;
+    assert!(matches!(
+        engine.resize_placed(sample, 34.),
+        Verdict::Accepted | Verdict::Idle
+    ));
+    sync_snapshot(&mut engine, &mut scene);
+    let route = mounted(&mut engine, &scene, "route");
+    let report = OwnerSample {
+        width: 402.,
+        height: 874.,
+        safe_area: sample.safe_area,
+        cover: 0,
+    };
+    let list = node_id(&mut engine, "list");
+    let before = node_frame(&mut engine, &scene, "list");
+    for height in [210., 0., 200.] {
+        assert!(matches!(
+            engine.update_owner_with_keyboard(route, Some(report), height),
+            Verdict::Accepted | Verdict::Idle
+        ));
+        sync_snapshot(&mut engine, &mut scene);
+        assert_eq!(node_frame(&mut engine, &scene, "list"), before);
+        let terms = engine.scroll_terms(scene.header.revision, list).unwrap();
+        assert_eq!(terms.reach.bottom, 34.);
+        assert_eq!(terms.keyboard.bottom, height);
+    }
+    for bad in [-1., f32::NAN, 875.] {
+        assert_eq!(
+            engine.update_owner_with_keyboard(route, Some(report), bad),
+            Verdict::AppRefused
+        );
+        assert_eq!(
+            engine
+                .scroll_terms(scene.header.revision, list)
+                .unwrap()
+                .keyboard
+                .bottom,
+            200.
+        );
+    }
+    assert!(matches!(
+        engine.update_owner(route, Some(report)),
+        Verdict::Accepted | Verdict::Idle
+    ));
+    sync_snapshot(&mut engine, &mut scene);
+    assert_eq!(
+        engine
+            .scroll_terms(scene.header.revision, list)
+            .unwrap()
+            .keyboard
+            .bottom,
+        294.
+    );
+}
+
+#[test]
+fn route_clearance_does_not_silently_accept_unsupported_requests() {
+    for attr in [
+        r#"-exact-safe-area-ignore="keyboard""#,
+        r#"navigationKey="a" -exact-safe-area-ignore="keyboard keyboard""#,
+        r#"navigationKey="a" -exact-safe-area-ignore="container align bottom""#,
+        r#"navigationKey="a" -exact-safe-area-ignore="left" -exact-safe-area="top""#,
+        r#"navigationKey="a" -exact-safe-area-ignore=policy"#,
+    ] {
+        let src = format!("component App\n  state policy = \"container\"\n  view\n    column {attr}\n      text \"box\"\n");
+        assert_eq!(
+            contract::compile(&src).err().unwrap().id,
+            "lower-attr-value",
+            "{attr}"
+        );
     }
 }

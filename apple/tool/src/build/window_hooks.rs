@@ -281,6 +281,7 @@ pub(super) fn emit_app_hooks(out: &mut String, window_host: bool, in_app_abi: bo
 pub(crate) struct OwnerPolicy {
     pub enabled: bool,
     pub keep_height: bool,
+    pub owner_keyboard: bool,
     pub inset_padding: bool,
     pub routed: bool,
 }
@@ -297,16 +298,24 @@ pub(crate) fn owner_policy(plan: &exact_plan::Plan) -> OwnerPolicy {
     let local = crate::selection::style_reads(plan, |s| {
         s.contains("--exact-safe-area-inset-") || s.contains("--exact-keyboard-inset-bottom")
     });
+    let routed = plan.router.is_some()
+        && plan.bindings.iter().any(|b| {
+            b.kind == exact_plan::BindingKind::Prop
+                && b.id == exact_schema::PropId::NavigationBack as u16
+        });
+    let owner_keyboard = routed
+        && plan.bindings.iter().any(|b| {
+            b.kind == exact_plan::BindingKind::Style
+                && b.id == exact_schema::StyleId::SafeArea as u16
+        });
     OwnerPolicy {
-        enabled: widget.is_some() || local,
-        routed: plan.router.is_some()
-            && plan.bindings.iter().any(|b| {
-                b.kind == exact_plan::BindingKind::Prop
-                    && b.id == exact_schema::PropId::NavigationBack as u16
-            }),
+        enabled: widget.is_some() || local || owner_keyboard,
+        routed,
+        owner_keyboard,
         inset_padding: local
             || crate::selection::style_reads(plan, |s| s.contains("env(safe-area-inset-")),
-        keep_height: matches!(widget, Some("overlays-content" | "resizes-visual")),
+        keep_height: owner_keyboard
+            || matches!(widget, Some("overlays-content" | "resizes-visual")),
     }
 }
 
@@ -314,6 +323,19 @@ pub(super) fn emit_owner_hooks(out: &mut String, hooks: &super::SwiftHooks) {
     let owner = hooks.owner.enabled;
     if owner && hooks.window_host && hooks.owner.routed {
         out.push_str("@MainActor func usesOwnerViewport(_ view: SessionView) -> Bool { true }\n");
+    }
+    if hooks.owner.owner_keyboard && hooks.window_host {
+        out.push_str(
+            r#"@MainActor func usesOwnerKeyboard(_ view: SessionView) -> Bool { true }
+@MainActor func refreshOwnerKeyboards(_ view: SessionView) {
+  for controller in view.controllers.values {
+    if let content = controller.viewIfLoaded as? SceneContent, content.window != nil {
+      view.scheduleOwnerReport(content)
+    }
+  }
+}
+"#,
+        );
     }
     if hooks.owner.keep_height {
         out.push_str("@MainActor func keepsViewportHeight(_ view: SessionView) -> Bool { true }\n");

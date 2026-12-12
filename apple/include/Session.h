@@ -115,6 +115,8 @@ typedef struct {
 // to observe the band without clearing it, 0 to clear once. NULL withdraws.
 // Returns 1 for a new layout, 0 when idle and -1 on refusal.
 int32_t exact_session_update_owner(void *, ExactContentOwnerId, const ExactOwnerSample *);
+// Docked overlap in controller points, including the bottom band. Zero means hidden.
+int32_t exact_session_update_owner_with_keyboard(void *, ExactContentOwnerId, const ExactOwnerSample *, float);
 
 typedef struct {
     ExactSafeAreaInsets reach, overlap, keyboard;

@@ -701,3 +701,41 @@ fn failed_checkpoint_preserves_later_typing_but_honors_explicit_discard() {
     drop(reopened);
     assert_eq!(page(&mut open(), "Discarded", 0, 0.)[2], Number(0.));
 }
+
+#[test]
+fn native_typing_traits_select_field_hints_in_isolation() {
+    let config = exact_macos::MacosAppConfig::defaults_for("Writing");
+    for tag in ["input", "textarea"] {
+        for attr in [
+            "-exact-smart-quotes=false",
+            "-exact-smart-dashes=false",
+            "-exact-text-replacement=false",
+            "spellcheck=false",
+            r#"autocorrect="off""#,
+        ] {
+            let plan = contract::compile(&format!(
+                "component App:\n  state draft = \"\"\n  view:\n    {tag} bind=draft aria-label=\"Draft\" {attr}\n"
+            )).unwrap();
+            let selected = exact_macos::select::select_for_plan(&plan, &config, true);
+            assert!(selected.native_hints, "{tag} {attr}");
+            assert_ne!(
+                exact_core_plan::native_tables::selection_for_native(&plan, false),
+                0
+            );
+        }
+    }
+}
+
+#[test]
+fn native_typing_traits_require_text_and_booleans() {
+    for node in [
+        "row -exact-smart-quotes=false",
+        r#"input type="checkbox" aria-label="Done" -exact-smart-dashes=true"#,
+        r#"textarea aria-label="Draft" -exact-text-replacement="off""#,
+    ] {
+        assert!(
+            contract::compile(&format!("component App:\n  view:\n    {node}\n")).is_err(),
+            "{node}"
+        );
+    }
+}
