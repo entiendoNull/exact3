@@ -184,6 +184,7 @@ pub(crate) struct Facts {
     pub(crate) transition_css: Cell<bool>,
     pub(crate) local_insets: Cell<bool>,
     pub(crate) transactional: OnceCell<bool>,
+    pub(crate) keyed_resources: OnceCell<bool>,
     pub(crate) joined: OnceCell<bool>,
     pub(crate) scroll_retention: OnceCell<bool>,
     pub(crate) indexed: OnceCell<bool>,

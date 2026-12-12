@@ -963,10 +963,30 @@ fn value(v: &exact_plan::Value) -> Checked<String> {
     })
 }
 
-/// The established one-key emitter is a specialization: only plans with an
-/// item family need the runtime membership table and argument identities.
+/// A standalone read with a state-dependent argument has one stable member.
+/// Its argument signature retires an outstanding reply when the input changes.
 pub(crate) fn keyed(plan: &Plan) -> bool {
-    plan.resources.iter().any(|r| !r.each.is_empty())
+    *plan.facts.keyed_resources.get_or_init(|| {
+        plan.resources.iter().any(|row| {
+            if !row.each.is_empty() {
+                return true;
+            }
+            if plan.router.is_some() || row.args.is_empty() {
+                return false;
+            }
+            let Some(fetch) = plan.fetch_named(plan.str(row.source)) else {
+                return false;
+            };
+            // The compact URL emitter substitutes literals at publication. Carried
+            // requests already format immutable arguments at the time of the request.
+            let literal_url = !carried(plan, fetch) && plan.str(fetch.body).is_empty();
+            row.args.iter().any(|arg| {
+                let code = plan.arg(arg).expr;
+                crate::active::depends(plan, code)
+                    || literal_url && crate::active::reads_state(plan, code)
+            })
+        })
+    })
 }
 
 pub(crate) fn family_member(
