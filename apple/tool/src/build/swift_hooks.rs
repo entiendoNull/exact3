@@ -279,6 +279,7 @@ pub(super) struct SwiftHooks {
     pub hrefs: bool,
     pub images: bool,
     pub image_load: bool,
+    pub image_edges: bool,
     pub video: bool,
     pub native_views: bool,
     pub select_control: bool,
@@ -1141,6 +1142,9 @@ impl SwiftHooks {
             out.push_str(
                 "@MainActor @inline(__always) func notifyScrollRebalanceImages(_ view: SessionView) { view.scheduleImagePriorityRebalance() }\n",
             );
+        }
+        if self.image_edges {
+            out.push_str(super::images::IMAGE_EDGES);
         }
         if self.image_load {
             out.push_str(super::images::IMAGE_LOAD_HOOKS);

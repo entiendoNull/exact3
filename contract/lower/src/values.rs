@@ -1033,6 +1033,11 @@ pub(crate) fn check_prop_value(
     if let PropSyntax::Media(kind) = syntax {
         media::check(kind, name, value, span)?;
     }
+    if prop == PropId::SafeAreaExtend
+        && !matches!(value, Expr::Str(s, _) if exact_kernel_style::Direction::Ltr.image_edges(s).is_some())
+    {
+        return err("lower-attr-value", "`-exact-safe-area-extend` takes a literal list of distinct edges (top, end, bottom, start) or none", span);
+    }
     if let PropSyntax::ImageHint(allowed) = syntax {
         crate::images::check_value(prop, allowed, value, span)?;
     }
