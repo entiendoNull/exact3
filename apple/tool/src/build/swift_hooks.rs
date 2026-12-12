@@ -1,10 +1,8 @@
 use std::fmt::Write;
 #[path = "row_raster.rs"]
 mod row_raster;
-pub use row_raster::emit_row_raster_list_links;
-pub(super) use row_raster::{
-    attach_optional_bridges, worker_engine_enabled, WORKER_ENGINE_C_HEADER,
-};
+pub(super) use row_raster::{attach_optional_bridges, worker_engine_enabled};
+pub use row_raster::{emit_row_raster_list_links, WORKER_ENGINE_C_HEADER};
 #[path = "window_hooks.rs"]
 mod window_hooks;
 pub(super) use window_hooks::{attach_development_sources, attach_navigation_hosts, owner_policy};
@@ -281,6 +279,7 @@ pub(super) struct SwiftHooks {
     pub hrefs: bool,
     pub images: bool,
     pub image_load: bool,
+    pub image_edges: bool,
     pub video: bool,
     pub native_views: bool,
     pub select_control: bool,
@@ -1143,6 +1142,9 @@ impl SwiftHooks {
             out.push_str(
                 "@MainActor @inline(__always) func notifyScrollRebalanceImages(_ view: SessionView) { view.scheduleImagePriorityRebalance() }\n",
             );
+        }
+        if self.image_edges {
+            out.push_str(super::images::IMAGE_EDGES);
         }
         if self.image_load {
             out.push_str(super::images::IMAGE_LOAD_HOOKS);

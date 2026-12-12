@@ -1102,12 +1102,33 @@ impl<const SELECT: u32> Sites<SELECT> {
                         .map(|t| crate::border::raster_tint(sides, node, row, t))
                         .transpose()?
                 };
-                if fit != 0 || tint.is_some() {
+                let extend = crate::carried::image_edges(row).map_err(fault)?;
+                if fit != 0 || tint.is_some() || extend != 0 {
                     let said = tint.is_some();
                     let tint = tint.unwrap_or_default();
                     side(
                         sides,
-                        exact_scene::ImageStyle::new(node, fit, said.into(), tint[0], tint[1]),
+                        exact_scene::ImageStyle::new(
+                            node,
+                            fit,
+                            extend,
+                            said.into(),
+                            tint[0],
+                            tint[1],
+                        ),
+                    );
+                }
+            }
+        }
+        #[cfg(exact_native)]
+        if kind == Kind::WebView {
+            use exact_core::scene_delta::columns::Value;
+            if let Some(columns) = row.properties.carried() {
+                if let Some(Value::Str(src)) = columns.get(PropId::Src as u16) {
+                    insert(
+                        sides,
+                        exact_scene::WebViewSource::new(node),
+                        src.try_string().map_err(fault)?,
                     );
                 }
             }
@@ -1166,6 +1187,14 @@ impl<const SELECT: u32> Sites<SELECT> {
         }
         #[cfg(exact_native)]
         if let Some(carried) = row.properties.carried() {
+            if let Some(exact_core::scene_delta::columns::Value::Str(help)) =
+                carried.get(PropId::Title as u16)
+            {
+                let help = help.try_string().map_err(fault)?;
+                if !help.is_empty() {
+                    insert(sides, exact_scene::AdvisoryTitle::new(node), help);
+                }
+            }
             let menu_placement = match carried.get(exact_schema::PropId::MenuPlacement as u16) {
                 Some(exact_core::scene_delta::columns::Value::Str(s)) => s.try_string().ok(),
                 _ => None,
@@ -1186,7 +1215,8 @@ impl<const SELECT: u32> Sites<SELECT> {
                     .or_else(|| fields.text.as_deref().filter(|s| !s.is_empty()))
                     .unwrap_or("");
                 let disabled = (item.flags & exact_scene::flag::DISABLED) != 0;
-                let checked = (state.0 & (1 << 1)) != 0;
+                use exact_scene::state::{CHECKED, PRESSED, SELECTED};
+                let checked = state.0 & (CHECKED | PRESSED | SELECTED) != 0;
                 let flags = u32::from(disabled) | (u32::from(checked) << 1);
                 let spec = format!(
                     "{}:{}{}:{}{}:{}",

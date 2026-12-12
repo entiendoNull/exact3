@@ -188,8 +188,7 @@ where
         }
     }
 
-    /// Query only a scroll port in the published scene, including a revision being applied.
-    pub fn scroll_terms(&self, revision: u64, node: u32) -> Option<exact_engine_api::ScrollTerms> {
+    fn published_scroll(&self, revision: u64, node: u32) -> Option<exact_core::SlotId> {
         if self.view.status.dirty() || self.view.status.recovering() || revision == 0 {
             return None;
         }
@@ -200,7 +199,56 @@ where
             return None;
         }
         let session = self.session.as_ref()?;
-        let slot = session.shown_target(&self.view.numbers, node, item.node.generation)?;
+        session.shown_target(&self.view.numbers, node, item.node.generation)
+    }
+
+    /// A padding length can pay only for the edge it reads.
+    pub fn scroll_padding(&self, revision: u64, node: u32) -> Option<SafeAreaInsets> {
+        self.scroll_clearance(revision, node)
+            .map(|value| value.credit)
+    }
+
+    /// Read both quantities from the same publication. Equal lengths can
+    /// have different sources without moving a single row.
+    pub fn scroll_clearance(
+        &self,
+        revision: u64,
+        node: u32,
+    ) -> Option<exact_engine_api::ScrollClearance> {
+        let slot = self.published_scroll(revision, node)?;
+        let core = self.session.as_ref()?.core();
+        let style = core.computed_style(slot)?;
+        let (used, limits) = core.layout_driver()?.scroll_padding(slot);
+        let direct = style.window_inset_padding();
+        let safe = self.window.layout_env().safe_area;
+        let credit = |i: usize| {
+            if matches!(style.padding[i], exact_core::style_ir::StyleValue::Math(_)) {
+                used[i].min(limits[i]) as f32 / 64.
+            } else {
+                (direct[i] as f32 / 64.).min(safe[i])
+            }
+        };
+        let [top, right, bottom, left] = used.map(|v| v as f32 / 64.);
+        Some(exact_engine_api::ScrollClearance {
+            padding: SafeAreaInsets {
+                top,
+                right,
+                bottom,
+                left,
+            },
+            credit: SafeAreaInsets {
+                top: credit(0),
+                right: credit(1),
+                bottom: credit(2),
+                left: credit(3),
+            },
+        })
+    }
+
+    /// Query only a scroll port in the published scene, including a revision being applied.
+    pub fn scroll_terms(&self, revision: u64, node: u32) -> Option<exact_engine_api::ScrollTerms> {
+        let slot = self.published_scroll(revision, node)?;
+        let session = self.session.as_ref()?;
         let env = self.window.layout_env();
         let document = exact_core_plan::OwnerBlock::from_points(
             env.viewport[0],

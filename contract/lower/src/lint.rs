@@ -951,10 +951,6 @@ pub(crate) fn css_hint(name: &str) -> Option<String> {
             r#"; `word-break` is not admitted: use `overflow-wrap="break-word"` to wrap only words wider than their line, or `overflow-wrap="anywhere"` for URLs and tokens (unlike CSS `word-break: break-all`, `break-word` preserves ordinary word boundaries)"#
                 .into(),
         ),
-        "decoding" => Some(
-            "; `decoding` is not authored: hosts decode images off the main thread automatically"
-                .into(),
-        ),
         // No `::marker` (CSS Lists 3 §3): every list is `list-style: none`, which is taken
         // (`tags::attr_valued`); any other value is not.
         _ if name.starts_with("list-style") => Some(

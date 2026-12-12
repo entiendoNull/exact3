@@ -43,7 +43,7 @@ admission! {
         NavigationHistory,
     }
     native_readers {
-        (1, [Autocapitalize, Autocomplete, Autocorrect, EnterKeyHint, InputMode]),
+        (1, [Autocapitalize, Autocomplete, Autocorrect, EnterKeyHint, InputMode, Spellcheck]),
         (2, [ViewportFit]),
         (8, [DisabledStyled]),
         (16, [Closedby]),

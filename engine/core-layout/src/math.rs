@@ -25,7 +25,7 @@ pub type MathResolver =
 pub struct MathEnv<'a> {
     document: &'a LayoutEnv,
     local: [i32; 5],
-    read: Option<&'a Cell<bool>>,
+    read: Option<&'a Cell<InsetReads>>,
 }
 
 impl<'a> From<&'a LayoutEnv> for MathEnv<'a> {
@@ -45,7 +45,25 @@ impl core::ops::Deref for MathEnv<'_> {
     }
 }
 
+// Track sources while evaluating the existing expression, including both
+// arms of comparisons. The used length comes from the accepted fragment.
+#[derive(Clone, Copy, Default)]
+struct InsetReads {
+    window: u8,
+    local_edges: u8,
+}
+
 impl MathEnv<'_> {
+    fn window_edge(&self, edge: u8) -> Option<f64> {
+        let value = *self.safe_area.get(usize::from(edge))?;
+        if let Some(read) = self.read {
+            let mut sources = read.get();
+            sources.window |= 1 << edge;
+            read.set(sources);
+        }
+        Some(f64::from(value))
+    }
+
     fn edge_depth(&self, edge: u8) -> Option<f64> {
         if edge >= 4 {
             return None;
@@ -55,7 +73,9 @@ impl MathEnv<'_> {
 
     fn depth(&self, edge: u8) -> Option<f64> {
         if let Some(read) = self.read {
-            read.set(true);
+            let mut sources = read.get();
+            sources.local_edges |= 1 << edge;
+            read.set(sources);
         }
         Some(f64::from(*self.local.get(usize::from(edge))?) / 64.)
     }
@@ -189,12 +209,10 @@ fn eval_scalar(ops: &[MathOp], idx: u16, env: &MathEnv<'_>) -> Option<f64> {
             Some(f64::from(vp_basis(axis, env.viewport)) * f64::from(n) / 100.0)
         }
         MathOp::ViewportF64(axis, n) => Some(f64::from(vp_basis(axis, env.viewport)) * n / 100.0),
-        MathOp::Env(edge, plus) => {
-            Some(f64::from(*env.safe_area.get(usize::from(edge))?) + f64::from(plus))
-        }
+        MathOp::Env(edge, plus) => Some(env.window_edge(edge)? + f64::from(plus)),
         MathOp::LocalInset(edge) => env.edge_depth(edge),
         MathOp::KeyboardBottom => env.depth(4),
-        MathOp::EnvInset(edge) => Some(f64::from(*env.safe_area.get(usize::from(edge))?)),
+        MathOp::EnvInset(edge) => Some(env.window_edge(edge)?),
         MathOp::Region(region, edge) => Some(f64::from(env.regions.inset_or(
             region,
             edge,
@@ -278,14 +296,10 @@ fn eval_calc(ops: &[MathOp], idx: u16, env: &MathEnv<'_>) -> Option<CalcValue> {
         MathOp::ViewportF64(axis, n) => Some(linear_px(
             f64::from(vp_basis(axis, env.viewport)) * n / 100.0,
         )),
-        MathOp::Env(edge, plus) => Some(linear_px(
-            f64::from(*env.safe_area.get(usize::from(edge))?) + f64::from(plus),
-        )),
+        MathOp::Env(edge, plus) => Some(linear_px(env.window_edge(edge)? + f64::from(plus))),
         MathOp::LocalInset(edge) => Some(linear_px(env.edge_depth(edge)?)),
         MathOp::KeyboardBottom => Some(linear_px(env.depth(4)?)),
-        MathOp::EnvInset(edge) => {
-            Some(linear_px(f64::from(*env.safe_area.get(usize::from(edge))?)))
-        }
+        MathOp::EnvInset(edge) => Some(linear_px(env.window_edge(edge)?)),
         MathOp::Region(region, edge) => Some(linear_px(f64::from(env.regions.inset_or(
             region,
             edge,
@@ -418,10 +432,9 @@ pub fn eval_ops<'a>(
             };
             Some(LengthValue::Calc(intern_calc(val)))
         }
-        MathOp::Env(edge, plus) => clamp_px(
-            narrow_px(f64::from(*env.safe_area.get(usize::from(edge))?) + f64::from(plus)),
-            signed,
-        ),
+        MathOp::Env(edge, plus) => {
+            clamp_px(narrow_px(env.window_edge(edge)? + f64::from(plus)), signed)
+        }
         MathOp::Region(region, edge) => clamp_px(
             narrow_px(f64::from(env.regions.inset_or(
                 region,
@@ -512,7 +525,8 @@ impl CoreLayoutDriver {
         id: u32,
         signed: bool,
         initial: LengthValue,
-    ) -> Result<LengthValue, CoreFault> {
+        padding: Option<usize>,
+    ) -> Result<(LengthValue, i32), CoreFault> {
         let resolver = self.math.ok_or(CoreFault::MalformedStyle)?;
         let vp = [
             self.viewport_space.width as f32 / 64.,
@@ -538,7 +552,7 @@ impl CoreLayoutDriver {
                 ..LayoutEnv::default()
             },
         };
-        let read = Cell::new(false);
+        let read = Cell::new(InsetReads::default());
         let slot = self.math_slot;
         let local = slot
             .and_then(|s| self.observations.as_ref()?.readers.get(&s).copied())
@@ -551,11 +565,24 @@ impl CoreLayoutDriver {
         let resolved = resolver(id, input, signed, &mut |val| {
             self.job.intern_calc_value(val)
         });
-        if read.get() {
+        let sources = read.get();
+        if sources.local_edges != 0 {
             let slot = slot.ok_or(CoreFault::InvalidPlan)?;
             self.observe_reader(slot);
         }
-        Ok(resolved.unwrap_or(initial))
+        let mut limit = 0;
+        if let Some(edge) = padding {
+            if sources.window & (1 << edge) != 0 {
+                limit = self.safe_area[edge];
+            }
+            if sources.local_edges & (1 << edge) != 0 {
+                limit = limit.max(local[edge]);
+            }
+            if edge == 2 && sources.local_edges & (1 << 4) != 0 {
+                limit = limit.max(local[4]);
+            }
+        }
+        Ok((resolved.unwrap_or(initial), limit))
     }
 
     pub(crate) fn update_safe_area(&mut self, values: [i32; 4]) -> Result<(), CoreFault> {
