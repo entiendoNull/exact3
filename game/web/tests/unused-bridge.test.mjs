@@ -34,12 +34,26 @@ async function bundles(seed) {
 test('a page with no bridge ships none of its script', () => bundles());
 test('seeded: a bridge left on in the host is refused', () => assert.rejects(bundles('on'), /ships none of its script/));
 
+const entries = Object.fromEntries(['host', 'embed', 'worker', 'worklet'].map(name =>
+  [`./${name}.mjs`, `export const name = '${name}';`]));
+
+function checkBundles(groups) {
+  assert.deepEqual(groups.map(chunks => chunks.map(c => c.file).sort()),
+    [['embed.mjs', 'host.mjs'], ['worker.mjs'], ['worklet.mjs']], 'unexpected entry grouping');
+}
+async function entryGroups() {
+  return (await bundleScripts(entries, { embed: true, heard: true })).map(b => b.chunks);
+}
 test('the embedded entry shares the host bundle and audio has its own worklet', async () => {
-  const sources = Object.fromEntries(['host', 'embed', 'worker', 'worklet'].map(name =>
-    [`./${name}.mjs`, `export const name = '${name}';`]));
-  const scripts = await bundleScripts(sources, { embed: true, heard: true });
-  assert.deepEqual(scripts.map(b => b.chunks.map(c => c.file).sort()),
-    [['embed.mjs', 'host.mjs'], ['worker.mjs'], ['worklet.mjs']]);
+  checkBundles(await entryGroups());
+});
+test('seeded: a separate embedded entry is refused', async () => {
+  const [host, worker, worklet] = await entryGroups();
+  assert.throws(() => checkBundles([...host.map(c => [c]), worker, worklet]), /unexpected entry grouping/);
+});
+test('seeded: a worklet bundled with the worker is refused', async () => {
+  const [host, worker, worklet] = await entryGroups();
+  assert.throws(() => checkBundles([host, [...worker, ...worklet]]), /unexpected entry grouping/);
 });
 
 async function unusedWasm(seed) {
