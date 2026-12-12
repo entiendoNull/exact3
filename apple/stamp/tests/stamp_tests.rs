@@ -486,6 +486,7 @@ fn seeded_xml_escaping_and_bundle_identity_validation() {
     let mut opts = PlistOptions::minimal("com.example.amp", "Alder & Spindle <Dev>");
     opts.display_name = Some("Alder & Spindle".into());
     let xml = render_info_plist(&opts);
+    assert!(!xml.contains("INAlternativeAppNames"));
     assert!(xml.contains("Alder &amp; Spindle &lt;Dev&gt;"));
     assert!(xml.contains("<key>CFBundleDisplayName</key><string>Alder &amp; Spindle</string>"));
 }
@@ -575,6 +576,10 @@ fn checkout_free_unsigned_stamp_emits_bundle_receipts_and_live_step_events() {
             },
             "host": {
                 "ios": {
+                    "alternativeNames": [
+                        { "name": "Alder & Ink", "pronunciationHint": "all-der" },
+                        { "name": "Notebook" }
+                    ],
                     "minimumOS": "17.0",
                     "deviceFamily": ["iphone"],
                     "statusBarHidden": true,
@@ -637,6 +642,13 @@ fn checkout_free_unsigned_stamp_emits_bundle_receipts_and_live_step_events() {
     assert!(plist.contains("<key>CFBundleShortVersionString</key><string>2.5.0</string>"));
     assert!(plist.contains("<key>CFBundleVersion</key><string>42</string>"));
     assert!(plist.contains("<key>CFBundleDisplayName</key><string>Alder &amp; Spindle</string>"));
+    let expected_names = concat!(
+        "<key>INAlternativeAppNames</key><array>",
+        "<dict><key>INAlternativeAppName</key><string>Alder &amp; Ink</string>",
+        "<key>INAlternativeAppNamePronunciationHint</key><string>all-der</string></dict>",
+        "<dict><key>INAlternativeAppName</key><string>Notebook</string></dict></array>"
+    );
+    assert!(plist.contains(expected_names));
     assert!(plist.contains("<key>LSRequiresIPhoneOS</key><true/>"));
     assert!(plist.contains("<key>DTSDKName</key><string>iphoneos18.0</string>"));
     assert!(plist.contains("<key>UIUserInterfaceStyle</key><string>Dark</string>"));

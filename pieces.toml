@@ -269,6 +269,7 @@ grow = [
   [81, "Traverse compiled-once component/slot/arm boundaries in apple/stamp ancestry and vector_sites, and enforce component-wise symlink confinement in collect_bundled_fonts."],
   [15, "Fail closed in apple/stamp when a prebuilt host cannot stamp app-owned Swift native views (LLP 1024)."],
   [21, "Mark SVG descendants in plan order when no arm enters their subtree (LLP 1242 D4)."],
+  [55, "Write spoken app names and pronunciation hints into iOS bundle metadata."],
 ]
 
 [[piece]]
@@ -476,6 +477,7 @@ grow = [
   [32, "LLP 1245.000 S3. Publish settled scroll padding and inset credit together on Apple hosts."],
   [141, "Link native image extensions when requested and keep one sharp bitmap through remounts (LLP 1263.001 D2)."],
   [108, "Measure docked occupancy on the mounted controller and keep the document stable (LLP 1263.001 D2)."],
+  [-6, "Share plist options across linked products and development previews."],
 ]
 
 [[piece]]
