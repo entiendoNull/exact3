@@ -570,8 +570,14 @@ component App
     )
     .unwrap();
     assert!(!super::owner_policy(&label).enabled);
+    assert!(!super::owner_policy(&label).inset_padding);
     for (attribute, enabled, keeps) in [
         ("", false, false),
+        (
+            "padding-bottom=\"max(12px, var(--exact-keyboard-inset-bottom, 0px))\"",
+            true,
+            false,
+        ),
         ("interactive-widget=\"resizes-content\"", true, false),
         ("interactive-widget=\"resizes-visual\"", true, true),
         ("interactive-widget=\"overlays-content\"", true, true),
@@ -588,11 +594,17 @@ component App
         let mut out = String::new();
         SwiftHooks {
             owner: super::owner_policy(&plan),
+            viewport: true,
             window_host: true,
             scroll: true,
             ..Default::default()
         }
         .emit(&mut out);
+        assert_eq!(
+            out.contains("exact_session_scroll_clearance"),
+            attribute.contains("var("),
+            "{attribute}"
+        );
         assert_eq!(out.contains("scheduleOwnerReport"), enabled, "{attribute}");
         assert_eq!(
             out.contains("exact_session_scroll_terms"),
@@ -734,4 +746,29 @@ fn box_shadow_transform_hook_is_emitted_only_when_selected() {
     assert!(wired.contains(
         "@MainActor @inline(__always) func syncBoxShadowTransformHook(_ view: SessionView, _ id: UInt32, _ transform: CATransform3D) { view.syncBoxShadowTransform(id, transform) }"
     ));
+}
+
+#[test]
+fn only_images_requesting_edges_link_the_native_extension() {
+    for attr in [
+        "",
+        " decoding=\"sync\"",
+        " -exact-safe-area-extend=\"top start end\"",
+    ] {
+        let plan = contract::compile(&format!(
+            "component App\n  view\n    image \"symbol:star\"{attr}\n"
+        ))
+        .unwrap();
+        let mut links = String::new();
+        SwiftHooks {
+            images: true,
+            image_edges: crate::build::images::uses_edges(&plan),
+            ..SwiftHooks::default()
+        }
+        .emit(&mut links);
+        assert_eq!(
+            links.contains("UIBackgroundExtensionView()"),
+            attr.contains("extend")
+        );
+    }
 }

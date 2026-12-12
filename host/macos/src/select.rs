@@ -21,9 +21,12 @@ pub struct SelectedPlan {
     pub snap: bool,
     pub scroll: bool,
     pub viewport: bool,
+    pub image_edges: bool,
     pub field: bool,
     pub textarea: bool,
     pub form_controls: bool,
+    pub tab_strips: bool,
+    pub choice_states: bool,
     pub vectors: bool,
     pub transport: bool,
     pub clock: bool,
@@ -32,6 +35,7 @@ pub struct SelectedPlan {
     pub test_identifiers: bool,
     pub router: bool,
     pub menus: bool,
+    pub tooltips: bool,
     pub dialogs: bool,
     pub dialog_commands: bool,
     pub shortcuts: bool,
@@ -45,10 +49,13 @@ pub struct SelectedPlan {
     pub hover: bool,
     pub field_keys: bool,
     pub video: bool,
+    pub webview: bool,
     pub worlds: bool,
     pub origin: bool,
+    pub workspace: bool,
     pub captured: Option<CapturedInputs>,
     pub styled_measure: bool,
+    pub worker_engine: bool,
     pub no_std: bool,
     pub tier2: bool,
 }
@@ -97,6 +104,61 @@ fn plan_uses_form_controls(plan: &Plan) -> bool {
     })
 }
 
+// The scene carries the role and selection, but no per-node appearance override.
+// Leave a plan with custom tab faces in charge of its own presentation.
+fn plan_uses_tab_strips(plan: &Plan) -> bool {
+    use exact_plan::BindingKind;
+    if !plan_uses_prop(plan, PropId::AccessibilitySelected) {
+        return false;
+    }
+    let mut has_group = false;
+    for node in plan.nodes.iter() {
+        for role in node
+            .bindings
+            .iter()
+            .map(|id| plan.binding(id))
+            .filter(|b| b.kind == BindingKind::Prop && b.id == PropId::AccessibilityRole as u16)
+        {
+            let name = selection::literal_string(plan, role.expr);
+            if matches!(name, Some("tablist" | "tab") | None) {
+                if node.bindings.iter().any(|id| {
+                    let b = plan.binding(id);
+                    b.kind == BindingKind::Style
+                        && b.id == exact_schema::StyleId::Appearance as u16
+                        && selection::literal_string(plan, b.expr) != Some("auto")
+                }) {
+                    return false;
+                }
+                has_group |= name != Some("tab");
+            }
+        }
+    }
+    has_group
+}
+
+// Only internal links send Navigate to Core. A computed href or target can
+// start opening windows after launch, so only rule out known literals here.
+fn plan_uses_window_links(plan: &Plan) -> bool {
+    plan.nodes.iter().any(|node| {
+        let mut internal = false;
+        let mut opens_window = false;
+        for binding in node.bindings.iter().map(|id| plan.binding(id)) {
+            if binding.kind != exact_plan::BindingKind::Prop {
+                continue;
+            }
+            if binding.id == PropId::Href as u16 {
+                internal = selection::literal_string(plan, binding.expr)
+                    .is_none_or(|url| url.starts_with('/') && !url.starts_with("//"));
+            } else if binding.id == PropId::Target as u16 {
+                opens_window = selection::literal_string(plan, binding.expr).is_none_or(|target| {
+                    target.eq_ignore_ascii_case("_blank") || target.starts_with("_exact_")
+                });
+            }
+        }
+        internal && opens_window
+    })
+}
+
 fn plan_uses_prop(plan: &Plan, prop: PropId) -> bool {
     plan.bindings
         .iter()
@@ -111,8 +173,9 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
     let typography =
         selection::typography(plan) || exact_core_link::plan_uses_font_typography(plan);
     let host_commands = exact_core_link::plan_uses_host_commands(plan);
-    let multi_window =
-        exact_core_link::plan_uses_open_window(plan) || !plan.route_windows.is_empty();
+    let multi_window = exact_core_link::plan_uses_open_window(plan)
+        || !plan.route_windows.is_empty()
+        || plan_uses_window_links(plan);
     let scene_admission = selection::native(plan, "Head")
         || selection::landmarks(plan)
         || selection::colour_scopes(plan)
@@ -127,6 +190,7 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
             .handlers
             .iter()
             .any(|h| h.event == exact_plan::EventKind::Contextmenu);
+    let tooltips = plan_uses_prop(plan, PropId::Title);
     let menus = plan_uses_prop(plan, PropId::MenuPlacement)
         || plan_uses_prop(plan, PropId::AccessibilityKeyShortcuts);
     let shortcuts = plan_uses_prop(plan, PropId::AccessibilityKeyShortcuts);
@@ -136,6 +200,7 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
     let hrefs = selection::hrefs(plan);
     let material = exact_core_link::plan_uses_material(plan);
     let box_shadow = exact_core_link::plan_uses_box_shadow(plan);
+    let webview = crate::reader::selected(plan);
     let video = exact_core_link::plan_uses_video(plan);
     let viewport = selection::viewport(plan);
     let hover = plan
@@ -156,9 +221,11 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
                     && PropId::from_wire(b.id) == Some(PropId::Type)
             })
     });
-    let native_hints = selection::native_hints(plan)
+    let native_hints = config.store
+        || selection::native_hints(plan)
         || has_secure_field
         || menus
+        || tooltips
         || scene_admission
         || dialogs
         || form_controls
@@ -171,6 +238,7 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         || hrefs
         || material
         || box_shadow
+        || webview
         || video
         || viewport
         || hover
@@ -200,17 +268,8 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
     };
     let catalogue = scene_catalogue(vectors, scene_admission, native_hints, typography, images);
     let development = !release;
-    let no_std = !development
-        && !images
-        && !vectors
-        && !tier2
-        && !custom_fonts
-        && !multi_window
-        && !host_commands
-        && !test_identifiers
-        && catalogue == "rust"
-        && piece == "session";
-    let styled_measure = !no_std;
+    let ibex_carrier = (!config.store || !config.store_sources.is_empty())
+        && exact_core_plan::has_app_sources(plan);
     let archive_plan = CoreArchivePlan {
         target: macos_target_triple().to_owned(),
         deployment_target: Some(config.minimum_os.clone()),
@@ -225,8 +284,57 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         literal_colours: true,
         debug_info: release,
         appkit_host: true,
+        host_requires_std: webview
+            || custom_fonts
+            || multi_window
+            || host_commands
+            || test_identifiers,
+        ibex_carrier,
+        mac_store: config.store.then(|| "store.rs".into()),
+        mac_store_sources: if config.store && config.store_sources.is_empty() {
+            exact_core_plan::app_sources(plan)
+        } else {
+            config.store_sources.clone()
+        },
     };
+    let no_std = archive_plan.uses_no_std();
+    // Every selected entry must accept a WorkerSession. Companions with
+    // direct engine access stay on the ordinary captured session.
+    let worker_engine = config.worker_engine
+        && release
+        && scroll
+        && !no_std
+        && exact_core_plan::lists::uses_window(plan)
+        && !plan.handlers.iter().any(|handler| {
+            matches!(
+                handler.event,
+                exact_plan::EventKind::Reachstart
+                    | exact_plan::EventKind::Reachend
+                    | exact_plan::EventKind::Scroll
+            )
+        })
+        && !transport
+        && !router
+        && !multi_window
+        && !host_commands
+        && !images
+        && !custom_fonts
+        && !tier2
+        && !video
+        && !webview
+        && !dialogs
+        && !context_menus
+        && !hover
+        && !form_controls
+        && !hrefs
+        && !nav_chrome
+        && config.workspace.is_none()
+        && !archive_plan
+            .mac_store_sources
+            .iter()
+            .any(|n| n == "discardDraft");
     SelectedPlan {
+        worker_engine,
         archive_plan,
         typography,
         custom_fonts,
@@ -237,9 +345,18 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         snap,
         scroll,
         viewport,
+        image_edges: plan_uses_prop(plan, PropId::SafeAreaExtend),
         field,
         textarea,
         form_controls,
+        tab_strips: plan_uses_tab_strips(plan),
+        choice_states: [
+            PropId::AccessibilityChecked,
+            PropId::AccessibilityPressed,
+            PropId::AccessibilitySelected,
+        ]
+        .into_iter()
+        .any(|id| plan_uses_prop(plan, id)),
         vectors,
         transport,
         clock,
@@ -248,6 +365,7 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         test_identifiers,
         router,
         menus,
+        tooltips,
         dialogs,
         dialog_commands,
         shortcuts,
@@ -261,10 +379,12 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         hover,
         field_keys,
         video,
+        webview,
         worlds: false,
         origin: false,
+        workspace: config.workspace.is_some(),
         captured,
-        styled_measure,
+        styled_measure: !no_std,
         no_std,
         tier2,
     }
@@ -273,6 +393,7 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
 /// Full-capability selection for the cached dynamic-core `ExactDevHost.app` template.
 pub(crate) fn dynamic_dev_selection(minimum_os: &str) -> SelectedPlan {
     SelectedPlan {
+        worker_engine: false,
         archive_plan: CoreArchivePlan {
             target: macos_target_triple().to_owned(),
             deployment_target: Some(minimum_os.to_owned()),
@@ -287,6 +408,10 @@ pub(crate) fn dynamic_dev_selection(minimum_os: &str) -> SelectedPlan {
             literal_colours: true,
             debug_info: false,
             appkit_host: true,
+            host_requires_std: true,
+            ibex_carrier: false,
+            mac_store: None,
+            mac_store_sources: Vec::new(),
         },
         typography: true,
         custom_fonts: true,
@@ -297,9 +422,12 @@ pub(crate) fn dynamic_dev_selection(minimum_os: &str) -> SelectedPlan {
         snap: true,
         scroll: true,
         viewport: true,
+        image_edges: true,
         field: true,
         textarea: true,
         form_controls: true,
+        tab_strips: true,
+        choice_states: true,
         vectors: true,
         transport: true,
         clock: true,
@@ -308,6 +436,7 @@ pub(crate) fn dynamic_dev_selection(minimum_os: &str) -> SelectedPlan {
         test_identifiers: true,
         router: true,
         menus: true,
+        tooltips: true,
         dialogs: true,
         dialog_commands: true,
         shortcuts: true,
@@ -321,8 +450,10 @@ pub(crate) fn dynamic_dev_selection(minimum_os: &str) -> SelectedPlan {
         hover: true,
         field_keys: true,
         video: true,
+        webview: false,
         worlds: false,
         origin: false,
+        workspace: true,
         captured: Some(CapturedInputs {
             clock: true,
             shown: true,

@@ -863,6 +863,41 @@ component App
 }
 
 #[test]
+fn image_edges_follow_inherited_direction_without_affecting_fit_or_loading() {
+    let plan = compile(
+        r#"
+component App:
+  view:
+    column direction="rtl":
+      image "https://example.com/hero.png" width=100 height=100 object-fit="cover" -exact-safe-area-extend="top start" decoding="sync"
+      image "https://example.com/second.png" width=100 height=100 direction="ltr" -exact-safe-area-extend="start"
+      image "https://example.com/other.png" width=100 height=100
+"#,
+    );
+    let mut engine = CoreEngine::new(&plan, 1, host(sample_at(390.0, 844.0).viewport())).unwrap();
+    engine.open("/").unwrap();
+    let mut scene = Snapshot::default();
+    sync_snapshot(&mut engine, &mut scene);
+    let (images, _) = engine.image_and_vector_rows().unwrap();
+    assert_eq!(images.len(), 3);
+    for (row, (fit, edges)) in images.iter().zip([(3, 3), (0, 8), (0, 0)]) {
+        assert_eq!(
+            (row.fit, row.extend, row.lazy),
+            (fit, edges, false),
+            "{row:?}"
+        );
+        #[cfg(exact_canvas_images)]
+        assert_eq!(
+            scene
+                .row::<exact_scene::ImageStyle>(row.node)
+                .map(|(style, _)| style.extend)
+                .unwrap_or_default(),
+            edges
+        );
+    }
+}
+
+#[test]
 fn image_loading_lazy_projects_lazy_flag_while_eager_and_default_clear_it() {
     let src = r#"
 component App:

@@ -397,6 +397,7 @@ mod rows {
         }
         row.correction_off |=
             u32::from(word(props, PropId::Autocorrect)?.as_deref() == Some("off"));
+        row.spelling_off |= u32::from(word(props, PropId::Spellcheck)?.as_deref() == Some("false"));
         Ok(())
     }
 

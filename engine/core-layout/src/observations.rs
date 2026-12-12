@@ -4,11 +4,43 @@ use exact_core::layout_seam::OwnerBlock;
 
 #[derive(Clone, Default)]
 pub(super) struct Observations {
+    padding: BTreeMap<SlotId, [i32; 4]>,
     pub(super) owners: BTreeMap<SlotId, OwnerBlock>,
     pub(super) readers: BTreeMap<SlotId, [i32; 5]>,
 }
 
 impl CoreLayoutDriver {
+    pub(super) fn record_padding(&mut self, slot: SlotId, limits: [i32; 4]) {
+        let previous = self
+            .observations
+            .as_ref()
+            .and_then(|s| s.padding.get(&slot))
+            .copied();
+        if previous.unwrap_or_default() == limits {
+            return;
+        }
+        let state = Rc::make_mut(self.observations.get_or_insert_with(Default::default));
+        if limits == [0; 4] {
+            state.padding.remove(&slot);
+        } else {
+            state.padding.insert(slot, limits);
+        }
+    }
+
+    pub(super) fn settled_padding(&self, slot: SlotId) -> Option<([i32; 4], [i32; 4])> {
+        let key = self.nodes.find(&slot_key(slot))?.key?;
+        let fragment = self.job.accepted_fragment(key)?;
+        let p = self.job.arena().with(fragment, |f| f.padding);
+        let used = [p.top, p.right, p.bottom, p.left].map(|v| v.raw().max(0));
+        let limits = self
+            .observations
+            .as_ref()
+            .and_then(|s| s.padding.get(&slot))
+            .copied()
+            .unwrap_or_default();
+        Some((used, limits))
+    }
+
     pub(super) fn observe_reader(&mut self, slot: SlotId) {
         let state = self.observations.get_or_insert_with(Default::default);
         if !state.readers.contains_key(&slot) {
@@ -18,9 +50,13 @@ impl CoreLayoutDriver {
 
     pub(super) fn forget_observations(&mut self, slot: SlotId) {
         if let Some(state) = self.observations.as_mut() {
-            if state.readers.contains_key(&slot) || state.owners.contains_key(&slot) {
+            if state.readers.contains_key(&slot)
+                || state.owners.contains_key(&slot)
+                || state.padding.contains_key(&slot)
+            {
                 let state = Rc::make_mut(state);
                 state.owners.remove(&slot);
+                state.padding.remove(&slot);
                 state.readers.remove(&slot);
             }
         }

@@ -1342,6 +1342,10 @@ impl LayoutDriver for CoreLayoutDriver {
         self.update_env(env)
     }
 
+    fn scroll_padding(&self, id: SlotId) -> ([i32; 4], [i32; 4]) {
+        self.settled_padding(id).unwrap_or_default()
+    }
+
     fn set_owner(&mut self, id: SlotId, owner: Option<exact_core::layout_seam::OwnerBlock>) {
         // An absolute route may be placed by the viewport across an unpositioned outlet.
         if let Some(parent) = self.nodes.find(&slot_key(id)).and_then(|m| m.placed_parent) {

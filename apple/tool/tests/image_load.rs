@@ -75,6 +75,7 @@ struct ExactSceneImageSource {
 
 struct ExactSceneImageStyle {
   var fit: UInt32 = 0
+  var extend: UInt32 = 0
   var tint: UInt32 = 0
   var light: UInt32 = 0
   var dark: UInt32 = 0
@@ -149,6 +150,7 @@ final class Snapshot {
   var raw: UnsafeMutableRawPointer { Unmanaged.passUnretained(self).toOpaque() }
   var header = ExactSceneHeader()
   var nodes: [UInt32: ExactSceneNode] = [:]
+  var styles: [UInt32: ExactSceneImageStyle] = [:]
   var imageSources: [UInt32: ExactSceneImageSource] = [:]
   var sourceBytes: [UInt32: [UInt8]] = [:]
   var names: [UInt32: String] = [:]
@@ -163,7 +165,7 @@ final class Snapshot {
   func row<T>(_ id: UInt32, _ table: SceneTable) -> T? {
     switch table {
     case .imagesource: return imageSources[id] as? T
-    case .imagestyle: return nil
+    case .imagestyle: return styles[id] as? T
     }
   }
 }
@@ -489,6 +491,82 @@ struct ImageLoadMain {
       ev11.count == 1 && ev11[0].2 == 31,
       "resumeImageLoadHost must deliver parked load at settled revision 31, got \(ev11)")
 
+    if #available(iOS 26, *) {
+      let owner = UIViewController()
+      let window = UIWindow(frame: host.bounds)
+      owner.view = host
+      window.rootViewController = owner
+      window.isHidden = false
+      defer { window.isHidden = true }
+      let box = CGRect(x: 10, y: 40, width: 320, height: 160)
+      let hero = SceneImageView(frame: box)
+      host.addSubview(hero)
+      host.views[12] = hero
+      snap.nodes[12] = ExactSceneNode(node: 12, generation: 1)
+      snap.names[12] = "Photo"
+      snap.setSource(12, kind: 2, source: "star")
+      host.imageFace(12)
+      let symbol = hero.image!
+      let bitmap = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 100)).image { ctx in
+        UIColor.red.setFill()
+        ctx.fill(CGRect(x: 0, y: 0, width: 400, height: 100))
+      }
+      hero.image = bitmap
+      snap.styles[12] = ExactSceneImageStyle(fit: 3, extend: 9)
+      host.imageFace(12)
+      let bg = hero.subviews.compactMap { $0 as? UIBackgroundExtensionView }.first!
+      let photo = bg.contentView as! UIImageView
+      for height: CGFloat in [40, 20, 0] {
+        owner.additionalSafeAreaInsets = UIEdgeInsets(top: height, left: 10, bottom: 5, right: 17)
+        window.layoutIfNeeded()
+        host.layoutIfNeeded()
+        check(hero.frame == box && hero.convert(photo.bounds, from: photo) == hero.bounds, "sharp box moved")
+        let top = host.safeAreaInsets.top, left = host.safeAreaInsets.left
+        check(top >= height && left >= 10, "owner safe area")
+        check(bg.frame == CGRect(x: -left, y: -top, width: 320 + left, height: 160 + top), "edge bands \(bg.frame)")
+        check(photo.image === bitmap && hero.image === bitmap, "replaced decoded bitmap")
+        check(photo.contentMode == .scaleAspectFill && photo.clipsToBounds && !hero.clipsToBounds, "crop")
+        check(!bg.isUserInteractionEnabled && bg.accessibilityElementsHidden && hero.accessibilityLabel == "Photo", "extra target")
+      }
+      hero.image = symbol
+      window.layoutIfNeeded()
+      check(hero.convert(photo.bounds, from: photo) == hero.bounds, "symbol alignment changed crop")
+      hero.image = bitmap
+      let scroll = UIScrollView(frame: host.bounds.offsetBy(dx: 0, dy: 12))
+      scroll.contentSize = CGSize(width: 390, height: 1800)
+      host.addSubview(scroll)
+      scroll.addSubview(hero)
+      owner.additionalSafeAreaInsets = UIEdgeInsets(top: 36, left: 0, bottom: 0, right: 0)
+      for y: CGFloat in [-36, 20, 120] {
+        scroll.contentOffset.y = y
+        window.layoutIfNeeded()
+        let edge = hero.subviews.compactMap { $0 as? UIBackgroundExtensionView }.first!
+        let sharp = edge.contentView!
+        check(hero.frame == box && hero.convert(sharp.bounds, from: sharp) == hero.bounds, "scroll changed crop")
+        check(scroll.safeAreaInsets.top == host.safeAreaInsets.top - 12 && edge.frame.minY == -scroll.safeAreaInsets.top, "scroll changed local band")
+      }
+      let container = UIView(frame: host.bounds)
+      scroll.addSubview(container)
+      container.addSubview(hero)
+      window.layoutIfNeeded()
+      let insetScroll = UIScrollView(frame: host.bounds.offsetBy(dx: 0, dy: 22))
+      host.addSubview(insetScroll)
+      insetScroll.addSubview(container)
+      for height: CGFloat in [36, 48] {
+        owner.additionalSafeAreaInsets.top = height
+        window.layoutIfNeeded()
+        let edge = hero.subviews.compactMap { $0 as? UIBackgroundExtensionView }.first!
+        let sharp = edge.contentView as! UIImageView
+        check(hero.frame == box && sharp.image === bitmap && hero.convert(sharp.bounds, from: sharp) == hero.bounds, "moved subtree changed crop")
+        check(insetScroll.safeAreaInsets.top == host.safeAreaInsets.top - 22 && edge.frame.minY == -insetScroll.safeAreaInsets.top, "reparented subtree kept old band")
+      }
+      snap.styles[12] = nil
+      host.imageFace(12)
+      check(hero.subviews.isEmpty && hero.image === bitmap, "removing extension lost image")
+      hero.imageEdges = 2
+      hero.resetRecycledImage()
+      check(hero.image == nil && hero.imageEdges == 0 && hero.subviews.isEmpty, "recycled edge")
+    }
     print("IMAGE_LOAD_RUNTIME_PASSED")
     exit(0)
   }
@@ -597,6 +675,9 @@ fn image_load_host_dispatches_once_with_stale_fences_and_zero_bytes_when_unused(
                 image_loader.to_str().unwrap(),
                 decode_sched.to_str().unwrap(),
                 disk_cache.to_str().unwrap(),
+                root.join("apple/image-pipeline/ImageEdges.swift")
+                    .to_str()
+                    .unwrap(),
                 harness_path.to_str().unwrap(),
                 "-o",
                 bin_path.to_str().unwrap(),
