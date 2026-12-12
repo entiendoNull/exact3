@@ -307,7 +307,10 @@ pub(crate) fn lower(
     }
     match (name, args) {
         ("preventDefault" | "stopPropagation", [])
-            if handler.is_some_and(|site| crate::events::keyboard(site.event)) =>
+            if handler.is_some_and(|site| {
+                crate::events::keyboard(site.event)
+                    || site.event == exact_plan::EventKind::Contextmenu
+            }) =>
         {
             return Ok(format!("browserCommands.push([()=>e.{name}()]);"));
         }
