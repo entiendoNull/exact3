@@ -167,6 +167,10 @@ fn set(
         style::relative::Unit, ColorValue, RowValue, StyleId as K, StyleProps,
     };
     let id = K::from_bit(u32::from(binding.id))?;
+    if id == K::SafeArea {
+        let policy = exact_kernel_style::safe_area::Ignore::from_plan(value.as_str()?)?;
+        return Some(Declaration::Set(StyleValue::Keyword(policy.bits())));
+    }
     if matches!(id, K::GridColumn | K::GridRow) {
         if matches!(value, Value::Option(None)) || unsets(binding.id, value) {
             return Some(Declaration::Clear);

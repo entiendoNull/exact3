@@ -7,6 +7,8 @@ pub struct Ignore {
     pub container: u8,
     /// Only a docked keyboard intersects the bottom edge.
     pub keyboard: bool,
+    /// Move the original box to the lower edge instead of growing it.
+    pub align_bottom: bool,
 }
 
 impl Ignore {
@@ -14,7 +16,16 @@ impl Ignore {
     pub fn parse(words: &str) -> Option<Self> {
         let mut regions = 0;
         let mut edges = 0;
-        for word in words.split_ascii_whitespace() {
+        let mut tokens = words.split_ascii_whitespace();
+        let mut align_bottom = false;
+        while let Some(word) = tokens.next() {
+            if word == "align" {
+                if tokens.next() != Some("bottom") || tokens.next().is_some() {
+                    return None;
+                }
+                align_bottom = true;
+                break;
+            }
             let (mask, bit) = match word {
                 "container" => (&mut regions, 1),
                 "keyboard" => (&mut regions, 2),
@@ -35,10 +46,21 @@ impl Ignore {
         if edges == 0 {
             edges = 15;
         }
+        if align_bottom && edges != 4 {
+            return None;
+        }
         Some(Self {
+            align_bottom,
             container: if regions == 2 { 0 } else { edges },
             keyboard: regions != 1 && edges & 4 != 0,
         })
+    }
+
+    /// Physical container edges in the low nibble, then keyboard and alignment.
+    pub fn bits(self) -> u16 {
+        u16::from(self.container)
+            | (u16::from(self.keyboard) << 4)
+            | (u16::from(self.align_bottom) << 5)
     }
 
     /// Legacy bare edge lists apply to the container alone. The newer
@@ -48,7 +70,7 @@ impl Ignore {
             "auto" => Some(Self::default()),
             "none" => Some(Self {
                 container: 15,
-                keyboard: false,
+                ..Default::default()
             }),
             _ => {
                 let mut policy = Self::parse(value)?;

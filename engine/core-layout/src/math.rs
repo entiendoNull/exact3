@@ -527,6 +527,17 @@ impl CoreLayoutDriver {
         initial: LengthValue,
         padding: Option<usize>,
     ) -> Result<(LengthValue, i32), CoreFault> {
+        self.resolve_before_extension(id, signed, initial, padding, [0; 4])
+    }
+
+    pub(super) fn resolve_before_extension(
+        &mut self,
+        id: u32,
+        signed: bool,
+        initial: LengthValue,
+        padding: Option<usize>,
+        by: [i32; 4],
+    ) -> Result<(LengthValue, i32), CoreFault> {
         let resolver = self.math.ok_or(CoreFault::MalformedStyle)?;
         let vp = [
             self.viewport_space.width as f32 / 64.,
@@ -554,9 +565,15 @@ impl CoreLayoutDriver {
         };
         let read = Cell::new(InsetReads::default());
         let slot = self.math_slot;
-        let local = slot
+        let mut local = slot
             .and_then(|s| self.observations.as_ref()?.readers.get(&s).copied())
             .unwrap_or_default();
+        if by != [0; 4] {
+            for i in 0..4 {
+                local[i] = (local[i] - by[i]).max(0);
+            }
+            local[4] = (local[4] - by[2]).max(0);
+        }
         let input = MathEnv {
             document: &env,
             local,

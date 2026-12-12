@@ -369,7 +369,7 @@ pub(crate) fn check_style_value(
     if a.name == "-exact-safe-area-ignore" {
         return match &a.value {
             Expr::Str(s, _) if exact_kernel_style::safe_area::Ignore::parse(s).is_some() => Ok(()),
-            _ => err("lower-attr-value", "`-exact-safe-area-ignore` takes distinct literal regions (container, keyboard) and edges (top, right, bottom, left)", a.span),
+            _ => err("lower-attr-value", "`-exact-safe-area-ignore` takes distinct literal regions (container, keyboard) and edges (top, right, bottom, left), with `align bottom` only after a bottom-only request", a.span),
         };
     }
     // A pin names the design's axes, which the runner resolves (LLP 1121 D5).

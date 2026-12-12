@@ -12,6 +12,8 @@ pub struct OwnerBlock {
     pub cover: bool,
     /// Owner-local docked overlap, or None to inherit the document measurement.
     pub keyboard: Option<i32>,
+    /// Container edges and keyboard actually reserved during route placement.
+    pub reserved: u8,
 }
 
 impl OwnerBlock {
@@ -47,6 +49,7 @@ impl OwnerBlock {
             band,
             cover,
             keyboard: None,
+            reserved: 0,
         })
     }
 }
