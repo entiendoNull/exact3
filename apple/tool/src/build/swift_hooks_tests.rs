@@ -747,3 +747,28 @@ fn box_shadow_transform_hook_is_emitted_only_when_selected() {
         "@MainActor @inline(__always) func syncBoxShadowTransformHook(_ view: SessionView, _ id: UInt32, _ transform: CATransform3D) { view.syncBoxShadowTransform(id, transform) }"
     ));
 }
+
+#[test]
+fn only_images_requesting_edges_link_the_native_extension() {
+    for attr in [
+        "",
+        " decoding=\"sync\"",
+        " -exact-safe-area-extend=\"top start end\"",
+    ] {
+        let plan = contract::compile(&format!(
+            "component App\n  view\n    image \"symbol:star\"{attr}\n"
+        ))
+        .unwrap();
+        let mut links = String::new();
+        SwiftHooks {
+            images: true,
+            image_edges: crate::build::images::uses_edges(&plan),
+            ..SwiftHooks::default()
+        }
+        .emit(&mut links);
+        assert_eq!(
+            links.contains("UIBackgroundExtensionView()"),
+            attr.contains("extend")
+        );
+    }
+}

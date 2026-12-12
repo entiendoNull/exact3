@@ -564,6 +564,7 @@ component Fieldbook:
           row(gap=6, align-items="center"):
             input(
               type="search", value=query, input=setQuery, readonly=locked,
+              autocorrect="off", spellcheck=false,
               placeholder="Search title, body, tags…",
               aria-label="Search notes",
               flex=1, height=30, padding="0px 10px",
@@ -813,7 +814,7 @@ component Fieldbook:
             row(align-items="center", gap=8):
               text("Tags:", font-size=12, font-weight=600, color="light-dark(#8A857C, #7A7F8A)")
               input(
-                value=currentTags, input=editTags, readonly=editorLocked,
+                value=currentTags, input=editTags, readonly=editorLocked, spellcheck=false,
                 placeholder="Add tags, separated by commas",
                 aria-label="Tags",
                 flex=1, height=26,

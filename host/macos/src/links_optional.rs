@@ -412,6 +412,10 @@ fn emit_dialog_and_menu_links(selected: &SelectedPlan, swift: &mut String) {
     }()
   controller.activate(menuHost)
 }
+@MainActor func syncAppEditorKeys(_ window: ExactWindow) {
+  guard let host = window.sessionView, host.isWindowKey else { return }
+  (host.menuHostStorage as? MacMenuHost)?.syncEditorKeys()
+}
 @MainActor func deactivateAppWindowMenus(_ host: SessionView) {
   guard let menuHost = host.menuHostStorage as? MacMenuHost,
     let delegate = NSApp?.delegate as? ExactMacAppDelegate,
@@ -477,13 +481,13 @@ private func decodeLenPrefixed3(_ raw: String) -> (String, String, String) {
       let label = title.isEmpty ? snapshot.name(id) : title
       item = MacProjectedMenuItem(
         menuTitle: destination.title, title: label.isEmpty ? "Command" : label, nodeId: id,
-        keyEquivalent: chords.first?.key ?? "", modifiers: chords.first?.modifiers ?? [], enabled: enabled,
+        chord: chords.first, enabled: enabled,
         checked: (menu.flags & 2) != 0, startsSection: destination.startsSection,
         toolTip: macAdvisoryTitle(snapshot, id))
     } else if (spec?.0 ?? "").isEmpty && chords.contains(.settings) {
       item = MacProjectedMenuItem(
         menuTitle: "", title: "Settings…", nodeId: id,
-        keyEquivalent: MacKeyChord.settings.key, modifiers: MacKeyChord.settings.modifiers,
+        chord: .settings,
         enabled: enabled, checked: false, startsSection: true,
         toolTip: macAdvisoryTitle(snapshot, id), isDefaultSettings: true)
     }
@@ -496,6 +500,7 @@ private func decodeLenPrefixed3(_ raw: String) -> (String, String, String) {
     } else {
         swift.push_str(
             r#"@inline(__always) func activateAppWindowMenus(_ host: SessionView) {}
+@inline(__always) func syncAppEditorKeys(_ window: ExactWindow) {}
 @inline(__always) func deactivateAppWindowMenus(_ host: SessionView) {}
 @inline(__always) func syncAppMenuCommands(_ host: SessionView, _ snapshot: Snapshot, _ revision: Revision, whole: Bool, changed: Set<UInt32>, removed: [UInt32], reordered: Bool) {}
 "#,

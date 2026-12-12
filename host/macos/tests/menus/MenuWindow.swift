@@ -76,18 +76,58 @@ extension ExactMacAppDelegate {
       charactersIgnoringModifiers: f12, isARepeat: false, keyCode: 111)!
     precondition(MacKeyChord.parse("Meta++") == MacKeyChord.parse("Meta+Plus"))
     precondition(MacKeyChord.parse("Meta+F36") == nil)
+    func key(_ value: String, _ flags: NSEvent.ModifierFlags, _ code: UInt16) -> NSEvent {
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, characters: value,
+        charactersIgnoringModifiers: value, isARepeat: false, keyCode: code)!
+    }
+    for (name, value) in [("/", "?"), ("=", "+"), ("1", "!"), ("-", "_"), ("ä", "Ä")] {
+      let chord = MacKeyChord.parse("Meta+Shift+\(name)")!
+      let event = key(value, [.command, .shift], 40)
+      precondition(chord == MacKeyChord.from(event) && chord.key == value)
+      precondition(chord != MacKeyChord.parse("Meta+\(name)"))
+    }
+    precondition(MacKeyChord.parse("Meta+Shift+F12") != MacKeyChord.parse("Meta+F12"))
+    let selectAll = edit.items.first { $0.action == #selector(NSText.selectAll(_:)) }!
+    guard selectAll.keyEquivalent.isEmpty, message.items.last?.keyEquivalent == "a" else {
+      fatalError("Select All shadowed the app's shortcut outside the editor")
+    }
     let editor = NSTextView(frame: NSRect(x: 0, y: 0, width: 120, height: 30))
     host.addSubview(editor)
     precondition(window.makeFirstResponder(editor))
-    let letter = NSEvent.keyEvent(
-      with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
-      windowNumber: window.windowNumber, context: nil, characters: "e",
-      charactersIgnoringModifiers: "e", isARepeat: false, keyCode: 14)!
+    let letter = key("e", [], 14)
     guard !host.performKeyEquivalent(with: letter) else {
       fatalError("a menu command intercepted typing in the editor")
     }
+    guard archive.keyEquivalent.isEmpty, handler.validateMenuItem(archive),
+      message.items.last?.keyEquivalent == "", selectAll.keyEquivalent == "a",
+      mark.keyEquivalent == "\r",
+      !bar.performKeyEquivalent(with: letter)
+    else {
+      fatalError("main menu intercepted typing in the editor")
+    }
+    for (label, code) in [("a", UInt16(0)), ("c", 8), ("v", 9), ("x", 7)] {
+      guard !handler.dispatchKeyEquivalent(key(label, .command, code)) else {
+        fatalError("intercepted editor command ⌘\(label)")
+      }
+    }
     editor.removeFromSuperview()
     precondition(window.makeFirstResponder(host))
+    guard archive.keyEquivalent == "e", message.items.last?.keyEquivalent == "a" else {
+      fatalError("shortcuts did not return after leaving the text view")
+    }
+    let field = NSTextField(frame: editor.frame)
+    host.addSubview(field)
+    guard window.makeFirstResponder(field) else { fatalError("field refused focus") }
+    guard window.firstResponder is NSTextView, archive.keyEquivalent.isEmpty,
+      !bar.performKeyEquivalent(with: letter)
+    else { fatalError("field editor lost typed characters to a menu command") }
+    guard window.makeFirstResponder(host) else { fatalError("field retained focus") }
+    field.removeFromSuperview()
+    guard archive.keyEquivalent == "e", archive.keyEquivalentModifierMask.isEmpty else {
+      fatalError("archive failed to reclaim its key after field editing")
+    }
     precondition(NSApp.sendAction(mark.action!, to: mark.target, from: mark))
     precondition(host.snapshot!.order.contains { host.snapshot!.text($0) == "Flagged" })
     let view = bar.items.first { $0.submenu?.title == "View" }!.submenu!
@@ -127,7 +167,33 @@ extension ExactMacAppDelegate {
     guard settings().count == 1, settings().first?.title == "Settings…",
       settings().first?.isEnabled == true, !handler.validateMenuItem(configure)
     else { fatalError("Settings failed to remount") }
+    guard
+      let forward = bar.items.first(where: { $0.submenu?.title == "File" })?.submenu?
+        .items.first(where: { $0.title == "Export" }),
+      let back = app.items.first(where: { $0.title == "Mailboxes" }),
+      forward.keyEquivalent == "}", back.keyEquivalent == "{",
+      forward.keyEquivalentModifierMask == .command, back.keyEquivalentModifierMask == .command
+    else { fatalError("split navigation lost AppKit's shifted bracket equivalents") }
+    let shifted: NSEvent.ModifierFlags = [.command, .shift]
+    guard !bar.performKeyEquivalent(with: key("k", .command, 40)),
+      !bar.performKeyEquivalent(with: key("]", .command, 30)),
+      bar.performKeyEquivalent(with: key("K", shifted, 40))
+    else { fatalError("AppKit conflated shifted and plain menu equivalents") }
+    checkTitles(true)
+    precondition(bar.performKeyEquivalent(with: key("{", shifted, 33)))
+    checkTitles(false)
+    precondition(host.performKeyEquivalent(with: key("}", shifted, 30)))
+    checkTitles(true)
+    precondition(host.performKeyEquivalent(with: key("{", shifted, 33)))
+    checkTitles(false)
+    precondition(!handler.dispatchKeyEquivalent(key("]", .command, 30)))
+    precondition(!handler.dispatchKeyEquivalent(key("k", .command, 40)))
+    precondition(handler.dispatchKeyEquivalent(key("K", shifted, 40)))
+    checkTitles(true)
+    precondition(handler.dispatchKeyEquivalent(key("a", .command, 0)))
+    checkTitles(false)
     window.resignKey()
+    precondition(selectAll.keyEquivalent == "a")
     precondition(settings().isEmpty)
     precondition(bar.items.elementsEqual(standard, by: ===))
     for (menu, original) in zip([app, edit, windows], builtIns) {

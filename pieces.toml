@@ -173,6 +173,7 @@ grow = [
   [44, "Settle keyed TypeScript resources with the same member lifetime as declared HTTP sources."],
   [54, "Drive mounted web frame tasks from a shared display callback and cancel retired registrations."],
   [328, "Publish app-local game bundles with their relative imports and bind each canvas to its game mount."],
+  [12, "Preserve explicit image decoding hints across document and live publication (LLP 1263.001 D2)."],
 ]
 
 [[piece]]
@@ -249,6 +250,7 @@ grow = [
   [4, "Raise isolating or non-level-0 PaintOrder nodes (rank != 1 || isolated != 0) to UIKit View tier in scene/build.rs."],
   [8, "Compute overflow clipping directly from exact-kernel StyleProps in scene/src/walk.rs after retiring StyleTaffy."],
   [3, "Emit SceneFlag::FieldMultiline for Kind::Field textarea nodes in scene/src/walk.rs (LLP 1245.000 S2)."],
+  [2, "Initialize the selected edge mask on synthesized image rows (LLP 1263.001 D2)."],
 ]
 
 [[piece]]
@@ -471,6 +473,7 @@ grow = [
   [89, "LLP 1245.000 S3. Share the revision check across scroll queries and account for window padding in the UIKit contribution."],
   [5, "Read advisory titles from the displayed Apple snapshot (LLP 1253.001)."],
   [32, "LLP 1245.000 S3. Publish settled scroll padding and inset credit together on Apple hosts."],
+  [141, "Link native image extensions when requested and keep one sharp bitmap through remounts (LLP 1263.001 D2)."],
 ]
 
 [[piece]]
@@ -724,6 +727,8 @@ grow = [
   [1, "Check menu commands for selected, pressed or checked state (LLP 1253.001)."],
   [8, "Publish advisory text only on nodes with nonempty titles (LLP 1253.001)."],
   [122, "LLP 1245.000 S3. Track which insets a scroll port reads and bound the credit by the used padding."],
+  [35, "Resolve logical image edges once for both scene publication paths (LLP 1263.001 D2)."],
+  [1, "Carry spellcheck=false independently in the native field hints (LLP 1253.000)."],
 ]
 
 [[piece]]
@@ -1860,6 +1865,9 @@ grow = [
   [12, "Tighten overflowing labels with AppKit at the computed text baseline (LLP 1252)."],
   [-3, "Project Settings from the key window instead of maintaining a second action (LLP 1253.001)."],
   [21, "Select the shared Mac window registry for internal links that can open a window (LLP 1258.001)."],
+  [57, "Match AppKit shifted characters and give editing shortcuts to the focused text view (LLP 1253.001)."],
+  [39, "Reuse one image layer through native safe-area extension and recycling (LLP 1263.001 D2)."],
+  [2, "Set typing hints before the first keystroke in a shared Mac field editor (LLP 1253.000)."],
 ]
 
 [[piece]]

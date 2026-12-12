@@ -957,13 +957,13 @@ func configureMacFieldView(
       field.applyPlaceholder(hints.placeholder, colour: phColor)
       field.correctionOff = hints.correctionOff != 0
       field.spellingOff = hints.spellingOff != 0
-      if let editor = field.activeEditor {
-        field.applyEditorSubstitutionHints(to: editor)
-      }
     } else {
       field.applyPlaceholder("", colour: nil)
       field.correctionOff = false
       field.spellingOff = false
+    }
+    if let editor = field.activeEditor {
+      field.applyEditorSubstitutionHints(to: editor)
     }
     let name = snapshot.name(id)
     field.setAccessibilityLabel(name.isEmpty ? nil : name)
@@ -1139,6 +1139,11 @@ func resetRecycledMacGlyphText(_ view: NSView) {
 
 fn emit_media_and_vector_links(selected: &SelectedPlan, header: &mut String, swift: &mut String) {
     if selected.archive_plan.images {
+        if selected.image_edges {
+            swift.push_str(include_str!(
+                "../../../apple/image-pipeline/ImageEdges.swift"
+            ));
+        }
         let size_fn = if selected.origin {
             header.push_str(
                 "bool exact_origin_view_image_sizes(void *, const ExactSceneNaturalImageSize *, size_t, const uint8_t *, size_t);\n",
@@ -1204,6 +1209,7 @@ func configureMacImageView(
   let borderRgba = paint.map {{ dark ? $0.top_dark : $0.top_light }} ?? 0
   let borderColor: CGColor? = (borderWidth > 0 && (borderRgba & 255) != 0) ? packedNSColor(borderRgba).cgColor : nil
   imgView.axHidden = snapshot.isAccessibilityHidden(id)
+  imgView.imageEdges = style?.extend ?? 0
   imgView.applyBoxChrome(
     cornerRadius: cornerRadius, backgroundColor: bgColor, borderWidth: borderWidth,
     borderColor: borderColor)

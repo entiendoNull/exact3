@@ -1083,12 +1083,20 @@ impl<const SELECT: u32> Sites<SELECT> {
                         .map(|t| crate::border::raster_tint(sides, node, row, t))
                         .transpose()?
                 };
-                if fit != 0 || tint.is_some() {
+                let extend = crate::carried::image_edges(row).map_err(fault)?;
+                if fit != 0 || tint.is_some() || extend != 0 {
                     let said = tint.is_some();
                     let tint = tint.unwrap_or_default();
                     side(
                         sides,
-                        exact_scene::ImageStyle::new(node, fit, said.into(), tint[0], tint[1]),
+                        exact_scene::ImageStyle::new(
+                            node,
+                            fit,
+                            extend,
+                            said.into(),
+                            tint[0],
+                            tint[1],
+                        ),
                     );
                 }
             }

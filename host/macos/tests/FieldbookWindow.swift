@@ -40,6 +40,23 @@ extension ExactMacAppDelegate {
     guard let id = find("editor-body"), let scroll = host.views[id] as? SceneTextAreaScroll else {
       preconditionFailure("No editor body")
     }
+    func focusField(_ name: String, spelling: Bool, substitutions: Bool) -> NSTextView {
+      guard let id = find(name), let field = host.views[id] as? SceneTextField,
+        window.makeFirstResponder(field), let active = field.activeEditor,
+        active === window.firstResponder
+      else { fatalError("could not focus \(name)") }
+      guard active.isContinuousSpellCheckingEnabled == spelling,
+        active.isAutomaticSpellingCorrectionEnabled == (spelling && substitutions),
+        active.isAutomaticQuoteSubstitutionEnabled == substitutions,
+        active.isAutomaticDashSubstitutionEnabled == substitutions,
+        active.isAutomaticTextReplacementEnabled == substitutions
+      else { fatalError("wrong typing settings before first input in \(name)") }
+      return active
+    }
+    let shared = focusField("editor-tags", spelling: false, substitutions: true)
+    precondition(focusField("editor-title", spelling: true, substitutions: true) === shared)
+    precondition(focusField("search-input", spelling: false, substitutions: false) === shared)
+    precondition(focusField("editor-tags", spelling: false, substitutions: true) === shared)
     let editor = scroll.textArea
     precondition(window.makeFirstResponder(editor))
     editor.insertText(
