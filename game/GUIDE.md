@@ -868,7 +868,11 @@ What goes wrong: explicit advance under the live clock says “clock live; fix: 
 
 ## 15. A window
 
-The one thing to know is that the native host runs the same world as the page, and a held run draws the same frames every time. To link the game to an existing Swift app, build the [UIKit map preview](fixtures/drift/examples/uikit/README.md) for Simulator and device.
+The native host runs the same world as the page. A held run draws the same frames every time.
+
+The [UIKit map preview](fixtures/drift/examples/uikit/README.md) builds for simulator and device. It draws the first frame before play and keeps a game suspended while a native picker displays independent map previews.
+
+[Run two sessions in one AppKit window](session/examples/appkit/README.md) shows how a window drives its games from one display link. Switching games releases held keys and resumes each game at its saved tick and phase.
 
 `exact_game_native::run` takes the game's `Options` (its start, made from the game's `Identity` and its arguments, with its seed and the producers that draw it; its `Bindings`; its view's size in points) and reads the command line. A save carries the identity, and a load of another game's save is refused. With no flags it opens a window. For a native pixel assertion and software-adapter setup, see [Check the delivered pixels](guide/SPATIAL.md#check-the-delivered-pixels). The window's thread only forwards events; a world thread owns the world and the device, ticks, draws and presents in turn, and rests, submitting nothing, while nothing changes. The window hands its keys (by their W3C names), buttons, pointer and focus to the session, which applies the game's `Bindings` as section 4 says; a pointer arrives in sixty-fourths of a point of the view.
 
