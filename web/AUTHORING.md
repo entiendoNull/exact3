@@ -102,6 +102,10 @@ component App:
 
 An accepted action sends its captured values in statement order. Game-side value refusals, including a number outside the game’s integer range, reach the canvas’s `error=` handler. Use `message=` on the same canvas to receive game edits as JSON with `topic` and `payload`. An edit with a nonfinite float or a 64-bit integer outside the safe integer range raises a canvas error. Subsequent edits still arrive. An older bundle can still receive text through `postMessage`. Rebuild it with input declarations to use named sends.
 
+To resize the game's backing buffer from a control, bind `canvas surface=world(renderScale=scale)` to a numeric Contract state such as `state scale = 1`. Set `scale = 0.5` in an action to halve the pixel ratio. The same worker keeps running and the canvas keeps its CSS dimensions. A new mount starts at the current scale. The game accepts a finite scale greater than zero and at most four. Its canvas `error=` action receives a resize refusal.
+
+Read the backing dimensions with `resource pixels = exactCanvasPerformance("world") as shape Size`, declaring `pixelWidth: number?` and `pixelHeight: number?` in `Size`. Both fields are absent until the game is ready and after it retires. A resize updates them when the canvas takes on its new buffer size. Other optional performance fields have no samples in this publisher.
+
 ## Routes with parameters
 A route with a parameter without static `pages=` publishes one HTML shell for the entire pattern. For a matching address such as `/entries/one`, use `routes.json` to find the shell and serve it with HTTP status 200. The browser uses the requested address to render the route.
 
