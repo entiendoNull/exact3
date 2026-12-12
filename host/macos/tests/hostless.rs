@@ -384,6 +384,7 @@ fn single_archive_recipe_selector_matches_plan_capabilities_and_no_std_hello() {
     // P9 link omission: `apps/hello` must emit zero optional host subsystem references.
     for forbidden in [
         "SceneScrollView(",
+        "NSWorkspace.shared.open(",
         "let macChoiceMask:",
         "MacDialogHost(",
         "MacMenuHost(",
@@ -423,6 +424,8 @@ fn single_archive_recipe_selector_matches_plan_capabilities_and_no_std_hello() {
     assert!(sel_shop.archive_plan.images, "apps/shop must select images");
     assert!(sel_shop.vectors, "apps/shop must select vectors");
     assert!(sel_shop.transport, "apps/shop must select transport");
+    let links = emit_links(&sel_shop).1;
+    assert!(links.contains(r#"["http", "https", "mailto", "tel"].contains(scheme)"#));
     let emitted_shop = exact_core_link::emit_native_with_colours(
         &shop_plan,
         sel_shop.archive_plan.images,

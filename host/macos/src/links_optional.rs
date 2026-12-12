@@ -5,6 +5,7 @@
 //! compile and link strictly zero bytes of unused AppKit chrome/dialog/scroll/menu machinery.
 
 use crate::build::SelectedPlan;
+use contract_types::url::{allowed_schemes, UrlSink};
 
 pub(crate) fn emit_optional_host_links(selected: &SelectedPlan, swift: &mut String) {
     if selected.viewport && !selected.origin {
@@ -362,7 +363,7 @@ fn emit_router_and_href_links(selected: &SelectedPlan, swift: &mut String) {
 
     if selected.hrefs && selected.native_hints {
         swift.push_str(
-            r#"func followAppHref(_ host: SessionView, _ id: UInt32, _ snapshot: Snapshot) -> Bool {
+            &r#"func followAppHref(_ host: SessionView, _ id: UInt32, _ snapshot: Snapshot) -> Bool {
   guard let row: ExactSceneHref = snapshot.row(id, .href), let session = host.session,
     let node = snapshot.node(id)
   else { return false }
@@ -378,14 +379,13 @@ fn emit_router_and_href_links(selected: &SelectedPlan, swift: &mut String) {
     }
     return true
   }
-  if let url = URL(string: dest),
-    let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" || scheme == "mailto"
-  {
+  if let url = URL(string: dest), let scheme = url.scheme?.lowercased(),
+    ["$schemes"].contains(scheme) {
     NSWorkspace.shared.open(url)
   }
   return true
 }
-"#,
+"#.replace("$schemes", &allowed_schemes(UrlSink::Href, &[]).join(r#"", ""#)),
         );
     } else {
         swift.push_str(
