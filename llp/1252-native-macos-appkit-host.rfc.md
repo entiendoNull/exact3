@@ -144,7 +144,7 @@ Plans without viewport support and the size-only local origin archive retain the
 
 Use the route’s published `navigationScroll` target as the primary scroll view. In a viewport session AppKit adjusts that view’s content insets automatically. Other scroll views keep their existing placement, including documents that pad a child explicitly. When the primary view itself pays part of an edge in document padding (LLP 1245.000 S3), use its current `safeAreaInsets` minus that part for content. Add the credited part to `scrollerInsets` so the scrollbar clears the entire band. Restore automatic adjustment when the credit disappears. Revoke the binding on reuse or a change of target.
 
-The clip view owns the legal bounds. Its resting origin includes negative leading insets. Report and snap in distances from that origin. Translate back on scripted scrolls and snap settlement. Preserve native elastic scrolling and use the clip view’s own constraint when the document shrinks. When the same revision changes document size and inset credit, restore the previous distance from the resting origin within the final range. Keep a pinned end attached.
+The clip view owns the legal bounds. Its resting origin includes negative leading insets. Report and snap in distances from that origin. Translate back on scripted scrolls and snap settlement. Preserve native elastic scrolling and use the clip view’s own constraint when the document shrinks. Read the used padding and its credit together (LLP 1245.000 S3). Preserve the reading position across a document or credit change. A logical offset already includes the change in native clearance, so shift it only by the remaining movement of the rows. Clamp within the final range and keep a pinned end attached.
 
 ### D4. Staged Vertical Slices (`W4`, Hardware-Measured Between Every Slice)
 
@@ -681,6 +681,17 @@ on the M5 Ultra and M5 MacBook Air restored transparent padding before
 comparing pixels. All 4,758 label samples per machine matched across
 light and dark appearances. The combined pixel area fell by about 58%
 on each machine. This counts repeated uses of the same image.
+
+When the final visible line overflows and the author requests an ellipsis,
+AppKit draws the remaining text with tail truncation. Let AppKit tighten
+spacing unless the author supplies nonzero letter spacing. Preserve the
+computed baseline, the full accessibility label and the cached image.
+Fieldbook requests ellipses for note titles, previews and tags.
+
+The Ibex3 mail fixture compares six cached bitmaps with native string
+drawing, including a fitting word, an overflowing subject, fractional
+width, centered text, emoji and a two-line clamp. All six matched byte
+for byte offscreen on the M5 Ultra and M5 MacBook Air on 2026-12-12.
 
 ### Offscreen CPU comparison on the M5 MacBook Air, 2026-12-12
 

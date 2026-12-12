@@ -121,9 +121,13 @@ typedef struct {
 } ExactScrollTerms;
 // Returns false without writing for an obsolete revision or a non-scroll node.
 bool exact_session_scroll_terms(void *, uint64_t, uint32_t, ExactScrollTerms *);
-// Portion of each scroll padding supplied by that edge's window inset.
+// Scroll padding supplied by a matching window, owner or keyboard inset.
 // Same publication and output validity rules as exact_session_scroll_terms.
 bool exact_session_scroll_padding(void *, uint64_t, uint32_t, ExactSafeAreaInsets *);
+typedef struct {
+  ExactSafeAreaInsets padding, credit;
+} ExactScrollClearance;
+bool exact_session_scroll_clearance(void *, uint64_t, uint32_t, ExactScrollClearance *);
 
 #ifdef NATIVE_HINTS
 typedef struct { float x, y, width, height; } ExactSegmentRect;

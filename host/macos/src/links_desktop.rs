@@ -373,16 +373,12 @@ func dispatchAppShortcutSpec(_ host: SessionView, _ spec: String) -> Bool {
   }
   return false
 }
-func dispatchAppSettingsShortcut(_ host: SessionView) -> Bool {
-  dispatchAppShortcutSpec(host, "Meta+,")
-}
 "#,
         );
     } else {
         swift.push_str(
             "@inline(__always) func dispatchAppMenuKeyEquivalent(_ host: SessionView, _ event: NSEvent) -> Bool { false }\n\
-             @inline(__always) func dispatchAppShortcutSpec(_ host: SessionView, _ spec: String) -> Bool { false }\n\
-             @inline(__always) func dispatchAppSettingsShortcut(_ host: SessionView) -> Bool { false }\n",
+             @inline(__always) func dispatchAppShortcutSpec(_ host: SessionView, _ spec: String) -> Bool { false }\n",
         );
     }
 

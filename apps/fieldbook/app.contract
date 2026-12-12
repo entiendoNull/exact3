@@ -411,7 +411,7 @@ component Fieldbook:
             color="light-dark(#FFFFFF, #F9FAFC)",
             display="flex", align-items="center", justify-content="center",
             -exact-menu="file", aria-keyshortcuts="Meta+N",
-            aria-label="New Note", testId="new-note-btn"
+            aria-label="New Note", title="Create a note (⌘N)", testId="new-note-btn"
           ):
             FolderIcon(name="plus", size=15)
 
@@ -623,7 +623,7 @@ component Fieldbook:
                       n.title == "" ? "Untitled Note" : n.title,
                       font-size=13, font-weight=600,
                       color="light-dark(#181715, #F4F5F7)",
-                      line-clamp=1, overflow="hidden", flex=1
+                      line-clamp=1, text-overflow="ellipsis", overflow="hidden", flex=1
                     )
                     if n.pinned:
                       text(
@@ -637,7 +637,7 @@ component Fieldbook:
                     snippet(n.body),
                     font-size=12, line-height="16px",
                     color="light-dark(#6C6860, #969BA6)",
-                    line-clamp=2, overflow="hidden"
+                    line-clamp=2, text-overflow="ellipsis", overflow="hidden"
                   )
                   row(align-items="center", gap=6, margin-top=2):
                     text(
@@ -652,7 +652,7 @@ component Fieldbook:
                         n.tags,
                         font-size=10,
                         color="light-dark(#8A857C, #7C818C)",
-                        line-clamp=1, overflow="hidden", flex=1
+                        line-clamp=1, text-overflow="ellipsis", overflow="hidden", flex=1
                       )
 
       // ── Column 3: Editor / Inspector ─────────────────────────────────────
@@ -736,6 +736,7 @@ component Fieldbook:
                 aria-pressed=(previewMode ? "true" : "false"),
                 -exact-menu="view", aria-keyshortcuts="Meta+Shift+P",
                 aria-label="Toggle Preview",
+                title=(previewMode ? "Edit Markdown (⇧⌘P)" : "Preview Markdown (⇧⌘P)"),
                 testId="preview-btn"
               ):
                 FolderIcon(name="eye", size=13)

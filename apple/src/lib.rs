@@ -715,7 +715,9 @@ input_constructors!(exact_session_create, false);
 #[cfg(exact_native)]
 mod native;
 mod viewport;
-pub use exact_engine_api::{ContentOwnerId, OwnerSample, ScrollTerms, ViewportSample};
+pub use exact_engine_api::{
+    ContentOwnerId, OwnerSample, ScrollClearance, ScrollTerms, ViewportSample,
+};
 pub use viewport::*;
 
 #[path = "core_product.rs"]

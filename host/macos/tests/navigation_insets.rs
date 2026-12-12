@@ -38,11 +38,11 @@ fn navigation_scroll_insets_link_only_for_native_viewport_sessions() {
     let plan = contract::compile_path(&source).unwrap();
     let selected = select_for_plan(&plan, &cfg, true);
     let (_, swift) = emit_links(&selected);
-    assert!(swift.contains("exact_session_scroll_padding("));
+    assert!(swift.contains("exact_session_scroll_clearance("));
     assert!(swift.contains("row.scroll != 0"));
     let mut origin = selected;
     origin.origin = true;
     assert!(!emit_links(&origin)
         .1
-        .contains("exact_session_scroll_padding("));
+        .contains("exact_session_scroll_clearance("));
 }

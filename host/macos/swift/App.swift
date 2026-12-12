@@ -135,18 +135,6 @@ final class ExactMacAppDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
-  @objc private func openSettingsMenuAction(_ sender: Any?) {
-    let targetView = (NSApp.keyWindow as? ExactWindow)?.sessionView ?? sessionView
-    if let targetView, dispatchAppSettingsShortcut(targetView) {
-      return
-    }
-    if macosHasMultiWindow {
-      _ = openAuxiliaryAppWindow(
-        self, url: "/settings", title: "Settings", size: NSSize(width: 560, height: 420),
-        targetId: "exact.settings", reuse: true)
-    }
-  }
-
   /// Intercept `SIGTERM` cleanly via `DispatchSource` so teardown finishes instead of leaving
   /// half-closed sessions or sockets (`Exact2 Trap 34`).
   private func installSigtermHandler() {
@@ -166,13 +154,6 @@ final class ExactMacAppDelegate: NSObject, NSApplicationDelegate {
     mainMenu.addItem(appItem)
     let appMenu = NSMenu()
     let name = ProcessInfo.processInfo.processName
-    if macosHasShortcuts || macosHasMultiWindow {
-      let settingsItem = NSMenuItem(
-        title: "Settings…", action: #selector(openSettingsMenuAction(_:)), keyEquivalent: ",")
-      settingsItem.target = self
-      appMenu.addItem(settingsItem)
-      appMenu.addItem(.separator())
-    }
     appMenu.addItem(
       withTitle: "Quit \(name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     appItem.submenu = appMenu

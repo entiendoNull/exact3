@@ -412,6 +412,12 @@ func macKeyCodeToW3C(_ keyCode: UInt16) -> (String?, String) {
 final class ExactWindow: NSWindow {
   weak var sessionView: SessionView?
 
+  override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+    let accepted = super.makeFirstResponder(responder)
+    syncAppEditorKeys(self)
+    return accepted
+  }
+
   override func selectKeyView(following view: NSView) {
     sessionView?.rebuildKeyViewLoopIfNeeded()
     super.selectKeyView(following: view)

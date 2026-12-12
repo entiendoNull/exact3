@@ -282,28 +282,45 @@ final class SceneScrollView: NSScrollView {
   }
 
   private var primary = false
-  private var padding = NSEdgeInsets()
+  private var creditLimit = NSEdgeInsets()
+  private var documentPadding = NSEdgeInsets()
   // A revision places the document before publishing its navigation insets.
   // AppKit may clamp the clip origin between those two operations.
   private var beforeResize: (position: CGPoint, range: CGSize)?
 
-  func setNavigationInsets(primary: Bool, padding: NSEdgeInsets) {
-    let saved = beforeResize
-    beforeResize = nil
-    guard self.primary != primary || !NSEdgeInsetsEqual(self.padding, padding) else { return }
+  func setNavigationInsets(
+    primary: Bool, creditLimit: NSEdgeInsets, padding: NSEdgeInsets = NSEdgeInsets()
+  ) {
+    defer { beforeResize = nil }
+    guard
+      self.primary != primary || !NSEdgeInsetsEqual(self.creditLimit, creditLimit)
+        || !NSEdgeInsetsEqual(documentPadding, padding)
+    else { return }
     let restore = self.primary && primary
+    let saved =
+      beforeResize ?? (position: contentView.scrollPosition, range: contentView.scrollRange.size)
+    let previous = documentPadding
+    let credit = scrollerInsets
     self.primary = primary
-    self.padding = padding
+    self.creditLimit = creditLimit
+    documentPadding = padding
     applyNavigationInsets()
-    guard restore, let saved else { return }
+    guard restore else { return }
     let range = contentView.scrollRange.size
-    func resolve(_ offset: CGFloat, _ old: CGFloat, _ end: CGFloat) -> CGFloat {
+    // Logical offsets start at the inset edge. Only the part of a row's
+    // movement left over after moving that edge needs compensation.
+    func resolve(_ offset: CGFloat, _ old: CGFloat, _ end: CGFloat, _ delta: CGFloat) -> CGFloat {
       if offset <= 0.5 { return 0 }
-      return offset >= old - 0.5 ? end : min(offset, end)
+      if offset >= old - 0.5 { return end }
+      return min(max(0, offset + delta), end)
     }
     let point = CGPoint(
-      x: resolve(saved.position.x, saved.range.width, range.width),
-      y: resolve(saved.position.y, saved.range.height, range.height))
+      x: resolve(
+        saved.position.x, saved.range.width, range.width,
+        (padding.left - previous.left) - (scrollerInsets.left - credit.left)),
+      y: resolve(
+        saved.position.y, saved.range.height, range.height,
+        (padding.top - previous.top) - (scrollerInsets.top - credit.top)))
     if point != contentView.scrollPosition {
       contentView.scrollToPosition(point)
       reflectScrolledClipView(contentView)
@@ -322,14 +339,14 @@ final class SceneScrollView: NSScrollView {
   }
 
   private func applyNavigationInsets() {
-    let automatic = primary && NSEdgeInsetsEqual(padding, NSEdgeInsets())
+    let automatic = primary && NSEdgeInsetsEqual(creditLimit, NSEdgeInsets())
     if automaticallyAdjustsContentInsets != automatic {
       automaticallyAdjustsContentInsets = automatic
     }
     let safe = primary ? safeAreaInsets : NSEdgeInsets()
     let credit = NSEdgeInsets(
-      top: min(padding.top, safe.top), left: min(padding.left, safe.left),
-      bottom: min(padding.bottom, safe.bottom), right: min(padding.right, safe.right))
+      top: min(creditLimit.top, safe.top), left: min(creditLimit.left, safe.left),
+      bottom: min(creditLimit.bottom, safe.bottom), right: min(creditLimit.right, safe.right))
     if !automatic {
       let inset = NSEdgeInsets(
         top: safe.top - credit.top, left: safe.left - credit.left,
@@ -533,7 +550,7 @@ final class SceneScrollView: NSScrollView {
     wheelState = MacWheelState()
     setAccessibilityIdentifier("")
     appearance = nil
-    setNavigationInsets(primary: false, padding: NSEdgeInsets())
+    setNavigationInsets(primary: false, creditLimit: NSEdgeInsets())
     if contentView.bounds.origin != .zero {
       contentView.scroll(to: .zero)
       reflectScrolledClipView(contentView)

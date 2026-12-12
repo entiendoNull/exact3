@@ -241,6 +241,10 @@ pub trait LayoutDriver: core::any::Any {
     ) -> Result<(), CoreFault> {
         Ok(())
     }
+    /// Settled padding and the matching math inset limits, in 1/64 px.
+    fn scroll_padding(&self, _id: SlotId) -> ([i32; 4], [i32; 4]) {
+        ([0; 4], [0; 4])
+    }
     /// Update the viewport safe-area insets in 1/64 px (`[top, right, bottom, left]`).
     fn set_insets(&mut self, _values: [i32; 4]) -> Result<(), CoreFault> {
         Ok(())

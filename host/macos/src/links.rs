@@ -635,7 +635,6 @@ fn emit_feature_flags_and_rows(selected: &SelectedPlan, swift: &mut String) {
          let macosHasNavChrome: Bool = {}\n\
          let macosHasHrefs: Bool = {}\n\
          let macosHasMaterial: Bool = {}\n\
-         let macosHasShortcuts: Bool = {}\n\
          let macosHasContextMenus: Bool = {}\n\
          let macosHasMultiWindow: Bool = {}\n\
          let macosUsesOrigin: Bool = {}\n",
@@ -652,7 +651,6 @@ fn emit_feature_flags_and_rows(selected: &SelectedPlan, swift: &mut String) {
         selected.nav_chrome,
         selected.hrefs,
         selected.material,
-        selected.shortcuts,
         selected.context_menus,
         selected.multi_window,
         selected.origin,

@@ -47,7 +47,7 @@ MainActor.assumeIsolated {
   scroll.updateExtent(CGSize(width: 600, height: 1000))
   root.layoutSubtreeIfNeeded()
   precondition(scroll.contentInsets.top == 0)
-  scroll.setNavigationInsets(primary: true, padding: NSEdgeInsets())
+  scroll.setNavigationInsets(primary: true, creditLimit: NSEdgeInsets())
   root.layoutSubtreeIfNeeded()
   let title = root.safeAreaInsets.top
   precondition(title > 0 && scroll.automaticallyAdjustsContentInsets)
@@ -58,7 +58,7 @@ MainActor.assumeIsolated {
   let bar = root.safeAreaInsets.top
   precondition(bar > title && scroll.contentView.bounds.minY == -bar)
   scroll.updateExtent(CGSize(width: 600, height: 1200))
-  scroll.setNavigationInsets(primary: true, padding: NSEdgeInsets())
+  scroll.setNavigationInsets(primary: true, creditLimit: NSEdgeInsets())
   precondition(scroll.contentView.bounds.minY == -bar)
   scroll.contentView.scroll(to: CGPoint(x: 0, y: 180 - bar))
   precondition(scroll.mainAxis().offset == 180)
@@ -69,34 +69,58 @@ MainActor.assumeIsolated {
   scroll.finishScrollSettle()
   precondition(scroll.contentView.bounds.minY == 100 - title)
   scroll.setNavigationInsets(
-    primary: true, padding: NSEdgeInsets(top: 12, left: 0, bottom: 0, right: 0))
+    primary: true, creditLimit: NSEdgeInsets(top: 12, left: 0, bottom: 0, right: 0),
+    padding: NSEdgeInsets(top: 12, left: 0, bottom: 0, right: 0))
   root.layoutSubtreeIfNeeded()
   precondition(scroll.contentInsets.top == title - 12 && scroll.scrollerInsets.top == 12)
   precondition(scroll.contentView.bounds.minY == 100 - title + 12)
   window.toolbar = NSToolbar(identifier: "again")
   root.layoutSubtreeIfNeeded()
   precondition(scroll.contentInsets.top == bar - 12)
-  scroll.setNavigationInsets(primary: true, padding: NSEdgeInsets())
+  scroll.setNavigationInsets(primary: true, creditLimit: NSEdgeInsets())
+  scroll.setNavigationInsets(
+    primary: true, creditLimit: NSEdgeInsets(),
+    padding: NSEdgeInsets(top: 32, left: 0, bottom: 0, right: 0))
+  scroll.contentView.scrollToPosition(CGPoint(x: 0, y: 500))
+  let original = scroll.contentView.bounds.minY
+  for amount: CGFloat in [32, 0, 32, 0] {
+    scroll.setNavigationInsets(
+      primary: true, creditLimit: NSEdgeInsets(top: amount, left: 0, bottom: 0, right: 0),
+      padding: NSEdgeInsets(top: 32, left: 0, bottom: 0, right: 0))
+    root.layoutSubtreeIfNeeded()
+    precondition(scroll.contentView.bounds.minY == original, "equal padding moved the reader")
+  }
   for distance: CGFloat in [20, 0] {
     let unpadded = CGSize(width: 600, height: 1200)
     let padded = CGSize(width: 600, height: 1232)
     scroll.updateExtent(padded)
     scroll.setNavigationInsets(
-      primary: true, padding: NSEdgeInsets(top: 32, left: 0, bottom: 0, right: 0))
+      primary: true, creditLimit: NSEdgeInsets(top: 32, left: 0, bottom: 0, right: 0),
+      padding: NSEdgeInsets(top: 32, left: 0, bottom: 0, right: 0))
     root.layoutSubtreeIfNeeded()
     let position = scroll.mainAxis().maximum - distance
     scroll.contentView.scrollToPosition(CGPoint(x: 0, y: position))
     scroll.updateExtent(unpadded)
-    scroll.setNavigationInsets(primary: true, padding: NSEdgeInsets())
+    scroll.setNavigationInsets(primary: true, creditLimit: NSEdgeInsets())
     root.layoutSubtreeIfNeeded()
     precondition(scroll.mainAxis().offset == position, "removal lost distance to end")
     scroll.updateExtent(padded)
     scroll.setNavigationInsets(
-      primary: true, padding: NSEdgeInsets(top: 32, left: 0, bottom: 0, right: 0))
+      primary: true, creditLimit: NSEdgeInsets(top: 32, left: 0, bottom: 0, right: 0),
+      padding: NSEdgeInsets(top: 32, left: 0, bottom: 0, right: 0))
     root.layoutSubtreeIfNeeded()
     precondition(scroll.mainAxis().offset == position, "restoring padding moved the reader")
     scroll.updateExtent(unpadded)
-    scroll.setNavigationInsets(primary: true, padding: NSEdgeInsets())
+    scroll.setNavigationInsets(primary: true, creditLimit: NSEdgeInsets())
+  }
+  scroll.contentView.scrollToPosition(CGPoint(x: 0, y: scroll.mainAxis().maximum))
+  for extra: CGFloat in [20, 0] {
+    scroll.updateExtent(CGSize(width: 600, height: 1200 + extra))
+    scroll.setNavigationInsets(
+      primary: true, creditLimit: NSEdgeInsets(),
+      padding: NSEdgeInsets(top: 0, left: 0, bottom: extra, right: 0))
+    root.layoutSubtreeIfNeeded()
+    precondition(scroll.mainAxis().offset == scroll.mainAxis().maximum, "bottom padding lost end")
   }
   root.additionalSafeAreaInsets = NSEdgeInsets(top: 0, left: 12, bottom: 28, right: 16)
   root.layoutSubtreeIfNeeded()

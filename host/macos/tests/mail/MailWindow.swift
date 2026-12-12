@@ -421,6 +421,8 @@ extension ExactMacAppDelegate {
       RunLoop.main.run(until: Date().addingTimeInterval(5))
       report["idle_cpu_pct"] = cpuPercent(cpu, ProcessInfo.processInfo.systemUptime - start)
     }
+    checkTruncatedSubjects(in: scroll.flippedDoc)
+
     // Exercise cache invalidation after collecting timing and memory samples.
     let sample = SceneTextView(frame: NSRect(x: 0, y: 0, width: 72.1, height: 24))
     scroll.flippedDoc.addSubview(sample)
@@ -557,5 +559,63 @@ extension ExactMacAppDelegate {
     try! JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
       .write(
         to: URL(fileURLWithPath: "report.json"))
+  }
+
+  @MainActor private func checkTruncatedSubjects(in document: NSView) {
+    let label = SceneTextView(frame: NSRect(x: 0, y: 0, width: 308, height: 28))
+    document.addSubview(label)
+    defer { label.removeFromSuperview() }
+    let subject = "Customer escalation: missing recurring events in the shared calendar"
+    let cases: [(String, CGFloat, CGFloat, NSTextAlignment)] = [
+      ("Inbox", 308, 13, .left),
+      (subject, 308, 13, .left),
+      ("Résumé · Project milestones and follow-up dates", 169.5, 12, .right),
+      ("UninterruptedStringOfLettersThatDoesNotFit", 163, 16, .center),
+      ("🗓️ Planning next week's handoff and release", 164, 13, .left),
+      ("Inbox\n" + subject, 308, 13, .left),
+    ]
+    for (text, width, size, alignment) in cases {
+      let twoLines = text.contains("\n")
+      let font = NSFont.systemFont(ofSize: size, weight: .semibold)
+      label.setFrameSize(NSSize(width: width, height: twoLines ? 32 : 28))
+      label.configure(
+        text: text, font: font, lightInk: 0x0000_00ff, darkInk: 0x0000_00ff, hasInk: true,
+        alignment: alignment, decoration: 0, spacing: 0, lineHeight: twoLines ? 16 : nil,
+        clamp: twoLines ? 2 : 1, ellipsis: true, whitespace: SceneKernelWhiteSpace.preline.rawValue)
+      label.updateLayer()
+      let image = label.layer!.contents! as! CGImage
+      let scale = label.layer!.contentsScale
+      func reference(_ tighten: Bool) -> Data {
+        let context = CGContext(
+          data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+          bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+          bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+            | CGBitmapInfo.byteOrder32Little.rawValue)!
+        context.scaleBy(x: scale, y: scale)
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = alignment
+        paragraph.lineBreakMode = .byTruncatingTail
+        paragraph.allowsDefaultTighteningForTruncation = tighten
+        (text as NSString).draw(
+          with: label.bounds, options: [.usesLineFragmentOrigin, .usesFontLeading],
+          attributes: [.font: font, .paragraphStyle: paragraph, .foregroundColor: NSColor.black])
+        return context.makeImage()!.dataProvider!.data! as Data
+      }
+      let expected = reference(true)
+      let loose = reference(false)
+      if text == subject { precondition(expected != loose, "reference lost its truncation case") }
+      if text == "Inbox" { precondition(expected == loose) }
+      let actual = image.dataProvider!.data! as Data
+      guard actual == expected else {
+        let changed = zip(actual, expected).filter(!=).count
+        fatalError("\(text): \(changed) bytes differ from AppKit, loose match \(actual == loose)")
+      }
+      precondition(label.accessibilityLabel() == text)
+      label.updateLayer()
+      precondition((label.layer!.contents as! CGImage) === image, "redrew a cached subject")
+    }
   }
 }

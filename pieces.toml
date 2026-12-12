@@ -472,6 +472,8 @@ grow = [
   [254, "Publish AppKit worker frames, ordered input and owned store replies (LLP 1252)."],
   [3, "Pass Ibex and native provider replies to the AppKit engine worker (LLP 1252)."],
   [89, "LLP 1245.000 S3. Share the revision check across scroll queries and account for window padding in the UIKit contribution."],
+  [5, "Read advisory titles from the displayed Apple snapshot (LLP 1253.001)."],
+  [32, "LLP 1245.000 S3. Publish settled scroll padding and inset credit together on Apple hosts."],
 ]
 
 [[piece]]
@@ -723,6 +725,8 @@ grow = [
   [33, "LLP 1172.002 E3 compare retained child rows without copying their text"],
   [20, "LLP 1245.000 S3. Expose the matching share of window padding for a published scroll port."],
   [1, "Check menu commands for selected, pressed or checked state (LLP 1253.001)."],
+  [8, "Publish advisory text only on nodes with nonempty titles (LLP 1253.001)."],
+  [122, "LLP 1245.000 S3. Track which insets a scroll port reads and bound the credit by the used padding."],
 ]
 
 [[piece]]
@@ -1533,6 +1537,7 @@ grow = [
   [10, "Reuse body font subscriptions for root-relative lengths under fixed-size parents."],
   [21, "Keep changed field content geometry alongside the existing scroll geometry."],
   [16, "LLP 1245.000 S3. Retain matching padding sources in the existing inset reader mask."],
+  [4, "LLP 1245.000 S3. Read resolved math padding from the active layout driver."],
 ]
 
 [[piece]]
@@ -1851,6 +1856,12 @@ grow = [
   [-26, "Share shortcut decoding and reuse existing AppKit menus (LLP 1253.001)."],
   [105, "LLP 1252 D3. Use native clip limits for primary scrolling under window chrome and preserve scrollbar clearance."],
   [11, "Present named menus and section breaks while keeping text input in the editor (LLP 1253.001)."],
+  [41, "Apply AppKit help to views, segments, toolbars and menus (LLP 1253.001)."],
+  [20, "LLP 1252 D3. Preserve the reader when the credited edge changes at equal padding."],
+  [12, "Tighten overflowing labels with AppKit at the computed text baseline (LLP 1252)."],
+  [-3, "Project Settings from the key window instead of maintaining a second action (LLP 1253.001)."],
+  [21, "Select the shared Mac window registry for internal links that can open a window (LLP 1258.001)."],
+  [57, "Match AppKit shifted characters and give editing shortcuts to the focused text view (LLP 1253.001)."],
 ]
 
 [[piece]]

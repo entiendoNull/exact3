@@ -49,6 +49,34 @@ pub(crate) fn emit_optional_host_links(selected: &SelectedPlan, swift: &mut Stri
 @inline(__always) func paintMacChoice(_ view: SceneControlView, _ layer: CALayer, _ pressed: Bool) {}
 "#);
     }
+    if selected.tooltips {
+        swift.push_str(
+            r#"func macHasTitle(_ snapshot: Snapshot, _ id: UInt32) -> Bool {
+  exact_snapshot_row(snapshot.raw, SceneTable.advisorytitle.rawValue, UInt64(id)) != nil
+}
+func macAdvisoryTitle(_ snapshot: Snapshot, _ id: UInt32) -> String? {
+  let text = stringBytes {
+    exact_snapshot_side_text(snapshot.raw, SceneTable.advisorytitle.rawValue, UInt64(id), $0)
+  }
+  return text.isEmpty ? nil : text
+}
+@MainActor func applyMacTitle(_ view: NSView, _ snapshot: Snapshot, _ id: UInt32) {
+  let help = macAdvisoryTitle(snapshot, id)
+  if view.toolTip != help {
+    view.toolTip = help
+    view.setAccessibilityHelp(help)
+  }
+}
+"#,
+        );
+    } else {
+        swift.push_str(
+            r#"@inline(__always) func macHasTitle(_ snapshot: Snapshot, _ id: UInt32) -> Bool { false }
+@inline(__always) func macAdvisoryTitle(_ snapshot: Snapshot, _ id: UInt32) -> String? { nil }
+@inline(__always) func applyMacTitle(_ view: NSView, _ snapshot: Snapshot, _ id: UInt32) {}
+"#,
+        );
+    }
     if selected.tab_strips {
         swift.push_str(&format!(
             "let macSelectedMask: UInt32 = {}\n",
@@ -384,6 +412,10 @@ fn emit_dialog_and_menu_links(selected: &SelectedPlan, swift: &mut String) {
     }()
   controller.activate(menuHost)
 }
+@MainActor func syncAppEditorKeys(_ window: ExactWindow) {
+  guard let host = window.sessionView, host.isWindowKey else { return }
+  (host.menuHostStorage as? MacMenuHost)?.syncEditorKeys()
+}
 @MainActor func deactivateAppWindowMenus(_ host: SessionView) {
   guard let menuHost = host.menuHostStorage as? MacMenuHost,
     let delegate = NSApp?.delegate as? ExactMacAppDelegate,
@@ -449,8 +481,15 @@ private func decodeLenPrefixed3(_ raw: String) -> (String, String, String) {
       let label = title.isEmpty ? snapshot.name(id) : title
       item = MacProjectedMenuItem(
         menuTitle: destination.title, title: label.isEmpty ? "Command" : label, nodeId: id,
-        keyEquivalent: chords.first?.key ?? "", modifiers: chords.first?.modifiers ?? [], enabled: enabled,
-        checked: (menu.flags & 2) != 0, startsSection: destination.startsSection, toolTip: "")
+        chord: chords.first, enabled: enabled,
+        checked: (menu.flags & 2) != 0, startsSection: destination.startsSection,
+        toolTip: macAdvisoryTitle(snapshot, id))
+    } else if (spec?.0 ?? "").isEmpty && chords.contains(.settings) {
+      item = MacProjectedMenuItem(
+        menuTitle: "", title: "Settings…", nodeId: id,
+        chord: .settings,
+        enabled: enabled, checked: false, startsSection: true,
+        toolTip: macAdvisoryTitle(snapshot, id), isDefaultSettings: true)
     }
     return MacMenuHost.Command(nodeId: id, item: item, chords: enabled ? chords : [])
   }
@@ -461,6 +500,7 @@ private func decodeLenPrefixed3(_ raw: String) -> (String, String, String) {
     } else {
         swift.push_str(
             r#"@inline(__always) func activateAppWindowMenus(_ host: SessionView) {}
+@inline(__always) func syncAppEditorKeys(_ window: ExactWindow) {}
 @inline(__always) func deactivateAppWindowMenus(_ host: SessionView) {}
 @inline(__always) func syncAppMenuCommands(_ host: SessionView, _ snapshot: Snapshot, _ revision: Revision, whole: Bool, changed: Set<UInt32>, removed: [UInt32], reordered: Bool) {}
 "#,
@@ -600,15 +640,18 @@ fn emit_chrome_material_and_scope_links(selected: &SelectedPlan, swift: &mut Str
     th.primaryScrolls[row.node] = row.scroll != 0 ? row.scroll : nil
   }
   for (route, id) in previous where th.primaryScrolls[route] != id {
-    (host.views[id] as? SceneScrollView)?.setNavigationInsets(primary: false, padding: NSEdgeInsets())
+    (host.views[id] as? SceneScrollView)?.setNavigationInsets(primary: false, creditLimit: NSEdgeInsets())
   }
   for id in th.primaryScrolls.values {
     guard let scroll = host.views[id] as? SceneScrollView else { continue }
-    var credit = ExactSafeAreaInsets()
-    guard exact_session_scroll_padding(session, snapshot.header.revision, id, &credit) else { continue }
-    scroll.setNavigationInsets(primary: true, padding: NSEdgeInsets(
-      top: CGFloat(credit.top), left: CGFloat(credit.left),
-      bottom: CGFloat(credit.bottom), right: CGFloat(credit.right)))
+    var measured = ExactScrollClearance()
+    guard exact_session_scroll_clearance(session, snapshot.header.revision, id, &measured) else { continue }
+    func edges(_ value: ExactSafeAreaInsets) -> NSEdgeInsets {
+      NSEdgeInsets(top: CGFloat(value.top), left: CGFloat(value.left),
+        bottom: CGFloat(value.bottom), right: CGFloat(value.right))
+    }
+    scroll.setNavigationInsets(primary: true, creditLimit: edges(measured.credit),
+      padding: edges(measured.padding))
   }
 }
 "#,
@@ -676,7 +719,8 @@ func syncAppToolbarChrome(
     let enabled = (node.flags & SceneFlag.disabled) == 0 && !snapshot.inert(id)
       && snapshot.acceptsTarget(id, generation: node.generation) && (row.flags & (1 << 1)) == 0
     let item = MacToolbarHost.ItemSpec(identifier: "exact.chrome.\(id)", title: display,
-      symbolName: symbol.isEmpty ? nil : symbol, nodeId: id, enabled: enabled)
+      toolTip: macAdvisoryTitle(snapshot, id), symbolName: symbol.isEmpty ? nil : symbol,
+      nodeId: id, enabled: enabled)
     return MacToolbarHost.Action(route: row.route, ordinal: row.ordinal, trailing: (row.flags & 1) != 0, item: item)
   }
   guard updated || whole || routesChanged else { return }

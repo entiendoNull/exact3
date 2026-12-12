@@ -570,8 +570,14 @@ component App
     )
     .unwrap();
     assert!(!super::owner_policy(&label).enabled);
+    assert!(!super::owner_policy(&label).inset_padding);
     for (attribute, enabled, keeps) in [
         ("", false, false),
+        (
+            "padding-bottom=\"max(12px, var(--exact-keyboard-inset-bottom, 0px))\"",
+            true,
+            false,
+        ),
         ("interactive-widget=\"resizes-content\"", true, false),
         ("interactive-widget=\"resizes-visual\"", true, true),
         ("interactive-widget=\"overlays-content\"", true, true),
@@ -588,11 +594,17 @@ component App
         let mut out = String::new();
         SwiftHooks {
             owner: super::owner_policy(&plan),
+            viewport: true,
             window_host: true,
             scroll: true,
             ..Default::default()
         }
         .emit(&mut out);
+        assert_eq!(
+            out.contains("exact_session_scroll_clearance"),
+            attribute.contains("var("),
+            "{attribute}"
+        );
         assert_eq!(out.contains("scheduleOwnerReport"), enabled, "{attribute}");
         assert_eq!(
             out.contains("exact_session_scroll_terms"),

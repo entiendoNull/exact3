@@ -570,33 +570,7 @@ final class SceneTextView: NSView {
     }
 
     for i in 0..<limit {
-      var line = lines[i]
-      if ellipsis && i == limit - 1
-        && (limit < lines.count
-          || CTLineGetTypographicBounds(line, nil, nil, nil) > Double(bounds.width))
-      {
-        // Truncate from the remaining substring starting at this line's range so the truncated
-        // line fills the full available width before the trailing ellipsis (`CSS -webkit-line-clamp`).
-        let range = CTLineGetStringRange(line)
-        let remStart = max(0, range.location)
-        let remLen = max(0, resolvedAttr.length - remStart)
-        let sourceLine: CTLine
-        if remLen > range.length {
-          let sub = resolvedAttr.attributedSubstring(
-            from: NSRange(location: remStart, length: remLen))
-          sourceLine = CTLineCreateWithAttributedString(sub)
-        } else {
-          sourceLine = line
-        }
-        let truncAttrs = resolvedAttr.attributes(
-          at: min(remStart, max(0, resolvedAttr.length - 1)), effectiveRange: nil)
-        let token = CTLineCreateWithAttributedString(
-          NSAttributedString(string: "\u{2026}", attributes: truncAttrs))
-        if let truncated = CTLineCreateTruncatedLine(sourceLine, Double(bounds.width), .end, token)
-        {
-          line = truncated
-        }
-      }
+      let line = lines[i]
       // Place each line baseline using CSS half-leading so explicit `line-height` (e.g. 1.5x)
       // centers glyphs cleanly inside the line box instead of pinning them to the bottom edge.
       let yFromTop: CGFloat
@@ -610,10 +584,48 @@ final class SceneTextView: NSView {
       } else {
         yFromTop = padY + (tallHeight - origins[i].y)
       }
-      ctx.textPosition = CGPoint(x: origins[i].x + padX, y: bounds.height - yFromTop)
-      CTLineDraw(line, ctx)
+      let baseline = bounds.height - yFromTop
+      if ellipsis && i == limit - 1
+        && (limit < lines.count
+          || CTLineGetTypographicBounds(line, nil, nil, nil) > Double(bounds.width))
+      {
+        drawTruncatedTail(
+          resolvedAttr, from: CTLineGetStringRange(line).location, label: label, ink: ink,
+          baseline: baseline, in: ctx)
+      } else {
+        ctx.textPosition = CGPoint(x: origins[i].x + padX, y: baseline)
+        CTLineDraw(line, ctx)
+      }
     }
     return ctx.makeImage()
+  }
+
+  // AppKit tightens overflowing text before choosing the ellipsis. Give it
+  // the remaining text, including the words that wrapped onto later lines.
+  private func drawTruncatedTail(
+    _ text: NSAttributedString, from start: Int, label: MacLabel, ink: CGColor,
+    baseline: CGFloat, in context: CGContext
+  ) {
+    guard start >= 0 && start < text.length else { return }
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.alignment = label.alignment
+    paragraph.lineBreakMode = .byTruncatingTail
+    paragraph.allowsDefaultTighteningForTruncation = label.spacing == 0
+    var attributes = text.attributes(at: start, effectiveRange: nil)
+    attributes[.paragraphStyle] = paragraph
+    attributes[.foregroundColor] = NSColor(cgColor: ink)
+    // Keep the computed line-height and vertical padding in the baseline.
+    let font = label.font
+    let height = ceil(font.ascender) + ceil(-font.descender) + ceil(font.leading)
+    let rect = CGRect(
+      x: 0, y: baseline + font.ascender.rounded() - height, width: bounds.width, height: height)
+    let tail = (text.string as NSString).substring(from: start) as NSString
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+    tail.draw(
+      with: rect, options: [.usesLineFragmentOrigin, .usesFontLeading, .truncatesLastVisibleLine],
+      attributes: attributes)
   }
 
   override func isAccessibilityElement() -> Bool { !axHidden }

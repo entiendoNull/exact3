@@ -22,7 +22,7 @@ import UIKit
     struct Contribution: Equatable {
       var content = UIEdgeInsets.zero
       var indicators = UIEdgeInsets.zero
-      var leadingCredit = CGPoint.zero
+      var padding = UIEdgeInsets.zero
 
       @MainActor func replace(_ old: Contribution, on scroll: UIScrollView) {
         func changed(_ value: UIEdgeInsets, _ next: UIEdgeInsets, _ before: UIEdgeInsets)
@@ -128,19 +128,21 @@ import UIKit
           bottom: min(safe.bottom, before.bottom - own.bottom),
           right: min(safe.right, before.right - own.right))
         var content = remainder(native.top, native.left, native.bottom, native.right)
-        var leading = CGPoint.zero
+        var padding = UIEdgeInsets.zero
         if usesScrollPadding(self) {
-          guard let paid = scrollPaddingHook(self, revision, id) else { continue }
+          guard let measured = scrollPaddingHook(self, revision, id) else { continue }
+          let paid = measured.credit
+          padding = UIEdgeInsets(
+            top: CGFloat(measured.padding.top), left: CGFloat(measured.padding.left),
+            bottom: CGFloat(measured.padding.bottom), right: CGFloat(measured.padding.right))
           // Document padding already moves the rows. Credit it only against
           // the matching safe area, leaving indicators and refresh space intact.
           func credit(_ value: Float, _ overlap: Float, _ native: CGFloat) -> CGFloat {
             min(CGFloat(value), max(CGFloat(overlap), native))
           }
-          leading.y = credit(paid.top, overlap.top, native.top)
-          leading.x = credit(paid.left, overlap.left, native.left)
-          content.top -= leading.y
-          content.left -= leading.x
-          content.bottom -= credit(paid.bottom, overlap.bottom, native.bottom)
+          content.top -= credit(paid.top, overlap.top, native.top)
+          content.left -= credit(paid.left, overlap.left, native.left)
+          content.bottom -= credit(paid.bottom, bottom, native.bottom)
           content.right -= credit(paid.right, overlap.right, native.right)
         }
         let indicators =
@@ -148,14 +150,14 @@ import UIKit
           ? remainder(safe.top, safe.left, safe.bottom, safe.right)
           : remainder(0, 0, 0, 0)
         let next = ViewportScrollInsets.Contribution(
-          content: content, indicators: indicators, leadingCredit: leading)
+          content: content, indicators: indicators, padding: padding)
         let old = scrollInsets.applied[id] ?? .init()
         guard old != next else { continue }
         let position = positions[id] ?? .init(scroll)
         let offset = position.offset
         scrollInsets.applied[id] = next == .init() ? nil : next
         next.replace(old, on: scroll)
-        guard next.content != old.content || leading != old.leadingCredit else { continue }
+        guard next.content != old.content || padding != old.padding else { continue }
         let after = scroll.adjustedContentInset
         // Moving clearance into the document shifts every row. Keep the
         // reading position independent of that shift on both axes.
@@ -168,10 +170,10 @@ import UIKit
         }
         let restored = CGPoint(
           x: resolve(
-            offset.x + (leading.x - old.leadingCredit.x), position.left, position.right,
+            offset.x + (padding.left - old.padding.left), position.left, position.right,
             -after.left, scroll.contentSize.width + after.right - scroll.bounds.width),
           y: resolve(
-            offset.y + (leading.y - old.leadingCredit.y), position.top, position.bottom,
+            offset.y + (padding.top - old.padding.top), position.top, position.bottom,
             -after.top, scroll.contentSize.height + after.bottom - scroll.bounds.height))
         if restored != scroll.contentOffset { scroll.contentOffset = restored }
       }
@@ -362,4 +364,4 @@ private func sendViewportSample<T: UIView>(
 @inline(__always) func usesScrollPadding<T: UIView>(_: T) -> Bool { false }
 @inline(__always) private func scrollPaddingHook<T: UIView>(
   _: T, _: UInt64, _: UInt32
-) -> ExactSafeAreaInsets? { nil }
+) -> ExactScrollClearance? { nil }
