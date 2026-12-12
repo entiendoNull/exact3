@@ -34,6 +34,7 @@ pub(crate) struct Selection {
     blur: bool,
     event_commands: bool,
     pub(crate) scheme: bool,
+    pub(crate) root_font: bool,
     pub window: bool,
     pub(crate) open_window: bool,
     /// True only when a synchronous user-input handler reaches a command requiring
@@ -148,6 +149,7 @@ pub(crate) fn selected<'a>(plan: &'a Plan) -> &'a Selection {
                     seen.reveal |= name == "scrollIntoView";
                     seen.select_text |= name == "selectText";
                     seen.blur |= name == "blur";
+                    seen.root_font |= name == "setRootFontSize";
                     seen.event_commands |= matches!(name, "preventDefault" | "stopPropagation");
                 }
             }
@@ -170,7 +172,13 @@ pub(crate) fn selected<'a>(plan: &'a Plan) -> &'a Selection {
         seen.activation_gated_handler = reached(plan, sync_handler_codes).any(|name| {
             !matches!(
                 name,
-                "setMode" | "setScheme" | "showModal" | "close" | "blur" | "scrollIntoView"
+                "setMode"
+                    | "setScheme"
+                    | "setRootFontSize"
+                    | "showModal"
+                    | "close"
+                    | "blur"
+                    | "scrollIntoView"
             )
         });
         seen
@@ -322,6 +330,9 @@ pub(crate) fn lower(
             }
             return Ok(format!("browserCommands.push([{name}ById,{id},k]);"));
         }
+        ("setRootFontSize", [value]) => {
+            return Ok(format!("browserCommands.push([setRootFontSize,{value}]);"));
+        }
         ("blur", []) => return Ok("browserCommands.push([blurActive]);".into()),
         ("blur", [id]) => return Ok(format!("browserCommands.push([blurActive,{id}]);")),
         ("focus" | "selectText", _) => {
@@ -370,7 +381,7 @@ pub(crate) fn lower(
 
 impl Selection {
     fn ordered(&self) -> bool {
-        self.focus || self.blur || self.event_commands || self.post_message
+        self.focus || self.blur || self.event_commands || self.post_message || self.root_font
     }
 }
 
@@ -508,6 +519,9 @@ pub(crate) fn wire(
             selection.reveal,
             selection.geometry,
         )?);
+    }
+    if selection.root_font {
+        script.push_str(include_str!("root-font.js"));
     }
     if selection.blur {
         script.push_str(include_str!("blur-target.js"));

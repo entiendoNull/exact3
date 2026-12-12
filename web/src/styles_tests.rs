@@ -85,6 +85,8 @@ fn values(id: StyleId, printer: Printer) -> Vec<(String, String)> {
         Fill | Stroke | StopColor | FloodColor | LightingColor => {
             return quoted(&["red", "#008000", "currentcolor", "none"])
         }
+        Filter => return quoted(&["none", "blur(2px)", "contrast(1.5) saturate(0.5)"]),
+        Rotate => return quoted(&["none", "0deg", "45deg", "x 30deg", "1 2 3 20deg"]),
         BackdropFilter => return quoted(&["none", "blur(4px)", "saturate(1.5) blur(2px)"]),
         BackgroundImage => return pairs(&[
             (
@@ -465,6 +467,24 @@ fn every_row_the_web_does_not_print_says_why() {
 /// The retained seeds: each mutates a printed declaration as a wrong table row would,
 /// and the recorded verdict refuses it. The browser comparison runs the same seeds.
 pub(crate) const SEEDS: &[(&str, &str, &str, &str)] = &[
+    (
+        "lost rotation axis",
+        "rotate=\"x 30deg\"",
+        "rotate:x 30deg",
+        "rotate:30deg",
+    ),
+    (
+        "none creates a stacking context",
+        "rotate=\"none\"",
+        "rotate:unset;",
+        "rotate:0deg;",
+    ),
+    (
+        "lost foreground blur",
+        "filter=\"blur(2px)\"",
+        "blur(2px)",
+        "blur(0px)",
+    ),
     (
         "lost hard gradient edge",
         "background_image=\"radial-gradient(circle, white 1px, transparent 1px)\"",

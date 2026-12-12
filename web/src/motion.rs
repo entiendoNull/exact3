@@ -127,10 +127,10 @@ pub(crate) fn dynamic_style(
     use exact_kernel_style::StyleId;
     let (prop, unit) = match StyleId::from_bit(b.id.into()) {
         Some(StyleId::Translate) => ("translate", ""),
-        Some(StyleId::TranslatePercent | StyleId::TranslateZ | StyleId::RotateAxis) => {
+        Some(StyleId::TranslatePercent | StyleId::TranslateZ) => {
             return Ok(Some("''".into()));
         }
-        Some(StyleId::Rotate) => ("rotate", ""),
+        Some(StyleId::Rotate) => ("rotate", "deg"),
         Some(StyleId::Scale) => ("scale", ""),
         Some(StyleId::Opacity) => ("opacity", ""),
         Some(StyleId::Height) => ("height", "px"),

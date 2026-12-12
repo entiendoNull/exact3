@@ -257,10 +257,15 @@ pub(crate) fn admit(
                 || (!plan.facts.drawings.admits(plan, &n) && !plan.facts.worlds.admits(plan, &n))))
         .then_some(id)
     });
+    let standalone = !snapshot && census.fragment.is_none() && census.embed.is_none();
     let requirements = [
         (
-            (snapshot || census.fragment.is_some() || census.embed.is_some())
-                && crate::commands::selected(plan).scheme,
+            !standalone && crate::commands::selected(plan).root_font,
+            "setRootFontSize on a live standalone document",
+            None,
+        ),
+        (
+            !standalone && crate::commands::selected(plan).scheme,
             "setScheme on a live standalone document",
             None,
         ),

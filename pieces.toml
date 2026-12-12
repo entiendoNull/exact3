@@ -175,6 +175,8 @@ grow = [
   [328, "Publish app-local game bundles with their relative imports and bind each canvas to its game mount."],
   [12, "Preserve explicit image decoding hints across document and live publication (LLP 1263.001 D2)."],
   [2, "Leave native writing substitutions to the browser editor (LLP 1253.000 D3)."],
+  [16, "Publish ordered foreground filters and combine each rotation angle and axis into one CSS declaration."],
+  [36, "Apply an accepted root font size to the owning document and preserve the browser percentage basis."],
 ]
 
 [[piece]]

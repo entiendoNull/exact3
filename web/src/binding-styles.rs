@@ -92,6 +92,7 @@ impl Site<'_> {
         } = parts;
         let site = format!("binding:{}", id.0);
         if crate::mode::pin(b)
+            || b.id == StyleId::RotateAxis as u16
             || StyleId::from_bit(b.id.into())
                 .and_then(crate::projection::styles::part)
                 .is_some()
@@ -208,7 +209,7 @@ impl Site<'_> {
         if plan.facts.motion.enabled()
             && matches!(
                 StyleId::from_bit(b.id.into()),
-                Some(StyleId::Scale | StyleId::Opacity | StyleId::Height)
+                Some(StyleId::Rotate | StyleId::Scale | StyleId::Opacity | StyleId::Height)
             )
             && crate::active::reads_state(plan, b.expr)
         {

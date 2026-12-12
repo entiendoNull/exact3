@@ -207,6 +207,13 @@ pub(crate) fn read(
     }
     let previous = bridge::set_tuple(tuple);
     let (result, names) = exact_kernel_style::style::theme::recorded(|| {
+        if b.id == StyleId::Rotate as u16 {
+            let axis = BindingsRow {
+                id: StyleId::RotateAxis as u16,
+                ..*b
+            };
+            bridge::set_binding_style(&mut style, &axis, value, plan)?;
+        }
         bridge::set_binding_style(&mut style, b, value, plan)
     });
     bridge::set_tuple(previous);

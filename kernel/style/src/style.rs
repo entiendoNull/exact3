@@ -341,6 +341,8 @@ impl StyleValue<'_> {
             || t.eq_ignore_ascii_case("unset")
             || (t.eq_ignore_ascii_case("inherit") && StyleMask::INHERITED.has(style))
             || (t.eq_ignore_ascii_case("currentcolor") && style == StyleId::TextColor)
+            // Only a transform other than none establishes a stacking context.
+            || (t.eq_ignore_ascii_case("none") && matches!(style, StyleId::Rotate | StyleId::RotateAxis))
             // @ref LLP 1034 §8: a bound `normal` follows the surrounding
             // scheme, as leaving the row off does (CSS's own `normal` means
             // the page's schemes, which no host here has).
