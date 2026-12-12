@@ -1,4 +1,5 @@
-use super::{host, received, sample, Engine, Snapshot, Verdict, VIEWPORT};
+use super::{host, received, sample, Acknowledgement, Engine, Snapshot, Text, Verdict, VIEWPORT};
+use exact_plan::Plan;
 
 #[test]
 fn hidden_text_keeps_its_measured_space_without_paint_or_accessibility() {
@@ -63,4 +64,25 @@ fn hidden_text_keeps_its_measured_space_without_paint_or_accessibility() {
             .contains_key(&u64::from(expected.node)));
         assert!(suppressed.sides.paints.is_empty());
     }
+}
+
+#[test]
+fn a_host_presents_hello_and_can_refuse_its_frozen_revision() {
+    let hello = include_str!("../../../../apps/hello/app.contract");
+    let plan = Plan::decode(&contract::compile(hello).unwrap().encode()).unwrap();
+    let mut engine = exact_core_engine::CoreEngine::new(&plan, 1, host(VIEWPORT)).unwrap();
+    assert_eq!(engine.open("/").unwrap(), "/");
+    let revision = engine.take_revision().unwrap().unwrap();
+    let header = revision.header;
+    let receipt = Acknowledgement::new(header.session, header.revision, header.generation);
+    assert!(engine.take_revision().unwrap().is_none());
+    assert_eq!(engine.refuse(receipt), Verdict::Accepted);
+    let whole = engine.take_revision().unwrap().unwrap();
+    assert!(whole.header.revision > header.revision);
+    assert_eq!(whole.header.whole, 1);
+    assert_eq!(engine.acknowledge(receipt), Verdict::OutOfOrder);
+    let mut scene = Snapshot::default();
+    scene.apply(&whole).unwrap();
+    let node = scene.tables().roots[0];
+    assert_eq!(scene.row::<Text>(node).unwrap().1, "Hello world");
 }
