@@ -1180,6 +1180,7 @@ grow = [
     [123, "Glass Hall lighting, held image comparisons and stable edges for the pool and window grid (LLP 1232.007 D3)."],
     [191, "Glass Hall surface separation, facial features and reflected daylight (LLP 1232.007 D3)."],
     [324, "Glass Hall live material editing, reference views and held visual comparisons (LLP 1232.007 D3)."],
+    [479, "Show live sprite-sheet replacement, cached layers and window resize on the direct Metal executor."],
 ]
 
 [[piece]]
