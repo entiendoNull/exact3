@@ -4,7 +4,7 @@
 # static-web release CSS/single-session specialization, release request retirement out of `book` (LLP 1247.002),
 # Format-7 development site metadata (LLP 1248), development console.error logging for unobserved resource failures,
 # bounded release resource.js history, and auth.js peer-leave TTL + CommitRefused backoff (LLP 1184).
-0588e5de086d0e2cf3939c88549b4fe7cceed45a29c9654e6cd08cdd56f7e3cf  root-false
+6f0e5e3ddb2762ca44637ed335a203aca637325bbdb51f674353f7a465dc9d56  root-false
 7487f9e03503697e6c4bb90f342acbfb750b4f3bc42d4a9a7441509c60a9f92b  root-true
 2468ca56145454a20fdc1701ed63b0e808e9292e3a5542427f3c7e3ecdf31d6e  keyed-false
 2fedd9156c38bcb9a600f7bda7df0867f14733f3a3407a8362be3b21afc50f5a  keyed-true
