@@ -214,6 +214,7 @@ grow = [
   [18, "Expose trusted Mac Core packs and opt-in notarization on the direct release command (LLP 1258.002)."],
   [105, "Follow the imported Mac TypeScript sources and package choices across live rebuilds (LLP 1199)."],
   [3, "Surface macOS reader admission failures as actionable findings (LLP 1253.002)."],
+  [-3, "Collect dev watch inputs in vectors and sort the app files once per poll (LLP 1199)."],
 ]
 
 [[piece]]
