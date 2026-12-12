@@ -118,12 +118,31 @@ where
 {
     /// Supply a mounted route's allocation, or withdraw it to resume projected sizing.
     pub fn update_owner(&mut self, owner: ContentOwnerId, report: Option<OwnerSample>) -> Verdict {
+        self.report_owner(owner, report, None)
+    }
+
+    /// Report physical occupancy in the mounted controller's own coordinates.
+    pub fn update_owner_with_keyboard(
+        &mut self,
+        owner: ContentOwnerId,
+        report: Option<OwnerSample>,
+        keyboard: f32,
+    ) -> Verdict {
+        self.report_owner(owner, report, Some(keyboard))
+    }
+
+    fn report_owner(
+        &mut self,
+        owner: ContentOwnerId,
+        report: Option<OwnerSample>,
+        keyboard: Option<f32>,
+    ) -> Verdict {
         let next = if let Some(sample) = report {
             if sample.cover > 1 {
                 return Verdict::AppRefused;
             }
             let a = sample.safe_area;
-            let Some(block) = exact_core_plan::OwnerBlock::from_points(
+            let Some(mut block) = exact_core_plan::OwnerBlock::from_points(
                 sample.width,
                 sample.height,
                 [a.top, a.right, a.bottom, a.left],
@@ -131,10 +150,21 @@ where
             ) else {
                 return Verdict::AppRefused;
             };
+            if let Some(height) = keyboard {
+                if !height.is_finite() || height < 0. || height > sample.height {
+                    return Verdict::AppRefused;
+                }
+                block.keyboard = Some((f64::from(height) * 64. + 0.5) as i32);
+            }
             Some(block)
         } else {
             None
         };
+        let resize_content = keyboard.is_some()
+            && matches!(
+                self.keyboard_policy(),
+                None | Some(KeyboardPolicy::ResizeContent)
+            );
         self.drain();
         let Some(session) = &mut self.session else {
             return Verdict::Idle;
@@ -165,7 +195,7 @@ where
             .values()
             .find(|(entry, _)| entry.node == owner.node && entry.modal_group != 0)
             .map(|(entry, _)| entry.route);
-        match session.update_owner(slot, next, modal_route) {
+        match session.update_owner(slot, next, modal_route, resize_content) {
             Ok(true) if session.reader().epoch() != epoch => {
                 self.view.status.changed(false);
                 Verdict::Accepted
@@ -256,11 +286,22 @@ where
             env.safe_area,
             true,
         )?;
-        let (overlap, reach, gap) = session.port_observation(slot, Some(document))?;
+        let (overlap, reach, gap, local) = session.port_observation(slot, Some(document))?;
         let mut keyboard = SafeAreaInsets::default();
-        if env.keyboard_height > 0. && self.keyboard_policy() == Some(KeyboardPolicy::ResizeVisual)
-        {
-            keyboard.bottom = (env.keyboard_height - gap as f32 / 64.).max(0.);
+        let height = local.map_or(env.keyboard_height - env.keyboard_gap, |depth| {
+            depth as f32 / 64.
+        });
+        if height > 0. {
+            // A route may retain its frame behind the keyboard. Only the
+            // overlap still reaching the port needs a scrolling allowance.
+            let adjust = match self.keyboard_policy() {
+                Some(KeyboardPolicy::Overlay) => false,
+                Some(KeyboardPolicy::ResizeVisual) => true,
+                _ => local.is_some(),
+            };
+            if adjust {
+                keyboard.bottom = (height - gap as f32 / 64.).max(0.);
+            }
         }
         let points = |edges: [i32; 4]| {
             let [top, right, bottom, left] = edges.map(|v| v as f32 / 64.);

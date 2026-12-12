@@ -387,14 +387,6 @@ impl<const DATA: bool, const SELECT: u32> Session<DATA, SELECT> {
         out
     }
 
-    /// Return the authored plan node ID mounted at `slot`, whether static or inside a region.
-    pub fn node_site(&self, slot: SlotId) -> Option<exact_plan::NodesId> {
-        self.occurrence(slot)
-            .map(|(id, _)| exact_plan::NodesId(*id))
-            .or_else(|| self.mounted.node(slot))
-            .or_else(|| self.core.declaration(slot).map(exact_plan::NodesId))
-    }
-
     /// Evaluate all currently mounted `Canvas` nodes whose declared surface is in `drawers`,
     /// returning `(slot_id, surface_name, arg_names, arg_values)` in document preorder.
     pub fn evaluate_canvas_surfaces(

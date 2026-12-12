@@ -307,6 +307,9 @@ final class FoldHost {
     )
     let result = exact_session_resize_placed(session, &sample, gap)
     if result >= 0 {
+      if kb != lastKeyboardHeight || gap != lastKeyboardGap {
+        refreshOwnerKeyboards(view)
+      }
       lastRegions = regions
       lastFold = fold
       lastKeyboardHeight = kb
@@ -345,3 +348,5 @@ final class FoldHost {
     return frames
   }
 }
+
+@inline(__always) private func refreshOwnerKeyboards<T: UIView>(_: T) {}

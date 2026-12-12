@@ -398,6 +398,10 @@ mod rows {
         row.correction_off |=
             u32::from(word(props, PropId::Autocorrect)?.as_deref() == Some("off"));
         row.spelling_off |= u32::from(word(props, PropId::Spellcheck)?.as_deref() == Some("false"));
+        let off = |prop: PropId| u32::from(props.flag(prop as u16) == Some(false));
+        row.substitutions_off = off(PropId::SmartQuotes)
+            | off(PropId::SmartDashes) << 1
+            | off(PropId::TextReplacement) << 2;
         Ok(())
     }
 

@@ -22,9 +22,26 @@ extension ExactMacAppDelegate {
       try! bitmap.representation(using: .png, properties: [:])!.write(
         to: URL(fileURLWithPath: name + ".png"))
     }
+    func focusField(_ name: String, spelling: Bool, quotes: Bool, dashes: Bool, replacements: Bool)
+      -> NSTextView
+    {
+      guard let id = find(name), let field = host.views[id] as? SceneTextField,
+        window.makeFirstResponder(field), let active = field.activeEditor,
+        active === window.firstResponder
+      else { fatalError("could not focus \(name)") }
+      guard active.isContinuousSpellCheckingEnabled == spelling,
+        active.isAutomaticSpellingCorrectionEnabled == spelling,
+        active.isAutomaticQuoteSubstitutionEnabled == quotes,
+        active.isAutomaticDashSubstitutionEnabled == dashes,
+        active.isAutomaticTextReplacementEnabled == replacements
+      else { fatalError("wrong typing settings before first input in \(name)") }
+      return active
+    }
     if find("editor-body") == nil {
       capture("light")
       press("new-note-btn")
+      _ = focusField(
+        "sheet-tags-input", spelling: false, quotes: true, dashes: false, replacements: false)
       guard let id = find("sheet-title-input") else { preconditionFailure("missing sheet") }
       host.deliverFieldText(nodeId: id, value: "Tide pools at sunrise")
       press("sheet-create")
@@ -40,27 +57,44 @@ extension ExactMacAppDelegate {
     guard let id = find("editor-body"), let scroll = host.views[id] as? SceneTextAreaScroll else {
       preconditionFailure("No editor body")
     }
-    func focusField(_ name: String, spelling: Bool, substitutions: Bool) -> NSTextView {
-      guard let id = find(name), let field = host.views[id] as? SceneTextField,
-        window.makeFirstResponder(field), let active = field.activeEditor,
-        active === window.firstResponder
-      else { fatalError("could not focus \(name)") }
-      guard active.isContinuousSpellCheckingEnabled == spelling,
-        active.isAutomaticSpellingCorrectionEnabled == (spelling && substitutions),
-        active.isAutomaticQuoteSubstitutionEnabled == substitutions,
-        active.isAutomaticDashSubstitutionEnabled == substitutions,
-        active.isAutomaticTextReplacementEnabled == substitutions
-      else { fatalError("wrong typing settings before first input in \(name)") }
-      return active
+    let shared = focusField(
+      "editor-tags", spelling: false, quotes: true, dashes: false, replacements: false)
+    let tags = host.views[find("editor-tags")!] as! SceneTextField
+    let originalHints = tags.fieldHints
+    for mask: UInt32 in [2, 4] {
+      tags.fieldHints = MacFieldHints(
+        placeholder: "", coloured: 0, light: 0, dark: 0, secure: 0,
+        correctionOff: 0, spellingOff: 1, substitutionsOff: mask)
+      precondition(shared.isAutomaticDashSubstitutionEnabled == (mask != 2))
+      precondition(shared.isAutomaticTextReplacementEnabled == (mask != 4))
     }
-    let shared = focusField("editor-tags", spelling: false, substitutions: true)
-    precondition(focusField("editor-title", spelling: true, substitutions: true) === shared)
-    precondition(focusField("search-input", spelling: false, substitutions: false) === shared)
-    precondition(focusField("editor-tags", spelling: false, substitutions: true) === shared)
+    tags.fieldHints = originalHints
+    precondition(
+      focusField("editor-title", spelling: true, quotes: true, dashes: true, replacements: true)
+        === shared)
+    precondition(
+      focusField("search-input", spelling: false, quotes: false, dashes: false, replacements: false)
+        === shared)
+    precondition(
+      focusField("editor-tags", spelling: false, quotes: true, dashes: false, replacements: false)
+        === shared)
     let editor = scroll.textArea
     precondition(window.makeFirstResponder(editor))
+    guard !editor.isAutomaticQuoteSubstitutionEnabled,
+      editor.isAutomaticDashSubstitutionEnabled, editor.isAutomaticTextReplacementEnabled,
+      editor.isContinuousSpellCheckingEnabled, editor.isAutomaticSpellingCorrectionEnabled
+    else { fatalError("wrong typing settings in the Markdown editor") }
+    let phrase = "Bring a pencil and the students' guide."
     editor.insertText(
-      "Bring the field guide and a pencil.", replacementRange: NSRange(location: 0, length: 0))
+      "Bring a pencil and the students", replacementRange: NSRange(location: 0, length: 0))
+    let apostrophe = NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: [],
+      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+      context: nil, characters: "'", charactersIgnoringModifiers: "'", isARepeat: false,
+      keyCode: 39)!
+    editor.keyDown(with: apostrophe)
+    editor.insertText(" guide.", replacementRange: editor.selectedRange())
+    precondition(editor.string.hasPrefix(phrase), "smart quotes changed the Markdown text")
     func key(_ value: String, _ code: UInt16, shift: Bool = false) -> NSEvent {
       NSEvent.keyEvent(
         with: .keyDown, location: .zero,
@@ -131,6 +165,7 @@ extension ExactMacAppDelegate {
     precondition(host.window?.isDocumentEdited == false, "dirty after save")
     precondition(menuHost.shortcutIndex[chord] == nil, "disabled shortcut remained live")
     let saved = editor.string
+    precondition(saved.hasPrefix(phrase), "the apostrophe changed during save")
     precondition(
       host.snapshot?.text(find("word-count")!) == "7 words", "missing writing statistics")
     precondition(window.makeFirstResponder(host))
@@ -139,7 +174,7 @@ extension ExactMacAppDelegate {
     precondition(window.makeFirstResponder(editor))
     precondition(editor.performKeyEquivalent(with: key("z", 6)), "undo lost while saving")
     precondition(
-      editor.string == String(saved.dropFirst("Bring the field guide and a pencil.".count)),
+      editor.string == String(saved.dropFirst(phrase.count)),
       "undo data")
     precondition(editor.performKeyEquivalent(with: key("Z", 6, shift: true)), "redo unavailable")
     precondition(editor.string == saved, "redo data")

@@ -1040,9 +1040,10 @@ fn macos_1253_incremental_apply_and_o1_key_dispatch_hold() {
     assert!(input.contains("override func resignKey()"));
     assert!(input.contains("sessionView?.isWindowKey = false"));
 
-    // 4. `FieldHints.correction_off` & `spelling_off` wired to `SceneTextField` field editor and `SceneTextAreaView`.
-    assert!(field.contains("func applyEditorSubstitutionHints(to editor: NSTextView)"));
-    assert!(field.contains("func applySubstitutionHints(correctionOff: Bool, spellingOff: Bool)"));
+    // 4. Both editors take their writing settings from the field row.
+    assert!(field.contains("view.applySubstitutionHints(field.fieldHints)"));
+    assert!(links.contains("area.applySubstitutionHints(hints)"));
+    assert!(links.contains("substitutionsOff: row.substitutions_off"));
     assert!(links.contains("correctionOff: row.correction_off, spellingOff: row.spelling_off"));
 
     // 5. Multi-window `MacMainMenuController` & `MacProjectedMenuItem` ownership (`LLP 1253.001` D2).

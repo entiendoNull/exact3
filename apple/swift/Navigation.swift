@@ -588,7 +588,11 @@ extension SessionView: UINavigationControllerDelegate, UISheetPresentationContro
           #else
             let cover = viewportCover
           #endif
-          let chrome = cover ? 0 : nav.navigationBar.frame.maxY + nav.view.safeAreaInsets.bottom
+          // The owner viewport already spans the controller. A hidden bar's
+          // frame can end above zero during layout.
+          let chrome =
+            cover || usesOwnerViewport(self)
+            ? 0 : nav.navigationBar.frame.maxY + nav.view.safeAreaInsets.bottom
           frame.size.height = min(frame.height + chrome, max(0, bounds.maxY - frame.minY))
         #else
           frame.size.height = min(
@@ -912,3 +916,5 @@ private func scheduleModalBoundsSyncHook<T: UIView>(_: T) {}
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool { false }
   }
 #endif
+
+@inline(__always) private func usesOwnerViewport<T: UIView>(_: T) -> Bool { false }
