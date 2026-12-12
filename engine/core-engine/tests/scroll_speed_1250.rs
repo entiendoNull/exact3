@@ -150,15 +150,15 @@ fn scroll_quiet_returns_bounded_interval_for_settled_list_and_respects_follow_en
 #[test]
 fn directional_refills_grow_gradually_and_keep_fast_fling_coverage() {
     let (mut engine, list) = boot(VIRTUAL_LIST);
-    let _ = scroll_and_take(&mut engine, list, 0.);
-    let _ = scroll_and_take(&mut engine, list, 400.);
+    let _ = scroll_and_take(&mut engine, list, ScrollMotion::Offset(0.));
+    let _ = scroll_and_take(&mut engine, list, ScrollMotion::Offset(400.));
     // A 200-point viewport retains a 130-point guard. Rows round the
     // requested buffer out by less than one 40-point row at each edge.
     for (step, ahead) in [(92., 204.), (120., 267.), (160., 300.), (300., 405.)] {
         for direction in [1., -1.] {
-            let _ = scroll_and_take(&mut engine, list, 800.);
+            let _ = scroll_and_take(&mut engine, list, ScrollMotion::Offset(800.));
             let at = 800. + step * direction;
-            let _ = scroll_and_take(&mut engine, list, at);
+            let _ = scroll_and_take(&mut engine, list, ScrollMotion::Offset(at));
             let (lo, hi) = engine.scroll_quiet_interval(list).unwrap();
             let (front, back) = if direction > 0. {
                 (hi - at, at - lo)
@@ -181,7 +181,7 @@ fn a_stationary_pane_keeps_measured_rows_through_a_small_height_change() {
         .replace("height=200", "height=\"100%\"")
         .replace("row width=", "row testId=`row-${i}` width=");
     let (mut engine, list) = boot(&source);
-    let _ = scroll_and_take(&mut engine, list, 0.);
+    let _ = scroll_and_take(&mut engine, list, ScrollMotion::Offset(0.));
     let row = |engine: &mut CoreEngine, index: usize| {
         let Ok(Answered::Node(id)) = engine.sync(Question::Find {
             test_id: format!("row-{index}"),
@@ -207,9 +207,9 @@ fn a_stationary_pane_keeps_measured_rows_through_a_small_height_change() {
                 Verdict::Accepted
             );
         }
-        scroll_and_take(engine, list, 0.)
+        scroll_and_take(engine, list, ScrollMotion::Offset(0.))
     };
-    for h in [180., 160., 200., 160.] {
+    for h in [180., 160., 150., 200., 155., 150.] {
         let delta = resize(&mut engine, h);
         assert_eq!(row(&mut engine, 9), Some(last), "remounted tail at {h}");
         assert_eq!(row(&mut engine, 10), None, "overscan grew at {h}");
@@ -226,6 +226,12 @@ fn a_stationary_pane_keeps_measured_rows_through_a_small_height_change() {
                 .any(|r| r.table == Table::Node as u32));
         }
     }
+    let _ = resize(&mut engine, 149.);
+    assert!(row(&mut engine, 7).is_some());
+    assert!(
+        row(&mut engine, 8).is_none(),
+        "retained more than four live heights"
+    );
     let _ = resize(&mut engine, 80.);
     assert!(row(&mut engine, 9).is_none(), "unbounded retained tail");
     assert!(row(&mut engine, 3).is_some());
@@ -233,7 +239,7 @@ fn a_stationary_pane_keeps_measured_rows_through_a_small_height_change() {
     let _ = resize(&mut engine, 200.);
     let _ = resize(&mut engine, 160.);
     assert!(row(&mut engine, 9).is_some());
-    let _ = scroll_and_take(&mut engine, list, 40.);
+    let _ = scroll_and_take(&mut engine, list, ScrollMotion::Offset(40.));
     assert!(row(&mut engine, 8).is_some());
     assert!(row(&mut engine, 9).is_none(), "motion kept the larger band");
 }

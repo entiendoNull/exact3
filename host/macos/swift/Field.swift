@@ -226,6 +226,7 @@ final class SceneTextField: NSTextField, NSTextFieldDelegate {
   }
 
   func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+    host?.prepareFieldTraversal(sel, editor: textView)
     if sel == #selector(NSResponder.insertNewline(_:)) {
       if textView.hasMarkedText() { return false }
       host?.deliverFieldSubmit(nodeId: nodeId)
@@ -577,6 +578,7 @@ final class SceneSecureTextField: NSSecureTextField, NSTextFieldDelegate {
   }
 
   func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+    host?.prepareFieldTraversal(sel, editor: textView)
     if sel == #selector(NSResponder.insertNewline(_:)) {
       host?.deliverFieldSubmit(nodeId: nodeId)
       return true
@@ -586,6 +588,15 @@ final class SceneSecureTextField: NSSecureTextField, NSTextFieldDelegate {
 }
 
 extension SessionView {
+  // AppKit tests nextValidKeyView before it asks the window to move focus.
+  func prepareFieldTraversal(_ command: Selector, editor: NSTextView) {
+    guard
+      command == #selector(NSResponder.insertTab(_:))
+        || command == #selector(NSResponder.insertBacktab(_:)), !editor.hasMarkedText()
+    else { return }
+    rebuildKeyViewLoopIfNeeded()
+  }
+
   func deliverFieldFocus(nodeId: UInt32, focused: Bool) {
     guard let session, let snapshot, let node = snapshot.node(nodeId), !snapshot.inert(nodeId),
       node.flags & SceneFlag.disabled == 0

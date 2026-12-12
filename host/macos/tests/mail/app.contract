@@ -15,6 +15,8 @@ component Mail:
   state previous: number[200] = []
   state mode = "list"
   state query = ""
+  state recipients = ""
+  state copies = ""
   state body = ""
   resource page = mailWindow(box, start) as shape Thread[] else empty()
   derive rows = page.slice(0, 200)
@@ -22,6 +24,9 @@ component Mail:
   derive visible = mode == "search" && query != "" ? inbox.filter(t => t.subject.toLowerCase().includes(query.toLowerCase())) : inbox
   derive active = match visible.at(cursor) { case some(t) => t.id, case none => -1 }
   derive subject = match visible.at(cursor) { case some(t) => t.subject, case none => "" }
+
+  action editCopies(value: string):
+    copies = value
 
   action switchBox:
     box = 1 - box
@@ -60,6 +65,8 @@ component Mail:
         query = ""
       elif keyName == "c":
         mode = "compose"
+        recipients = ""
+        copies = ""
         body = ""
       elif keyName == "End":
         start = 49800
@@ -89,7 +96,13 @@ component Mail:
                 text(cmd)
           text(query, testId="filter-value")
       if mode == "compose":
-        column(height=120):
+        column(height=172):
+          row(height=30, gap=8):
+            input(type="email", multiple=true, bind=recipients, placeholder="To", aria-label="Recipients", height=30, flex=2, testId="to")
+            input(type="email", multiple=true, value=copies, change=editCopies, autocomplete="off", placeholder="Cc", aria-label="Copy", height=30, flex=1, testId="cc")
+          row:
+            text(recipients, testId="to-value")
+            text(copies, testId="cc-value")
           textarea(bind=body, aria-label="Message body", height=80, testId="body")
           text(body, testId="body-value")
       if mode == "conversation":

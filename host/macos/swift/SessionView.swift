@@ -16,6 +16,7 @@ final class SessionView: NSView {
   var hoveredNode: UInt32?
   var currentCursor: NSCursor = .arrow
   var scrollReportsStorage: AnyObject?
+  var recipientHistoryStorage: AnyObject?
   var transportStorage: AnyObject?
   var callsStorage: AnyObject?
   private(set) var retired = false
@@ -93,6 +94,7 @@ final class SessionView: NSView {
 
   func teardownForTermination() {
     cancelAppScrollReports(self)
+    recipientHistoryStorage = nil
     cancelAppClock(self)
     callsStorage = nil
     closeAppTransport(self)
@@ -806,11 +808,7 @@ final class SessionView: NSView {
         "max_ms": sorted.last ?? 0.0,
         "glyph_views": views.values.filter { isMacGlyphTextView($0) }.count,
         "scroll_views": views.values.filter { isMacScrollView($0) }.count,
-        "field_views": views.values.filter {
-          matchesMacFieldView($0, multiline: false, secure: false)
-            || matchesMacFieldView($0, multiline: false, secure: true)
-            || matchesMacFieldView($0, multiline: true, secure: false)
-        }.count,
+        "field_views": views.values.filter { macFieldNodeId($0) != nil }.count,
         "image_views": views.values.filter { isMacImageView($0) }.count,
         "vector_views": views.values.filter { isMacVectorView($0) }.count,
       ])

@@ -386,9 +386,9 @@ extension SessionView {
       return created
     case .field:
       let multiline = (node.flags & SceneFlag.fieldMultiline) != 0
-      let secure = !multiline && (snapshot.flatMap { snapshotFieldHints($0, id)?.secure } ?? 0) != 0
+      let hints = multiline ? nil : snapshot.flatMap { snapshotFieldHints($0, id) }
       if let existing = views[id],
-        matchesMacFieldView(existing, multiline: multiline, secure: secure)
+        matchesMacFieldView(existing, multiline: multiline, hints: hints)
       {
         return existing
       }
@@ -396,7 +396,7 @@ extension SessionView {
         old.removeFromSuperview()
         focusChanged = true
       }
-      let created = makeMacFieldView(id, multiline: multiline, secure: secure, host: self)
+      let created = makeMacFieldView(id, multiline: multiline, hints: hints, host: self)
       views[id] = created
       createdViewCount += 1
       focusChanged = true

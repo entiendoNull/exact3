@@ -1412,6 +1412,7 @@ fn build_window_fixture(
         (menus, "Menus"),
         (selected.field, "DragDrop"),
         (selected.field, "Field"),
+        (selected.recipient_fields, "Recipients"),
         (selected.workspace, "Workspace"),
         (selected.workspace, "Documents"),
         (selected.router, "Router"),

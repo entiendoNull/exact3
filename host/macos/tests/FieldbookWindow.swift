@@ -63,7 +63,7 @@ extension ExactMacAppDelegate {
     let originalHints = tags.fieldHints
     for mask: UInt32 in [2, 4] {
       tags.fieldHints = MacFieldHints(
-        placeholder: "", coloured: 0, light: 0, dark: 0, secure: 0,
+        placeholder: "", coloured: 0, light: 0, dark: 0, secure: 0, multiple: 0,
         correctionOff: 0, spellingOff: 1, substitutionsOff: mask)
       precondition(shared.isAutomaticDashSubstitutionEnabled == (mask != 2))
       precondition(shared.isAutomaticTextReplacementEnabled == (mask != 4))
@@ -72,6 +72,15 @@ extension ExactMacAppDelegate {
     precondition(
       focusField("editor-title", spelling: true, quotes: true, dashes: true, replacements: true)
         === shared)
+    let tab = NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: [],
+      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+      context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false,
+      keyCode: 48)!
+    shared.keyDown(with: tab)
+    guard let active = tags.activeEditor, window.firstResponder === active else {
+      fatalError("first Tab did not advance from the title to tags")
+    }
     precondition(
       focusField("search-input", spelling: false, quotes: false, dashes: false, replacements: false)
         === shared)

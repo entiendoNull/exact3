@@ -1276,7 +1276,7 @@ fn desugar_binds_in_nodes(
                             match attrs.iter().find(|a| a.name == "type") {
                                 None => ("value", "input", "string"),
                                 Some(t) => match &t.value {
-                                    Expr::Str(s, _) => match s.as_str() {
+                                    Expr::Str(s, _) => match s.to_ascii_lowercase().as_str() {
                                         "checkbox" => ("checked", "change", "bool"),
                                         "range" => ("value", "input", "number"),
                                         "date" | "time" | "datetime-local" => {
@@ -1284,11 +1284,11 @@ fn desugar_binds_in_nodes(
                                         }
                                         "text" | "search" | "email" | "url" | "tel"
                                         | "password" => ("value", "input", "string"),
-                                        other => {
+                                        _ => {
                                             return Err(SyntaxError {
                                             id: "syntax-expected",
                                             message: format!(
-                                                "`bind=` does not support `input type=\"{other}\"`; bind `value`/`checked` and an explicit action instead"
+                                                "`bind=` does not support `input type=\"{s}\"`; bind `value`/`checked` and an explicit action instead"
                                             ),
                                             span: bind_attr.span,
                                         });

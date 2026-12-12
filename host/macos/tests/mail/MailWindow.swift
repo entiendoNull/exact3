@@ -228,6 +228,80 @@ extension ExactMacAppDelegate {
       key("compose", "c", 8)
       expect("mode", "compose")
       let editor = (host.views[find("body")!] as! SceneTextAreaScroll).textArea
+      if cycle == 0 {
+        guard let to = host.views[find("to")!] as? NSTokenField,
+          window.makeFirstResponder(to), let draft = to.currentEditor() as? NSTextView
+        else { fatalError("multiple email did not install a token editor") }
+        func enter(_ value: String) {
+          draft.insertText(value, replacementRange: draft.selectedRange())
+        }
+        func tokenCount() -> Int {
+          var count = 0
+          let content = draft.attributedString()
+          content.enumerateAttribute(.attachment, in: NSRange(location: 0, length: content.length))
+          {
+            value, _, _ in if value is NSTextAttachment { count += 1 }
+          }
+          return count
+        }
+        enter("editor@example.test")
+        until("draft echo") { text("to-value") == "editor@example.test" }
+        precondition(tokenCount() == 0, "an input echo committed an unfinished recipient")
+        enter(",")
+        enter("news@example.test")
+        enter(";")
+        until("two recipients") { text("to-value") == "editor@example.test, news@example.test" }
+        precondition(tokenCount() == 2, "delimiters lost an address token")
+        draft.setSelectedRange(NSRange(location: 0, length: 1))
+        draft.deleteBackward(nil)
+        until("remove one token") { text("to-value") == "news@example.test" }
+        precondition(tokenCount() == 1 && window.firstResponder === draft)
+        func completions(_ prefix: String) -> [String] {
+          to.delegate?.tokenField?(
+            to, completionsForSubstring: prefix, indexOfToken: 1,
+            indexOfSelectedItem: nil) as? [String] ?? []
+        }
+        precondition(completions("ED") == ["editor@example.test"], "missing recent address")
+        precondition(completions("news").isEmpty, "suggested an existing recipient")
+        enter("press@example.test")
+        draft.insertNewline(nil)
+        until("replacement") { text("to-value") == "press@example.test, news@example.test" }
+        precondition(tokenCount() == 2, "Return did not commit the replacement")
+        draft.setSelectedRange(NSRange(location: 2, length: 0))
+        enter("other@example.test")
+        precondition(window.makeFirstResponder(editor))
+        until("commit on blur") {
+          text("to-value") == "press@example.test, news@example.test, other@example.test"
+        }
+        guard window.makeFirstResponder(to), let reentered = to.currentEditor() as? NSTextView
+        else {
+          fatalError("could not refocus recipients")
+        }
+        precondition(reentered.string == String(repeating: "\u{fffc}", count: 3))
+        // Replacing a selected attachment must keep the neighboring addresses and their order.
+        reentered.setSelectedRange(NSRange(location: 1, length: 1))
+        reentered.insertText("list@example.test", replacementRange: reentered.selectedRange())
+        reentered.insertNewline(nil)
+        until("edit middle address") {
+          text("to-value") == "press@example.test, list@example.test, other@example.test"
+        }
+        reentered.setSelectedRange(NSRange(location: 3, length: 0))
+        reentered.deleteBackward(nil)
+        until("backspace a whole address") {
+          text("to-value") == "press@example.test, list@example.test"
+        }
+        guard let cc = host.views[find("cc")!] as? NSTokenField,
+          window.makeFirstResponder(cc), let copy = cc.currentEditor() as? NSTextView
+        else { fatalError("missing copy field") }
+        let suggestions = cc.delegate?.tokenField?(
+          cc, completionsForSubstring: "ed", indexOfToken: 0, indexOfSelectedItem: nil)
+        precondition(suggestions == nil, "autocomplete off offered another field's history")
+        copy.insertText("copy@example.test", replacementRange: copy.selectedRange())
+        copy.insertNewline(nil)
+        precondition(window.makeFirstResponder(to))
+        until("commit change-only copy") { text("cc-value") == "copy@example.test" }
+        precondition(completions("copy").isEmpty, "autocomplete off recorded an address")
+      }
       precondition(window.makeFirstResponder(editor))
       measure("compose_insert") {
         editor.insertText("a", replacementRange: NSRange(location: 0, length: 0))
@@ -555,6 +629,57 @@ extension ExactMacAppDelegate {
       back(0.30, within: 0...1.05)
       precondition(host.scrollReports.pending[list] == nil)
       settle()
+    }
+    // Exercise actual traversal after the non-Tab work counters have been read.
+    key("compose", "c", 8)
+    guard let to = host.views[find("to")!] as? NSTokenField,
+      let cc = host.views[find("cc")!] as? NSTokenField, window.makeFirstResponder(to),
+      let editor = to.currentEditor() as? NSTextView
+    else { fatalError("missing recipient editors on reopen") }
+    precondition(editor.string.isEmpty, "a previous draft survived reset")
+    for address in ["one@example.test", "two@example.test"] {
+      editor.insertText(address, replacementRange: editor.selectedRange())
+      editor.insertNewline(nil)
+    }
+    until("address order") { text("to-value") == "one@example.test, two@example.test" }
+    var order = "one@example.test, two@example.test"
+    // A headless host may have no pasteboard server. Use a private board for this transfer.
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    let canTransfer = board.clearContents() > 0
+    report["recipient_transfer"] = canTransfer
+    if canTransfer {
+      editor.setSelectedRange(NSRange(location: 0, length: 1))
+      precondition(editor.writeSelection(to: board, types: editor.writablePasteboardTypes))
+      precondition(board.string(forType: .string) == "one@example.test")
+      editor.deleteBackward(nil)
+      editor.setSelectedRange(NSRange(location: 1, length: 0))
+      precondition(editor.readSelection(from: board))
+      order = "two@example.test, one@example.test"
+      until("move selected address to end") { text("to-value") == order }
+      precondition(editor.string == "\u{fffc}\u{fffc}")
+    }
+    editor.setSelectedRange(NSRange(location: 2, length: 0))
+    editor.insertText("three@example.test", replacementRange: editor.selectedRange())
+    let tab = NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: [],
+      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+      context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false,
+      keyCode: 48)!
+    editor.keyDown(with: tab)
+    until("Tab commit") { text("to-value") == order + ", three@example.test" }
+    guard let next = cc.currentEditor(), window.firstResponder === next else {
+      fatalError("Tab missed Cc")
+    }
+    precondition((to.objectValue as? [String])?.count == 3, "Tab lost the pending address")
+    let back = NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: .shift,
+      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+      context: nil, characters: "\u{19}", charactersIgnoringModifiers: "\u{19}",
+      isARepeat: false, keyCode: 48)!
+    next.keyDown(with: back)
+    guard let previous = to.currentEditor(), window.firstResponder === previous else {
+      fatalError("Shift-Tab missed To")
     }
     try! JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
       .write(

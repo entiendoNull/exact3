@@ -734,6 +734,7 @@ grow = [
   [1, "Carry spellcheck=false independently in the native field hints (LLP 1253.000)."],
   [4, "Encode independent writing substitutions on native field rows (LLP 1253.000 D3)."],
   [89, "Resolve independent route exemptions with controller-local lengths and scroll terms (LLP 1263.001 D2)."],
+  [2, "Distinguish a native email list from a single address (LLP 1253.000 D4)."],
   [95, "Measure hidden text leaves and exclude them from paint, input and accessibility."],
 ]
 
@@ -1873,6 +1874,8 @@ grow = [
   [39, "Reuse one image layer through native safe-area extension and recycling (LLP 1263.001 D2)."],
   [2, "Set typing hints before the first keystroke in a shared Mac field editor (LLP 1253.000)."],
   [-7, "Share the native field row between the two Mac editors (LLP 1253.000 D3)."],
+  [230, "Select and configure the native recipient field with window-local completion (LLP 1253.000 D4)."],
+  [16, "Prepare the key-view cycle when the field editor requests traversal (LLP 1252 D3)."],
 ]
 
 [[piece]]

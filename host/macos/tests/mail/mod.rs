@@ -239,3 +239,36 @@ fn live_mail(app: &Path, out: &Path, mode: &str, worker: bool) {
     assert_eq!(report["missed_moves"], 0);
     assert_eq!(report["uncovered_frames"], 0);
 }
+
+#[test]
+fn multiple_email_links_only_the_address_editor() {
+    let config = exact_macos::MacosAppConfig::defaults_for("Addresses");
+    for (attrs, tokens) in [
+        (r#"type="email" multiple"#, true),
+        (r#"type="EMAIL" multiple=true"#, true),
+        (r#"type="email""#, false),
+        (r#"type="email" multiple=false"#, false),
+        (r#"type="text""#, false),
+    ] {
+        let src = format!("component App:\n  state to = \"\"\n  view:\n    input {attrs} bind=to aria-label=\"To\"\n");
+        let plan = contract::compile(&src).unwrap();
+        let selected = exact_macos::select::select_for_plan(&plan, &config, true);
+        let (_, links) = exact_macos::links::emit_links(&selected);
+        assert_eq!(links.contains("SceneRecipientField"), tokens, "{attrs}");
+    }
+    let file = contract::compile(
+        "component App:\n  view:\n    input type=\"file\" multiple aria-label=\"Attachments\"\n",
+    )
+    .unwrap();
+    let selected = exact_macos::select::select_for_plan(&file, &config, true);
+    assert!(!selected.recipient_fields);
+    for attrs in [
+        r#"type="text" multiple"#,
+        r#"type="password" multiple=true"#,
+        r#"type="email" accept="image/*""#,
+        r#"type="email" capture="user""#,
+    ] {
+        let src = format!("component App:\n  view:\n    input {attrs} aria-label=\"To\"\n");
+        assert!(contract::compile(&src).is_err(), "{attrs}");
+    }
+}

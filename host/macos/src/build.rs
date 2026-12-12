@@ -601,6 +601,9 @@ fn build_compiled(
     }
     if selected.field {
         swift_sources.push(swift_dir.join("Field.swift"));
+        if selected.recipient_fields {
+            swift_sources.push(swift_dir.join("Recipients.swift"));
+        }
     }
     if selected.tier2 {
         swift_sources.push(swift_dir.join("GlyphText.swift"));
@@ -1186,6 +1189,7 @@ pub fn build_or_stamp_dev_host_generation(
             "Documents.swift",
             "DragDrop.swift",
             "Field.swift",
+            "Recipients.swift",
             "Images.swift",
             "Vectors.swift",
             "TransportHost.swift",

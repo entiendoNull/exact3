@@ -2087,6 +2087,15 @@
           ]
         ],
         [
+          "multiple",
+          "u32",
+          [
+            0,
+            1
+          ],
+          "LLP 1253.000 D4. A list of addresses in an email field."
+        ],
+        [
           "substitutions_off",
           "u32",
           [
@@ -3862,8 +3871,8 @@
       "strikethroughStyle"
     ]
   },
-  "native_version": 43,
-  "admission_version": 44,
+  "native_version": 45,
+  "admission_version": 46,
   "field_traits": {
     "content": [
       [
@@ -4410,8 +4419,8 @@
   },
   "vector_version": 107,
   "typography_vector_version": 109,
-  "native_vector_version": 129,
-  "admission_vector_version": 130,
+  "native_vector_version": 131,
+  "admission_vector_version": 132,
   "vector_kinds": [
     {
       "name": "Svg",

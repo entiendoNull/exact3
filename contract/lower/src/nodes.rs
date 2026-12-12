@@ -632,9 +632,7 @@ impl Lowerer<'_> {
                 ));
                 &[][..]
             }
-            // @ref LLP 1069.001 D1, LLP 1069.002 D1 — HTML's `switch`
-            // and `multiple`.
-            [word] if self.control_word(tag, word, control, &mut bindings)? => &[][..],
+            [word] if self.control_word(tag, word, control, expanded, &mut bindings)? => &[][..],
             all => all,
         };
         if let Some(first) = positional.first() {

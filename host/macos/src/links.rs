@@ -827,6 +827,7 @@ fn emit_field_and_tier2_links(selected: &SelectedPlan, swift: &mut String) {
   let light: UInt32
   let dark: UInt32
   let secure: UInt32
+  let multiple: UInt32
   let correctionOff: UInt32
   let spellingOff: UInt32
   let substitutionsOff: UInt32
@@ -842,7 +843,7 @@ fn emit_field_and_tier2_links(selected: &SelectedPlan, swift: &mut String) {
   }
   return MacFieldHints(
     placeholder: placeholder, coloured: row.coloured, light: row.light, dark: row.dark,
-    secure: row.secure, correctionOff: row.correction_off, spellingOff: row.spelling_off,
+    secure: row.secure, multiple: row.multiple, correctionOff: row.correction_off, spellingOff: row.spelling_off,
     substitutionsOff: row.substitutions_off)
 }
 "#,
@@ -855,27 +856,56 @@ fn emit_field_and_tier2_links(selected: &SelectedPlan, swift: &mut String) {
 
     if selected.field {
         swift.push_str(
-            r#"func makeMacFieldView(_ id: UInt32, multiline: Bool, secure: Bool, host: SessionView) -> NSView {
+            r#"func makeMacFieldView(_ id: UInt32, multiline: Bool, hints: MacFieldHints?, host: SessionView) -> NSView {
   if multiline {
     let area = SceneTextAreaScroll(nodeId: id, frame: .zero)
     area.textArea.host = host
     return area
   }
-  if secure {
+  if hints?.secure == 1 {
     let field = SceneSecureTextField(nodeId: id, frame: .zero)
     field.host = host
     return field
   }
-  let field = SceneTextField(nodeId: id, frame: .zero)
+"#,
+        );
+        if selected.recipient_fields {
+            swift.push_str(
+                r#"  if hints?.multiple == 1 {
+    return SceneRecipientField(nodeId: id, host: host)
+  }
+"#,
+            );
+        }
+        swift.push_str(
+            r#"  let field = SceneTextField(nodeId: id, frame: .zero)
   field.host = host
   return field
 }
-func matchesMacFieldView(_ view: NSView, multiline: Bool, secure: Bool) -> Bool {
+func matchesMacFieldView(_ view: NSView, multiline: Bool, hints: MacFieldHints?) -> Bool {
   if multiline { return view is SceneTextAreaScroll }
-  return secure ? (view is SceneSecureTextField) : (view is SceneTextField)
+"#,
+        );
+        if selected.recipient_fields {
+            swift.push_str(
+                r#"  if hints?.multiple == 1 { return view is SceneRecipientField }
+"#,
+            );
+        }
+        swift.push_str(
+            r#"  return hints?.secure == 1 ? (view is SceneSecureTextField) : (view is SceneTextField)
 }
 func macFieldNodeId(_ view: NSView) -> UInt32? {
-  if let f = view as? SceneTextField { return f.nodeId }
+"#,
+        );
+        if selected.recipient_fields {
+            swift.push_str(
+                r#"  if let f = view as? SceneRecipientField { return f.nodeId }
+"#,
+            );
+        }
+        swift.push_str(
+            r#"  if let f = view as? SceneTextField { return f.nodeId }
   if let f = view as? SceneSecureTextField { return f.nodeId }
   if let a = view as? SceneTextAreaView { return a.nodeId }
   if let s = view as? SceneTextAreaScroll { return s.textArea.nodeId }
@@ -897,7 +927,22 @@ func configureMacFieldView(
     && (!hasPolicy
       || (node.flags & (SceneFlag.fieldEditable | SceneFlag.fieldInput | SceneFlag.fieldChange)) != 0)
   let changeOnly = hasPolicy && (node.flags & SceneFlag.fieldInput) == 0 && (node.flags & SceneFlag.fieldChange) != 0
-  if let field = view as? SceneTextField {
+"#,
+        );
+        if selected.recipient_fields {
+            swift.push_str(
+                r#"  if let field = view as? SceneRecipientField {
+    field.isEnabled = !disabled && !inert
+    field.isEditable = permitsEdit
+    field.changeOnly = changeOnly
+    field.configure(snapshot, testId: testId)
+    return true
+  }
+"#,
+            );
+        }
+        swift.push_str(
+            r#"  if let field = view as? SceneTextField {
     field.host = host
     field.isEnabled = !disabled && !inert
     field.isEditable = permitsEdit
@@ -1057,8 +1102,8 @@ func configureMacFieldView(
         );
     } else {
         swift.push_str(
-            r#"@inline(__always) func makeMacFieldView(_ id: UInt32, multiline: Bool, secure: Bool, host: SessionView) -> NSView { SceneBoxView(nodeId: id, frame: .zero) }
-@inline(__always) func matchesMacFieldView(_ view: NSView, multiline: Bool, secure: Bool) -> Bool { false }
+            r#"@inline(__always) func makeMacFieldView(_ id: UInt32, multiline: Bool, hints: MacFieldHints?, host: SessionView) -> NSView { SceneBoxView(nodeId: id, frame: .zero) }
+@inline(__always) func matchesMacFieldView(_ view: NSView, multiline: Bool, hints: MacFieldHints?) -> Bool { false }
 @inline(__always) func macFieldNodeId(_ view: NSView) -> UInt32? { nil }
 @inline(__always) func deliverAppFieldSubmit(_ host: SessionView, _ id: UInt32) {}
 @inline(__always) func deliverAppFieldFocus(_ host: SessionView, _ id: UInt32, _ focused: Bool) {}
