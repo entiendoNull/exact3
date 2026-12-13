@@ -1352,6 +1352,7 @@ grow = [
     [6, "Verify and display each shot's render workload alongside its freshly captured PNG in game inspect (LLP 1232.007 D2)."],
     [8, "Reject shot names that would share output files before inspection starts (LLP 1232.007 D2)."],
     [5, "Report conflicting Cargo settings together before standalone game creation or an engine move seeds the lock."],
+  [40, "Bind wheel displacement through the existing relative input axis and replay journal"],
 ]
 
 [[piece]]
@@ -1438,6 +1439,7 @@ grow = [
   [-29, "The UIKit and AppKit examples share the session clock and its suspension tests."],
   [20, "Admit bound canvas wheel travel with absolute pointer input through the existing device accumulator."],
   [3, "Let the native host ask the session which producer supplied a refused shader."],
+  [48, "Sum signed wheel lines per tick alongside directional steps when a player binds WheelTravel"],
 ]
 
 [[piece]]
