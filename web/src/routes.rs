@@ -1171,6 +1171,7 @@ pub(crate) fn session(
     let source = select_template(&source, "startup", startup);
     let viewport = crate::resource::sources::platforms(plan);
     let source = select_template(&source, "platform-gates", viewport);
+    let source = select_template(&source, "world-gates", plan.facts.worlds.enabled());
     let source = select_template(
         &source,
         "route-gates",

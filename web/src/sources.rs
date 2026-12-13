@@ -344,6 +344,25 @@ fn replace_section(runtime: &mut String, from: &str, to: &str, body: &str) -> Ch
     Ok(())
 }
 
+fn scalar_gate_rows(plan: &Plan, runtime: &str) -> Checked<String> {
+    let mut transition = String::new();
+    let mut request = String::new();
+    if platforms(plan) {
+        transition.push_str("if(r.platform){platformGate(r,false);changed=true;continue;}");
+        request.push_str("if(r.platform){platformGate(r,forced.has(index));return;}");
+    }
+    if plan.facts.worlds.enabled() {
+        transition.push_str("if(r.world)continue;");
+        request.push_str("if(r.world)return;");
+    }
+    if crate::app_data::esm::enabled(plan) {
+        transition.push_str("if(r.appEsm)continue;");
+        request.push_str("if(r.appEsm)return;");
+    }
+    let runtime = replace_once(runtime, "/*gates.transition*/", &transition)?;
+    replace_once(&runtime, "/*gates.request*/", &request)
+}
+
 pub(crate) fn wire(
     plan: &Plan,
     mut runtime: String,
@@ -385,6 +404,8 @@ pub(crate) fn wire(
         } else {
             replace_section(&mut runtime, head, GATES_END, gates)?;
         }
+    } else {
+        runtime = scalar_gate_rows(plan, &runtime)?;
     }
     runtime = replace_once(&runtime, GATES_END, "")?;
     runtime = platform_wire(plan, runtime)?;
@@ -1257,6 +1278,19 @@ mod viewport_tests {
         }
     }
     #[test]
+    fn seeded_scalar_gate_rows_require_both_insertion_points() {
+        let compiled =
+            contract::compile(include_str!("../tests/fixtures/viewport/data.contract")).unwrap();
+        let plan = Plan::new(&compiled);
+        let source = crate::mutation::full_transaction();
+        assert!(scalar_gate_rows(&plan, &source).is_ok());
+        for hook in ["/*gates.transition*/", "/*gates.request*/"] {
+            for broken in [String::new(), hook.repeat(2)] {
+                assert!(scalar_gate_rows(&plan, &source.replace(hook, &broken)).is_err());
+            }
+        }
+    }
+    #[test]
     fn seeded_viewport_runtime_hooks_refuse_missing_or_duplicate_anchors() {
         let compiled =
             contract::compile(include_str!("../tests/fixtures/viewport/data.contract")).unwrap();
@@ -1265,7 +1299,6 @@ mod viewport_tests {
         assert!(platform_wire(&plan, runtime.clone()).is_ok());
         for anchor in [
             "if(hidden)return 'OwnerGone';if(entry.status!==",
-            "resources.forEach((r,index)=>{if(!r.enabled)",
             "resources:resources.map(r=>({...r}))",
         ] {
             for replacement in [String::new(), format!("{anchor}{anchor}")] {

@@ -244,17 +244,6 @@ pub(super) fn platform_wire(plan: &Plan, mut runtime: String) -> Checked<String>
             "do{changed=false;",
             "do{changed=false;for(const i of platformRows){const row=resources[i],before=row.enabled;platformGate(row,forced.has(i));if(row.enabled!==before)changed=true;}",
         )?;
-    } else {
-        runtime = replace(
-            &runtime,
-            "r.enabled=enabled;r.pending=enabled;",
-            "if(r.platform){platformGate(r,false);changed=true;continue;}r.enabled=enabled;r.pending=enabled;",
-        )?;
-        runtime = replace(
-            &runtime,
-            "resources.forEach((r,index)=>{if(!r.enabled)",
-            "resources.forEach((r,index)=>{if(r.platform){platformGate(r,forced.has(index));return;}if(!r.enabled)",
-        )?;
     }
     if transactional_sample {
         runtime = replace(

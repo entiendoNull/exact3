@@ -191,6 +191,7 @@ grow = [
   [55, "Send typed mutation arguments to pure TypeScript exports and settle replies through the session."],
   [353, "Share wall time, action elapsed time and browser color preference across a standalone page’s host observations."],
   [67, "Select CSS keyframes used by the document and update animation shorthands through live style bindings."],
+  [-13, "Compose gates for HTTP and host rows and select keyed cache retirement when emitting the scope."],
 ]
 
 [[piece]]

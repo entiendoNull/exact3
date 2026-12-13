@@ -411,30 +411,16 @@ pub(crate) fn runtime(plan: &Plan) -> String {
     js.lines().map(str::trim).collect()
 }
 
-/// Wire `mutation.js` gates and `pagehide` so world resources are skipped by fetch gates and destroyed on hide.
-pub(crate) fn wire(plan: &Plan, mut runtime: String, delivery: bool) -> Result<String, String> {
+/// Retire every mounted world when its owning page closes.
+pub(crate) fn wire(plan: &Plan, runtime: String) -> Result<String, String> {
     if !plan.facts.worlds.enabled() {
         return Ok(runtime);
     }
-    let replace = crate::active::events::replace_once;
-    if delivery && !crate::resource::sources::keyed(plan) {
-        runtime = replace(
-            &runtime,
-            "r.enabled=enabled;r.pending=enabled;",
-            "if(r.world)continue;r.enabled=enabled;r.pending=enabled;",
-        )?;
-        runtime = replace(
-            &runtime,
-            "resources.forEach((r,index)=>{if(!r.enabled)",
-            "resources.forEach((r,index)=>{if(r.world)return;if(!r.enabled)",
-        )?;
-    }
-    runtime = replace(
+    crate::active::events::replace_once(
         &runtime,
         "addEventListener('pagehide',event=>{if(event.persisted)return;hidden=true;",
         "addEventListener('pagehide',event=>{if(event.persisted)return;hidden=true;worldDestroyAll();",
-    )?;
-    Ok(runtime)
+    )
 }
 
 #[cfg(test)]
@@ -453,18 +439,13 @@ mod tests {
         assert!(plan.facts.worlds.enabled());
         assert!(resource(&plan, &plan.resources[0]));
         let full = crate::mutation::full_transaction();
-        assert!(wire(&plan, full.clone(), true).is_ok());
-        for anchor in [
-            "r.enabled=enabled;r.pending=enabled;",
-            "resources.forEach((r,index)=>{if(!r.enabled)",
-            "addEventListener('pagehide',event=>{if(event.persisted)return;hidden=true;",
-        ] {
-            for broken in [String::new(), anchor.repeat(2)] {
-                assert!(
-                    wire(&plan, full.replace(anchor, &broken), true).is_err(),
-                    "{anchor}"
-                );
-            }
+        assert!(wire(&plan, full.clone()).is_ok());
+        let anchor = "addEventListener('pagehide',event=>{if(event.persisted)return;hidden=true;";
+        for broken in [String::new(), anchor.repeat(2)] {
+            assert!(
+                wire(&plan, full.replace(anchor, &broken)).is_err(),
+                "{anchor}"
+            );
         }
     }
 

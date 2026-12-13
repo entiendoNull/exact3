@@ -630,7 +630,7 @@ pub(crate) fn script(
     } else {
         runtime
     };
-    let runtime = crate::world::wire(plan, runtime, delivery)?;
+    let runtime = crate::world::wire(plan, runtime)?;
     let runtime = crate::media::wire(plan, runtime)?;
     let runtime =
         crate::admission::clock::wire(plan, runtime, delivery, census.split_regions && !cold)?;
@@ -1074,7 +1074,6 @@ pub(crate) fn script(
             &instance_slots,
         )?;
     }
-    head = crate::tx_opt::optimize_scope_retire(plan, development, head);
     js = crate::tx_opt::prune_dead_mutation_runtime(plan, development, delivery, cold_patch, js);
     let mut tail_remove = None;
     if !remove_script

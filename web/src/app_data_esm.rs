@@ -953,20 +953,6 @@ pub(crate) fn wire(plan: &Plan, mut runtime: String, delivery: bool) -> Result<S
                 )?;
             }
         } else {
-            if runtime.contains("r.enabled=enabled;r.pending=enabled;") {
-                runtime = replace(
-                    &runtime,
-                    "r.enabled=enabled;r.pending=enabled;",
-                    "if(r.appEsm)continue;r.enabled=enabled;r.pending=enabled;",
-                )?;
-            }
-            if runtime.contains("resources.forEach((r,index)=>{if(!r.enabled)") {
-                runtime = replace(
-                    &runtime,
-                    "resources.forEach((r,index)=>{if(!r.enabled)",
-                    "resources.forEach((r,index)=>{if(r.appEsm)return;if(!r.enabled)",
-                )?;
-            }
             if runtime.contains("forced.clear();}") {
                 runtime = runtime.replacen("forced.clear();}", "appEsmSync();forced.clear();}", 1);
             }
