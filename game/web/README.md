@@ -3,7 +3,9 @@
 LLP 1183 D9 to D13 and LLP 1183.000 F3, F5, F8 govern this host.
 Acceptance: `bun game/web/check.mjs`. Each name in `tests/browser.mjs` is a
 retained mutation, run with `--seed NAME`; that command must fail its behaviour.
-Rust has a ceiling of 880 non-test lines; JavaScript has 760.
+[The build](build.mjs) checks separate source ceilings for Rust, shipped
+JavaScript and the build script. A failure reports the count and limit in
+lines for each.
 
 The delivery build compiles the wasm with the pinned nightly named once in
 `build.mjs` (`NIGHTLY`; a test holds the Miri unit and the root web build to it):
@@ -31,12 +33,77 @@ export name or kind. Architecture and layered-frame checks run both modules;
 The same path optimizes the game's module, its mixer and its check modules.
 Development builds keep the compiler's bytes.
 
+A sidecar name can also occur inside a label. For example, a type called
+`Gate` matches the text `Gate open`. The build gives the byte offset in
+`fixture.wasm` and quotes nearby text when available. Check the matching
+label before changing a type. Use `data::shown` for diagnostic names that
+belong in the sidecar. A substring still counts, and an obsolete entry in
+the page's `namesHeld` also fails the build.
+
+If the float formatting check finds Rust's `min > max, or either was NaN`
+panic text, look for `.clamp(min, max)` with runtime bounds. Even valid
+inputs can link code that formats both bounds on failure. For example,
+this version checks the bounds without printing them. It returns `x`
+unchanged for NaN and for values in range, including signed zero.
+
+```rust
+fn limit(x: f32, min: f32, max: f32) -> f32 {
+    assert!(min <= max, "invalid bounds");
+    if x < min {
+        min
+    } else if x > max {
+        max
+    } else {
+        x
+    }
+}
+```
+
 `--check` holds the total under brotli to `bytes-recorded.json`, one row a toolchain
 kind: more than 512 over it fails (remove the bytes or add a grow entry; the 512
 are for where the tree is checked out, which moves the bytes by about a hundred), more than 1,024 under
 it fails with the number to write, and once a row's total is at or under 163,840
 the ceiling itself holds. Brotli, because its bytes are the same on every Bun;
 gzip's depend on the zlib a Bun is built with, so gzip is printed and not held.
+
+<details>
+<summary>Source allowances for delivery, recovery and device input</summary>
+
+These are contributions to the line limits in `build.mjs`. The build column
+includes the comments counted when each allowance was set. The host and
+worker also have a combined limit, checked again in [the embed tests](tests/embed.test.mjs).
+
+| What the lines cover | Rust | Shipped JS | Build script |
+|---|---:|---:|---:|
+| Typed bridge input, callbacks, withdrawals, acknowledgements, bounded sends and held actions | 120 | 86 | 11 |
+| Page record stored with its save | | 1 | |
+| Tier allowance and asset maker named on failure | | | 1 + 1 |
+| Close, stop, loss, suspension and refusals | | 6 | |
+| Refused save kept for reset and stored without overwriting an earlier one | | 1 + 28 | |
+| Numeric tier allowances and Bun pin | | | 8 |
+| Shared Bun version check and tier limit including record slack | | | −1 |
+| Elapsed time while attended and save metadata | | 27 | |
+| Wake retained through recovery and owed absences applied on the next usable turn | | 14 + 9 | |
+| Away topic shape check and named Wasm for symbol checks | | | 1 + 1 |
+| Output directory protection, canonical paths and Git checks | | | 10 |
+| Atomic publication of the first file and tracking of writes | | | 4 |
+| Development command checks, erased declarations and shared artifact scanner | | | 16 + 3 |
+| Missing asset detection, maker invocation and bake errors | | | 14 |
+| Markers for every part of a store fallback refusal | | | 3 |
+| Standalone game paths and proof-only exports using 15 spare Rust lines (LLP 1183.009 O1, O4) | 14 | | 2 + 1 |
+| Game bindings, page input and export checks | 118 | 49 | 3 |
+| Held actions, rebinding errors, pointer buttons, key releases and key target | 13 | 24 | 1 |
+| Removing device code entirely on pages without bindings | | 2 | 1 |
+| Pointer capture and release, relative travel, wheel steps and device resume | 76 | 68 | |
+| Scaled bindings, wheel exports, capture cleanup and notifications | 20 | 20 | 2 |
+| Reapplying physical controls and tracking the released mouse outside the canvas | | 30 | |
+| Choosing and checking `mixer_plain` when no sound uses `Heard::set` | | | 3 |
+| Eager compilation, adapter reuse, frame draining, pacing and worker shutdown | | 17 | 2 |
+| Event timestamps, clock origins and live input clamping (LLP 1221.000 D3.2) | 122 | 3 | 2 |
+| One contact on a keyboard page and mouse-only capture requests | | 6 | 1 |
+
+</details>
+
 Rest costs zero callbacks, submissions and polls at 64 and 512 retained bodies.
 Live catch-up is capped at four ticks per callback; suspension discards time.
 Stopping at rest marks the clock idle. The first wake callback resets its origin

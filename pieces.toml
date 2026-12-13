@@ -206,6 +206,8 @@ grow = [
   [88, "Route declared browser shortcuts to the active modal or document before bundled game input."],
   [10, "Paint a world control’s focus state when its own backing canvas holds keyboard focus."],
   [23, "Select inline containment for split panes reading container units (LLP 1263.000 D4)."],
+  [6, "Evaluate fixed Markdown with the same state and derive rules as other static bindings."],
+  [6, "Locate Markdown whose value can change on hydration or after an asynchronous write."],
 ]
 
 [[piece]]
@@ -1606,6 +1608,9 @@ grow = [
   [18, "Add ButtonFrame::with_clamped_labels opt-in in layout/block so Tier-2 card buttons admit line-clamp text labels without altering default parity refusals."],
   [140, "Add native absolute_clearance/inset_credit, optional grid track_limit override, O(1) definite placement and duplicate span coalescing, measured block alignment factory, fixed-size flex scrollbar-gutter handling, and receipt remaining-budget guard for exact-kernel's layout bridge."],
   [12, "Add block_factory_with_measured_leaves_and_alignment_exporting_oof so MulticolFlowFrame positions absolute children against the widened multicol outer box."],
+  [7, "Resolve explicit stretch between opposing insets before aspect ratio transfer (LLP 1186.000 S8.2)."],
+  [6, "Use the positioned child’s own stretch alignment inside a grid area (LLP 1186.000 S8.2)."],
+  [-21, "Share intrinsic limit resolution across replaced axes and clamp positioned stretch after measurement (LLP 1186.000 S8.2)."],
   [10, "Reconcile layout ceiling after 9b2f365c2 relocated layout/parity fixtures and world_gen.rs onto exact-layout."],
   [161, "Replace append-only inline_cache recency queue with bounded O(1) doubly-linked LRU and single-pass CSS grid area validation with unit tests."],
   [16, "Add disjoint FontInstance::custom_stack sentinel range covering all u16 plan stack ordinals and italic flag in layout/api/src/shaper.rs (LLP 1019)."],

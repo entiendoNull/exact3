@@ -44,6 +44,10 @@ css/css-align/abspos/justify-self-vrl-ltr-vrl.html	pass	20	1
 css/css-align/abspos/justify-self-vrl-rtl-htb.html	pass	20	1
 css/css-align/abspos/justify-self-vrl-rtl-vlr.html	pass	20	1
 css/css-align/abspos/justify-self-vrl-rtl-vrl.html	pass	20	1
+css/css-align/abspos/stretch-intrinsic-size-htb-htb.html	pass	12	1
+css/css-align/abspos/stretch-intrinsic-size-htb-vrl.html	pass	12	1
+css/css-align/abspos/stretch-intrinsic-size-vrl-htb.html	pass	12	1
+css/css-align/abspos/stretch-intrinsic-size-vrl-vrl.html	pass	12	1
 css/css-align/blocks/align-content-block-float-001.html	pass	4	1
 css/css-align/blocks/justify-self-htb-ltr-htb.html	pass	16	1
 css/css-align/blocks/justify-self-htb-ltr-vlr.html	pass	16	1

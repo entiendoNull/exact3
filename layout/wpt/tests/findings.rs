@@ -234,6 +234,83 @@ fn seeded_arrow_parameters_end_on_their_line() {
     assert_eq!((refused, admitted), (12, 12));
 }
 
+fn check_positioned_items(writing: &str, items: &str) {
+    for display in ["block", "flex", "grid"] {
+        let page = format!(
+            r#"<div id="t" style="display:{display};position:relative;writing-mode:{writing};width:60px;height:60px">{items}</div>"#
+        );
+        admit(&page, CHECK);
+    }
+}
+
+#[test]
+fn positioned_stretch_uses_the_containing_blocks_axes() {
+    for (container, justify, align) in [("horizontal-tb", 40, 50), ("vertical-rl", 50, 40)] {
+        for child in ["horizontal-tb", "vertical-rl"] {
+            for (alignment, width, height) in [
+                ("justify-self:stretch", justify, justify),
+                ("align-self:stretch", align, align),
+                ("justify-self:stretch;align-self:start", justify, justify),
+                ("justify-self:start;align-self:stretch", align, align),
+                ("justify-self:stretch;align-self:stretch", 40, 50),
+            ] {
+                let items = format!(
+                    r#"<div style="position:absolute;writing-mode:{child};inset:5px 10px;aspect-ratio:1/1;{alignment}"
+                        data-expected-width="{width}" data-expected-height="{height}"></div>
+                    <canvas width="10" height="10" style="position:absolute;writing-mode:{child};inset:5px 10px;{alignment}"
+                        data-expected-width="{width}" data-expected-height="{height}"></canvas>"#
+                );
+                check_positioned_items(container, &items);
+            }
+        }
+    }
+}
+
+#[test]
+fn positioned_stretch_respects_auto_insets_and_size_limits() {
+    for (rule, width, height) in [
+        ("right:auto", 10, 10),
+        ("width:25px", 25, 25),
+        ("max-width:25px", 25, 25),
+        ("min-width:55px", 55, 55),
+        ("margin:2px 3px;padding:4px", 34, 34),
+        ("width:20px;align-self:stretch", 20, 50),
+        ("min-width:min-content", 40, 40),
+        ("max-width:max-content", 10, 10),
+        ("max-height:max-content;align-self:stretch", 40, 40),
+    ] {
+        let item = format!(
+            r#"<canvas width="10" height="10" style="position:absolute;inset:5px 10px;justify-self:stretch;{rule}"
+                data-expected-width="{width}" data-expected-height="{height}"></canvas>"#
+        );
+        check_positioned_items("horizontal-tb", &item);
+    }
+}
+
+#[test]
+fn positioned_canvas_suppresses_generated_children() {
+    let page = r#"<style>.item::before {content:'';display:block;width:25px;height:30px}</style>
+        <div id="t" style="position:relative">
+          <canvas class="item" style="position:absolute" width="10" height="10" data-expected-height="10"></canvas>
+          <div class="item" style="position:absolute" data-expected-height="30"></div>
+        </div>"#;
+    admit(page, CHECK);
+}
+
+#[test]
+fn redundant_body_start_must_leave_the_parsed_document_unchanged() {
+    let page =
+        r#"<body onload="checkLayout('#t')"><body><div id="t" data-expected-height="0"></div>"#;
+    admit(page, "");
+    for tag in [
+        r#"<body style="margin:0">"#,
+        "<body></span>",
+        "<body><body>",
+    ] {
+        refuse(&page.replace("<body>", tag), "", "HTML parse error");
+    }
+}
+
 #[test]
 fn seeded_aspect_ratio_requires_a_ratio_after_auto() {
     let tokens = ["auto", "1", "2/1", "2 / 1", "0", "1/0", "-1", "x"];
