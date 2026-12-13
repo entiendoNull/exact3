@@ -1,7 +1,5 @@
-//! Real macOS hardware qualification & AppKit floor measurement suite (`LLP 1252` D4/D5, `P16`).
-//!
-//! The offscreen window check runs by default on macOS. Full bundle measurements are ignored.
-//! Run on macOS via:
+//! AppKit hardware checks and floor measurements (LLP 1252 D4/D5, P16).
+//! The offscreen check runs by default on macOS. For full bundle measurements run
 //! `cargo test --locked -p exact-macos --test appkit_hardware -- --ignored --nocapture --test-threads=1`
 #![cfg(target_os = "macos")]
 
