@@ -598,6 +598,12 @@ impl SourceMap {
             .collect()
     }
 
+    /// The authored declaration of a resource, including lifted component instances.
+    pub fn resource_source(&self, id: exact_plan::ResourcesId) -> Option<(&Path, Span)> {
+        let span = self.sites.resources.get(id.0 as usize)?.span;
+        Some((self.sources.path(span), span))
+    }
+
     /// Where the plan's slot, derive, resource or action named `name` was declared.
     pub fn declared(&self, name: &str) -> Option<(&std::path::Path, Span)> {
         let d = self

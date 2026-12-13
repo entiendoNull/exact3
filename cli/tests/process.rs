@@ -296,6 +296,38 @@ fn strict_check_reports_preview_refusals_at_each_use() {
 }
 
 #[test]
+fn host_fact_refusals_locate_only_the_incompatible_resources() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = r#"type Valid = { locale: string }
+type Unsupported = { unavailableField: string }
+component App:
+  resource valid = exactTime() as shape Valid
+  resource first = exactTime() as shape Unsupported
+  resource second = exactTime() as shape Unsupported
+  view:
+    column:
+      text valid.locale
+      text first.unavailableField
+      text second.unavailableField
+"#;
+    std::fs::write(dir.path().join("app.contract"), source).unwrap();
+    for host in ["--strict", "ios"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_exact"))
+            .args(["check", host, "--json"])
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(out.status.code(), Some(1), "{report}");
+        let finding = &report["findings"][0];
+        assert_eq!(finding["actual"], "resources.host-fact-fields");
+        assert_eq!(finding["range"]["line"], 5);
+        assert_eq!(finding["related"].as_array().unwrap().len(), 1);
+        assert_eq!(finding["related"][0]["range"]["line"], 6);
+    }
+}
+
+#[test]
 fn web_check_uses_the_selected_entry_and_unsaved_source() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();

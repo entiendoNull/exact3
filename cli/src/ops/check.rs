@@ -260,7 +260,7 @@ pub fn run(request: &Request) -> Outcome {
             } else {
                 exact_core_plan::StyleColumn::Web
             };
-            let mut binding_sites = admit::BindingSites::new();
+            let mut admission_sites = admit::Sites::new();
             let links = if preview {
                 exact_core_link::development(
                     &plan,
@@ -270,14 +270,17 @@ pub fn run(request: &Request) -> Outcome {
             } else {
                 exact_core_link::dynamic_images(column)
             };
-            let admission = links.admit_with_binding_sites(&plan, |id, key| {
-                binding_sites.entry(key.to_owned()).or_default().insert(id);
+            let admission = links.admit_with_sites(&plan, |id, key| {
+                admission_sites
+                    .entry(key.to_owned())
+                    .or_default()
+                    .insert(id);
             });
             match admission {
                 Ok(adm) if !adm.missing.is_empty() => admit::push_admission_missing(
                     &ctx,
                     &adm.missing,
-                    &binding_sites,
+                    &admission_sites,
                     |k| {
                         if preview {
                             None

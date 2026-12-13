@@ -1,5 +1,6 @@
 //! Target-host plan-admission diagnostics with source ranges for `exact check [host]`.
 
+use exact_core_plan::AdmissionSite;
 use exact_diag::{ids, Diagnostic, Range};
 use exact_plan::{BindingKind, Opcode, Plan};
 use exact_schema::StyleId;
@@ -14,13 +15,13 @@ pub(super) struct AdmissionContext<'a> {
     pub host: &'a str,
 }
 
-pub(super) type BindingSites = BTreeMap<String, BTreeSet<exact_plan::BindingsId>>;
+pub(super) type Sites = BTreeMap<String, BTreeSet<AdmissionSite>>;
 
 /// Emit ranged per-construct diagnostics for a `core-plan` admission refusal.
 pub(super) fn push_admission_missing(
     ctx: &AdmissionContext<'_>,
     missing: &BTreeMap<String, usize>,
-    binding_sites: &BindingSites,
+    admission_sites: &Sites,
     guidance_for: impl Fn(&str) -> Option<String>,
     findings: &mut Vec<Diagnostic>,
     text_lines: &mut Vec<String>,
@@ -46,8 +47,8 @@ pub(super) fn push_admission_missing(
         if let Some(h) = hint {
             diag = diag.expected(h);
         }
-        let mut ranges = match binding_sites.get(key) {
-            Some(ids) => binding_ranges(ctx, &sources, ids),
+        let mut ranges = match admission_sites.get(key) {
+            Some(ids) => mapped_ranges(ctx, &sources, ids),
             None => ranges_for_key(ctx, &sources, key),
         }
         .into_iter();
@@ -124,9 +125,9 @@ fn ranges_for_key(
             .iter()
             .enumerate()
             .filter(|(_, b)| b.kind == kind && b.id == wire)
-            .map(|(idx, _)| exact_plan::BindingsId(idx as u32))
+            .map(|(idx, _)| AdmissionSite::Binding(exact_plan::BindingsId(idx as u32)))
             .collect();
-        return binding_ranges(ctx, sources, &ids);
+        return mapped_ranges(ctx, sources, &ids);
     }
     let event_name = key.strip_prefix("handlers.event.");
     let node_name = key
@@ -160,20 +161,35 @@ fn ranges_for_key(
         .collect()
 }
 
-fn binding_ranges(
+fn mapped_ranges(
     ctx: &AdmissionContext<'_>,
     sources: &BTreeMap<&Path, &str>,
-    ids: &BTreeSet<exact_plan::BindingsId>,
+    ids: &BTreeSet<AdmissionSite>,
 ) -> Vec<(String, Range)> {
-    let mut sites = BTreeSet::new();
-    for (idx, node) in ctx.plan.nodes.iter().enumerate() {
-        for id in node.bindings.iter().filter(|id| ids.contains(id)) {
-            let binding = ctx.plan.binding(id);
-            let source = ctx
-                .map
-                .binding_source(idx, binding.kind, binding.id)
-                .or_else(|| ctx.map.node(idx).map(|(file, (start, _))| (file, start)));
-            sites.extend(source);
+    let mut sites: BTreeSet<_> = ids
+        .iter()
+        .filter_map(|row| match row {
+            AdmissionSite::Resource(id) => ctx.map.resource_source(*id),
+            AdmissionSite::Binding(_) => None,
+        })
+        .collect();
+    if ids
+        .iter()
+        .any(|row| matches!(row, AdmissionSite::Binding(_)))
+    {
+        for (idx, node) in ctx.plan.nodes.iter().enumerate() {
+            for id in node
+                .bindings
+                .iter()
+                .filter(|id| ids.contains(&AdmissionSite::Binding(*id)))
+            {
+                let binding = ctx.plan.binding(id);
+                let source = ctx
+                    .map
+                    .binding_source(idx, binding.kind, binding.id)
+                    .or_else(|| ctx.map.node(idx).map(|(file, (start, _))| (file, start)));
+                sites.extend(source);
+            }
         }
     }
     sites
