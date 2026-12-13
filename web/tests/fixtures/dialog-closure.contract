@@ -5,11 +5,18 @@ source storeDraft(value: string) -> SaveReply:
   body json
 
 component App:
+  state guarded = false
   state selected = ""
   state draft = "saved"
   state status = ""
   mutation reply as shape SaveReply then saved
   state notified = 0
+  action guardOnce:
+    guarded = true
+  action cancelRequest:
+    if guarded:
+      guarded = false
+      preventDefault()
   action reveal:
     selected = "first"
     showModal("first")
@@ -38,8 +45,9 @@ component App:
       text selected testId="selection"
       text (failed(reply) ? "retry" : status) testId="status"
       text notified.toString() testId="notifications"
-      dialog id="first" closedby="any" close=dismissed:
+      dialog id="first" closedby="any" cancel=cancelRequest close=dismissed:
         input aria-label="Draft" value=draft input=edit
+        button "Guard" press=guardOnce testId="guard"
         button "Done" testId="done" command="close" commandfor="first"
         button "Save" press=save testId="save"
         button "Next" press=next testId="next"

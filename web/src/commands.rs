@@ -332,7 +332,7 @@ pub(crate) fn lower(
             return Ok(format!("browserCommands.push([()=>e.{name}()]);"));
         }
         ("preventDefault", [])
-            if handler.is_some_and(|site| site.event == exact_plan::EventKind::Wheel) =>
+            if handler.is_some_and(|site| matches!(site.event, exact_plan::EventKind::Wheel | exact_plan::EventKind::Cancel)) =>
         {
             return Ok("browserCommands.push([()=>e.preventDefault()]);".into());
         }

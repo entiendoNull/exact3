@@ -524,6 +524,16 @@ fn cases() -> serde_json::Value {
             .iter()
             .map(|h| format!("{:?}", h.event)),
     );
+    let dialogs = include_str!("fixtures/dialog-closure.contract");
+    let (_dialog_site, result) = build_source(dialogs);
+    assert_eq!(result.exit_code, 0, "{:?}", result.findings);
+    actual.extend(
+        contract::compile(dialogs)
+            .unwrap()
+            .handlers
+            .iter()
+            .map(|h| format!("{:?}", h.event)),
+    );
     let height = include_str!("fixtures/height-drag.contract");
     let (_height_site, result) = build_source(height);
     assert_eq!(result.exit_code, 0, "{:?}", result.findings);
