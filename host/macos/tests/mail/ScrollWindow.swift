@@ -36,6 +36,57 @@ extension ExactMacAppDelegate {
     expect("status", "2:100:5:row:0:0:r0:0")
     move("strip", 240)
     expect("page", "240:0:240:720:240")
-    print("Checked scroll callbacks, repeated offsets, two page loads and horizontal paging")
+    func press(_ name: String) {
+      guard let id = find(name), host.performAccessiblePress(id) else {
+        fatalError("missing \(name)")
+      }
+    }
+    func waitForOffset(_ name: String, _ desired: Double) {
+      let deadline = Date().addingTimeInterval(4)
+      let view = host.views[find(name)!] as! SceneScrollView
+      while abs(view.mainAxis().offset - desired) > 0.01 {
+        if Date() > deadline {
+          fatalError("\(name) expected \(desired), got \(view.mainAxis().offset)")
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+      }
+    }
+    press("end")
+    waitForOffset("rows", 2440)
+    expect("item-65", "Row 65")
+    press("center")
+    waitForOffset("rows", 1240)
+    press("visible")
+    press("missing")
+    press("reveal")
+    waitForOffset("strip", 480)
+    waitForOffset("rows", 1240)
+    press("before")
+    waitForOffset("rows", 480)
+    press("after")
+    waitForOffset("rows", 960)
+    press("anchor")
+    waitForOffset("rows", 2009)
+    expect("item-50", "Row 50")
+    press("earlier")
+    waitForOffset("rows", 1993)
+    precondition(window.makeFirstResponder(host))
+    func repeatKey(_ key: String, _ count: Int) {
+      for _ in 0..<count {
+        window.sendEvent(
+          NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, characters: key, charactersIgnoringModifiers: key,
+            isARepeat: true, keyCode: key == "j" ? 38 : 40)!)
+      }
+    }
+    repeatKey("j", 10)
+    expect("selection", "60")
+    waitForOffset("rows", 2240)
+    repeatKey("k", 7)
+    expect("selection", "53")
+    waitForOffset("rows", 2120)
+    print("Checked scroll callbacks, pagination, key repeat, list alignment and element reveal")
   }
 }

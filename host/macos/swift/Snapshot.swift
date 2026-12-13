@@ -143,7 +143,9 @@ final class Snapshot {
       return true
     }
     if base != .view && n.kind == SceneKind.box.rawValue {
-      if macTabContainer(self, n.node) || macHasTitle(self, n.node) || appContextTarget(self, n) {
+      if macTabContainer(self, n.node) || macHasTitle(self, n.node) || appContextTarget(self, n)
+        || macHasPointerTarget(self, n.node)
+      {
         return .view
       }
       if exact_snapshot_row(raw, SceneTable.cliprect.rawValue, UInt64(n.node)) != nil {

@@ -448,6 +448,7 @@ const CASES: &[(Of, Ty, &str)] = &[
     (O(Opcode::Map), Ty::L, "r.tags.map(t => r.ns.filter(x => x > t.n).map(x => (x + t.n).toString()).join(\"+\"))"),
     (F(Stdlib::First), Ty::Ot, "first(r.tags.filter(t => t.n > 0 && t.name != r.id))"),
     (F(Stdlib::ToFixed), Ty::S, "(match parseNumber(r.s) { case some(p) => (p * 1.1).toFixed(2), case none => \"-\" })"),
+    (F(Stdlib::EscapeHtml), Ty::S, r#"escapeHtml(`${r.s} & <峰> "Lake" 'Bay' &amp;`)"#),
 ];
 
 /// The view each data row repeats, beside its cases: an inner list's item
@@ -808,6 +809,12 @@ pub(crate) const SEEDS: &[(&str, &str, &str, &str)] = &[
         "text:((((v[0]+\":\")",
     ),
     (
+        "a quoted attribute that leaves apostrophes unescaped",
+        r#"escapeHtml(`${r.s} & <峰> "Lake" 'Bay' &amp;`)"#,
+        "'&#39;'",
+        r#""'""#,
+    ),
+    (
         "a function that rounds where the runner truncates",
         "r.ns.at(1.7)",
         ".at(1.7)",
@@ -859,7 +866,7 @@ fn seeded_wrong_lowerings_and_an_unused_helper_are_refused() {
     );
 }
 
-fn helper_rows() -> [(&'static str, &'static str); 8] {
+fn helper_rows() -> [(&'static str, &'static str); 9] {
     use super::expr::Helper::*;
     [
         ("equal", Equal),
@@ -870,6 +877,7 @@ fn helper_rows() -> [(&'static str, &'static str); 8] {
         ("$range", Range),
         ("$time", Time),
         ("$sort", Sort),
+        ("$escapeHtml", EscapeHtml),
     ]
     .map(|(name, helper)| (name, helper.source()))
 }
@@ -1114,4 +1122,23 @@ fn slot_numbers_follow_shared_initializers_and_skip_unread_state() {
     let compiled = builder.finish().unwrap();
     let plan = crate::plan::Plan::new(&compiled);
     assert_eq!(crate::active::reached(&plan), [seed.0, left.0, right.0]);
+}
+
+#[test]
+fn transfer_html_checks_utf8_expansion_before_replacing() {
+    let helper = super::expr::Helper::EscapeHtml.source();
+    let script = r#"
+if ($escapeHtml("峰&😀") !== "峰&amp;😀") throw Error("exact bound");
+if ($escapeHtml('""') !== '&quot;&quot;') throw Error("fast path");
+for (const s of ["峰&😀!", "'''", '&&<']) {
+    let reason;
+    try { $escapeHtml(s); } catch (error) { reason = error.message; }
+    if (reason !== 'StringTooLong') throw Error("expected byte limit");
+}
+"#;
+    let result = std::process::Command::new("bun")
+        .args(["-e", &format!("const $htmlLimit=12;{helper}{script}")])
+        .status()
+        .unwrap();
+    assert!(result.success());
 }

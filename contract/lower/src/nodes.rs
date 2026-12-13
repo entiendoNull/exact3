@@ -110,11 +110,13 @@ impl Lowerer<'_> {
             )
             .collect();
         let styles = |name: &str| self.styles.get(name).map(Vec::as_slice);
+        let covering_list = tag == "list" && grouped::covers_viewport(&self.root.view);
         let mut class_choices = std::collections::BTreeMap::new();
         let (class_label, mut expanded) = crate::class::rows_mapped(
             attrs,
             &styles,
             &unwritten,
+            covering_list.then_some(&*self),
             self.sites.is_some().then_some(&mut class_choices),
         )?
         .unzip();
@@ -355,7 +357,8 @@ impl Lowerer<'_> {
         let mut sections = None;
         let (expanded, children) = match grouped {
             Some(style) => {
-                listed = [grouped::list_rows(style, *span), expanded.to_vec()].concat();
+                let defaults = grouped::list_rows(style, *span, covering_list, expanded);
+                listed = [defaults, expanded.to_vec()].concat();
                 sections = Some(grouped::sections(
                     style,
                     children,

@@ -331,7 +331,10 @@ pub(super) fn call(
         }
         _ => Err(format!("resource standard function:{f:?}")),
     }?;
-    if ordered && super::calls::check(f) == super::calls::CallCheck::StringExtent {
+    // The escape helper checks expansion before allocating its output on every path.
+    if ordered && f == Stdlib::EscapeHtml {
+        *traps = true;
+    } else if ordered && super::calls::check(f) == super::calls::CallCheck::StringExtent {
         Helper::CheckedText.require(plan);
         *traps = true;
         value.js = format!(

@@ -44,7 +44,7 @@ pub enum VectorColor {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AccentColor {
+pub enum ScopeColor {
     Auto,
     Inherit,
     Pair([u32; 2]),
@@ -78,7 +78,8 @@ pub struct PaintInputs<'a> {
     pub translate_z: Option<f32>,
     pub scale: Option<f32>,
     pub color_scheme: Option<u8>,
-    pub accent_color: Option<AccentColor>,
+    pub accent_color: Option<ScopeColor>,
+    pub caret_color: Option<ScopeColor>,
     pub glass_tint: Option<[u32; 2]>,
 }
 
@@ -327,22 +328,33 @@ impl PaintOp {
             apply: |out, [code, _], _, _| out.color_scheme = Some(code as u8),
         }
     }
-    pub fn accent_color(accent: AccentColor) -> Self {
+    pub fn accent_color(accent: ScopeColor) -> Self {
         let (value, apply): (PaintValue, Apply) = match accent {
-            AccentColor::Auto => (PaintValue::None, |p, _, _, _| {
-                p.accent_color = Some(AccentColor::Auto);
+            ScopeColor::Auto => (PaintValue::None, |p, _, _, _| {
+                p.accent_color = Some(ScopeColor::Auto);
             }),
-            AccentColor::Inherit => (PaintValue::Current, |p, _, _, _| {
-                p.accent_color = Some(AccentColor::Inherit);
+            ScopeColor::Inherit => (PaintValue::Current, |p, _, _, _| {
+                p.accent_color = Some(ScopeColor::Inherit);
             }),
-            AccentColor::Pair(pair) => (PaintValue::Pair(pair), |p, pair, _, _| {
-                p.accent_color = Some(AccentColor::Pair(pair));
+            ScopeColor::Pair(pair) => (PaintValue::Pair(pair), |p, pair, _, _| {
+                p.accent_color = Some(ScopeColor::Pair(pair));
             }),
         };
         Self {
             field: PaintField::AccentColor,
             value,
             apply,
+        }
+    }
+    pub fn caret_color(pair: Option<[u32; 2]>) -> Self {
+        Self {
+            field: PaintField::CaretColor,
+            value: pair.map_or(PaintValue::None, PaintValue::Pair),
+            apply: if pair.is_some() {
+                |out, pair, _, _| out.caret_color = Some(ScopeColor::Pair(pair))
+            } else {
+                |out, _, _, _| out.caret_color = Some(ScopeColor::Auto)
+            },
         }
     }
     pub fn glass_tint(pair: [u32; 2]) -> Self {
@@ -419,6 +431,7 @@ impl Op {
                     | PaintField::Scale
                     | PaintField::ColorScheme
                     | PaintField::AccentColor
+                    | PaintField::CaretColor
                     | PaintField::GlassTint => 0,
                     PaintField::Border(i) | PaintField::Corner(i) if i < 4 => i,
                     _ => return None,

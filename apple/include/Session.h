@@ -125,6 +125,8 @@ typedef struct {
 int32_t exact_session_update_owner(void *, ExactContentOwnerId, const ExactOwnerSample *);
 // Docked overlap in controller points, including the bottom band. Zero means hidden.
 int32_t exact_session_update_owner_with_keyboard(void *, ExactContentOwnerId, const ExactOwnerSample *, float);
+// A mounted controller's physical left/right minimum margins. NULL keyboard inherits.
+int32_t exact_session_update_controller(void *, ExactContentOwnerId, const ExactOwnerSample *, float, float, const float *);
 
 typedef struct {
     ExactSafeAreaInsets reach, overlap, keyboard;

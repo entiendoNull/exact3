@@ -149,19 +149,31 @@ pub(super) fn parse(
         return Some(PaintOp::color_scheme(patch.color_scheme as u32));
     }
     if f == PaintField::AccentColor {
-        use super::super::paint::AccentColor;
+        use super::super::paint::ScopeColor;
         let accent = match patch.accent_color {
-            None => AccentColor::Auto,
+            None => ScopeColor::Auto,
             Some(ColorValue::Role(id)) if exact_kernel_style::style::roles::is_tint_role(id) => {
-                AccentColor::Inherit
+                ScopeColor::Inherit
             }
             Some(colour) => match colour.fallback() {
-                ColorValue::Fixed(c) => AccentColor::Pair([c.0; 2]),
-                ColorValue::LightDark(l, d) => AccentColor::Pair([l.0, d.0]),
+                ColorValue::Fixed(c) => ScopeColor::Pair([c.0; 2]),
+                ColorValue::LightDark(l, d) => ScopeColor::Pair([l.0, d.0]),
                 _ => return None,
             },
         };
         return Some(PaintOp::accent_color(accent));
+    }
+    if f == PaintField::CaretColor {
+        let pair = match patch.caret_color {
+            None => None,
+            Some(ColorValue::Role(id)) => Some(super::resolve_role_pair(p, id)?),
+            Some(colour) => Some(match colour.fallback() {
+                ColorValue::Fixed(c) => [c.0; 2],
+                ColorValue::LightDark(l, d) => [l.0, d.0],
+                _ => return None,
+            }),
+        };
+        return Some(PaintOp::caret_color(pair));
     }
     if f == PaintField::GlassTint {
         let pair = match patch.rare.glass_tint.fallback() {

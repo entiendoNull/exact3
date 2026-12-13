@@ -69,6 +69,7 @@ final class MailLive: NSObject {
   private var peakMountAt = 0.0
   private var peakCreated = 0
   private var lastCreated = 0
+  private var deferredMountFrames = 0
   private var lateWithMounts = 0
   private var missed = 0
   private var uncovered = 0
@@ -273,6 +274,11 @@ final class MailLive: NSObject {
     if previousFrame > 0 {
       let mounts = totalMounts - lastMountCount
       mountedPerFrame.append(mounts)
+      if mounts > 0
+        && host.scrollReports.deferredDocuments[ObjectIdentifier(list.flippedDoc)] != nil
+      {
+        deferredMountFrames += 1
+      }
       if mounts > peakMounts {
         peakMounts = mounts
         peakMountAt = list.mainAxis().offset
@@ -344,6 +350,7 @@ final class MailLive: NSObject {
         peakMounts = 0
         peakMountAt = 0
         peakCreated = 0
+        deferredMountFrames = 0
         lateWithMounts = 0
       }
       if sweep < targets.count {
@@ -414,7 +421,7 @@ final class MailLive: NSObject {
       "mount_frames": mountedPerFrame.filter { $0 > 0 }.count,
       "peak_mounts": peakMounts, "peak_mount_offset": peakMountAt,
       "created_at_peak": peakCreated, "total_mounts": mountedPerFrame.reduce(0, +),
-      "late_with_mounts": lateWithMounts,
+      "late_with_mounts": lateWithMounts, "deferred_mount_frames": deferredMountFrames,
       "missed_moves": missed, "uncovered_frames": uncovered,
       "offset": list.mainAxis().offset, "scroll_posted": posted - posts,
       "scroll_quiet": appScrollQuietHits(host) - quiet,
@@ -456,7 +463,8 @@ final class MailLive: NSObject {
   }
 }
 
-extension ExactWindow {
+// Observe the wheel only when the shipping window passes it on to AppKit.
+class MailWheelWindow: NSWindow {
   override func sendEvent(_ event: NSEvent) {
     guard event.type == .scrollWheel,
       let observer = (NSApp.delegate as? ExactMacAppDelegate)?.mailLive

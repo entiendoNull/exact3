@@ -3,8 +3,14 @@ let macosHasSnap = true
 let macosHasVisualEffects = false
 final class MacRowImages {}
 final class SceneTextView: NSView {}
+struct MacPointerTarget {
+  let listens = false
+}
+func macClippedRowImage(_ view: NSView) -> Bool { false }
 final class SceneBoxView: NSView {
-  let isPressable = false, isFocusableNode = false, listensHover = false, listensKey = false
+  let isPressable = false, isFocusableNode = false, listensKey = false
+  let pointerTarget = MacPointerTarget()
+  let hitSlop = NSEdgeInsets()
 }
 let macCoreOffMain = false
 enum SceneFlag {
@@ -17,7 +23,7 @@ final class Snapshot {
   var header = (revision: UInt64(1), session: UInt64(1), generation: UInt32(1))
   var generation: UInt32 = 1
   func node(_ id: UInt32) -> (flags: UInt32, generation: UInt32)? {
-    (id == 5 ? 0 : SceneFlag.scrollCompletion, generation)
+    (id == 5 || id == 8 ? 0 : SceneFlag.scrollCompletion, generation)
   }
   func place(_ id: UInt32) -> Int? { Int(id) }
   func inert(_ id: UInt32) -> Bool { false }
@@ -40,7 +46,7 @@ func postAppScrolled(
   _ target: inout ExactSceneTarget, _ offset: Double, _ completed: Bool
 ) -> Bool {
   let host = Unmanaged<SessionView>.fromOpaque(raw).takeUnretainedValue()
-  if target.node == 5 { host.changes.append(offset) }
+  if target.node == 5 || target.node == 8 { host.changes.append(offset) }
   if completed { host.ends.append(offset) }
   return true
 }
@@ -323,6 +329,37 @@ MainActor.assumeIsolated {
   rotating.contentView.scrollToPosition(CGPoint(x: 0, y: 50))
   host.flushMacScrollReports()
   precondition(host.ends.count == bottom + 1 && abs((host.ends.last ?? 0) - 50) < 1e-7)
+  rotating.revealPosition(CGPoint(x: 0, y: 30))
+  host.flushMacScrollReports()
+  precondition(
+    abs((host.ends.last ?? -1) - 30) < 1e-7, "an immediate reveal must deliver scrollend")
+  host.changes.removeAll()
+  other.revealPosition(CGPoint(x: 0, y: 90))
+  host.flushMacScrollReports()
+  precondition(host.changes == [90], "a scroll listener must see the reveal")
+  let following = SceneScrollView(nodeId: 8, frame: root.bounds)
+  following.host = host
+  host.views[8] = following
+  root.addSubview(following)
+  following.updateExtent(CGSize(width: 600, height: 1200))
+  root.layoutSubtreeIfNeeded()
+  host.flushMacScrollReports()
+  host.changes.removeAll()
+  for y in [36.0, 72.0, 108.0] {
+    following.revealPosition(CGPoint(x: 0, y: y))
+    host.flushMacScrollReports()
+    precondition(following.mainAxis().offset == y && host.changes.isEmpty)
+  }
+  RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+  precondition(host.changes == [108], "only the resting offset is due")
+  following.revealPosition(CGPoint(x: 0, y: 144))
+  following.resetForRecycle(oldId: 8, newId: 9, host: host)
+  host.views.removeValue(forKey: 8)
+  host.views[9] = following
+  host.flushMacScrollReports()
+  let afterReuse = host.scrollReports.postedCount
+  RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+  precondition(host.scrollReports.postedCount == afterReuse && host.changes == [108])
   scroll.resetForRecycle(oldId: 3, newId: 4, host: host)
   precondition(
     !scroll.automaticallyAdjustsContentInsets && scroll.contentView.bounds.origin == .zero)

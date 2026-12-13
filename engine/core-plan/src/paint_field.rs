@@ -19,6 +19,7 @@ pub enum PaintField {
     Scale,
     ColorScheme,
     AccentColor,
+    CaretColor,
     GlassTint,
     Border(usize),
     Corner(usize),
@@ -77,6 +78,8 @@ pub fn field(name: &str) -> Option<PaintField> {
         Some(PaintField::ColorScheme)
     } else if name == "accent_color" {
         Some(PaintField::AccentColor)
+    } else if name == "caret_color" {
+        Some(PaintField::CaretColor)
     } else if name == "glass_tint" {
         Some(PaintField::GlassTint)
     } else if let Some(side) = name.strip_prefix("border_color_") {

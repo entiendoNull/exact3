@@ -77,7 +77,8 @@
     "scrollChanges",
     "scrollCompletion",
     "suppressFocusRing",
-    "fieldBare"
+    "fieldBare",
+    "keyCapture"
   ],
   "roles": [
     {
@@ -3247,6 +3248,22 @@
         [
           "dark",
           "u32"
+        ],
+        [
+          "caret",
+          "u32",
+          [
+            0,
+            2
+          ]
+        ],
+        [
+          "caret_light",
+          "u32"
+        ],
+        [
+          "caret_dark",
+          "u32"
         ]
       ],
       "raises": {
@@ -3255,6 +3272,7 @@
         "android": "Nothing"
       },
       "rules": {
+        "caret": "AppKit uses the same inherit, auto and rgba tags as accent. Auto stops inheritance and restores the system insertion point colour.",
         "scheme": "An authored light or dark applies to the node and its descendants. An omitted or inherited value and a bound normal follow the surrounding scheme, ultimately that of the window.",
         "accent": "An authored colour gives the node and its descendants their tint. Auto reads the window tint. Omission and inherit follow the enclosing view's tint."
       }
@@ -3405,6 +3423,49 @@
         [
           "node",
           "u32"
+        ],
+        [
+          "text",
+          "str"
+        ]
+      ]
+    },
+    {
+      "name": "PointerTarget",
+      "rows": "pointer_targets",
+      "feature": "native",
+      "presented": true,
+      "key": [
+        "node"
+      ],
+      "fields": [
+        [
+          "node",
+          "u32"
+        ],
+        [
+          "down",
+          "u32",
+          [
+            0,
+            1
+          ]
+        ],
+        [
+          "motion",
+          "u32",
+          [
+            0,
+            1
+          ]
+        ],
+        [
+          "up",
+          "u32",
+          [
+            0,
+            1
+          ]
         ],
         [
           "text",
@@ -4038,8 +4099,8 @@
       "strikethroughStyle"
     ]
   },
-  "native_version": 57,
-  "admission_version": 58,
+  "native_version": 59,
+  "admission_version": 60,
   "field_traits": {
     "content": [
       [
@@ -4432,6 +4493,18 @@
     [
       "transform-geometry",
       24
+    ],
+    [
+      "pointer-down",
+      25
+    ],
+    [
+      "pointer-move",
+      26
+    ],
+    [
+      "pointer-up",
+      27
     ]
   ],
   "native_field_events": [],
@@ -4460,6 +4533,7 @@
   ],
   "native_style_groups": {
     "accent_color": "colour_scope",
+    "caret_color": "colour_scope",
     "color_scheme": "colour_scope",
     "placeholder_color": "fields",
     "opacity": "effects",
@@ -4591,8 +4665,8 @@
   },
   "vector_version": 136,
   "typography_vector_version": 140,
-  "native_vector_version": 143,
-  "admission_vector_version": 144,
+  "native_vector_version": 145,
+  "admission_vector_version": 146,
   "vector_kinds": [
     {
       "name": "Svg",

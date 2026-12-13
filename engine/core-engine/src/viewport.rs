@@ -118,7 +118,7 @@ where
 {
     /// Supply a mounted route's allocation, or withdraw it to resume projected sizing.
     pub fn update_owner(&mut self, owner: ContentOwnerId, report: Option<OwnerSample>) -> Verdict {
-        self.report_owner(owner, report, None)
+        self.report_owner(owner, report, None, None)
     }
 
     /// Report physical occupancy in the mounted controller's own coordinates.
@@ -128,7 +128,18 @@ where
         report: Option<OwnerSample>,
         keyboard: f32,
     ) -> Verdict {
-        self.report_owner(owner, report, Some(keyboard))
+        self.report_owner(owner, report, Some(keyboard), None)
+    }
+
+    /// Report one controller's allocation and physical minimum margins atomically.
+    pub fn update_controller(
+        &mut self,
+        owner: ContentOwnerId,
+        report: OwnerSample,
+        keyboard: Option<f32>,
+        minimum: [f32; 2],
+    ) -> Verdict {
+        self.report_owner(owner, Some(report), keyboard, Some(minimum))
     }
 
     fn report_owner(
@@ -136,6 +147,7 @@ where
         owner: ContentOwnerId,
         report: Option<OwnerSample>,
         keyboard: Option<f32>,
+        minimum: Option<[f32; 2]>,
     ) -> Verdict {
         let next = if let Some(sample) = report {
             if sample.cover > 1 {
@@ -155,6 +167,15 @@ where
                     return Verdict::AppRefused;
                 }
                 block.keyboard = Some((f64::from(height) * 64. + 0.5) as i32);
+            }
+            if let Some(sides) = minimum {
+                if sides
+                    .iter()
+                    .any(|&v| !v.is_finite() || v < 0. || v > sample.width)
+                {
+                    return Verdict::AppRefused;
+                }
+                block.minimum_margins = Some(sides.map(|v| (f64::from(v) * 64. + 0.5) as i32));
             }
             Some(block)
         } else {

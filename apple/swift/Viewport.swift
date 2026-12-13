@@ -97,10 +97,14 @@ import UIKit
     }
     // Apply the change in our contribution, retaining the scroll view's own
     // content and indicator insets. Keep a scrolled reader on the same row.
-    func applyReportedInsets(_ positions: [UInt32: ViewportScrollInsets.Position] = [:]) {
+    func applyReportedInsets(
+      _ positions: [UInt32: ViewportScrollInsets.Position] = [:], within owner: UIView? = nil
+    ) {
       guard let revision = snapshot?.header.revision, revision != 0 else { return }
       for id in scrollInsets.routes.keys {
         guard let scroll = views[id] as? UIScrollView, !(scroll is UITextView) else { continue }
+        // A pane can move a mounted group without remounting its scroll views.
+        if let owner, !scroll.isDescendant(of: owner) { continue }
         let reported = scrollTermsHook(self, revision, id)
         if usesScrollTerms(self) && reported == nil { continue }
         let terms = reported ?? ExactScrollTerms()
@@ -174,7 +178,7 @@ import UIKit
             -after.top, scroll.contentSize.height + after.bottom - scroll.bounds.height))
         if restored != scroll.contentOffset { scroll.contentOffset = restored }
       }
-      scrollInsets.mounted.removeAll(keepingCapacity: true)
+      if owner == nil { scrollInsets.mounted.removeAll(keepingCapacity: true) }
     }
     func applyScrollInsets(
       cover: Bool, barChanges: [UInt32], positions: [UInt32: ViewportScrollInsets.Position] = [:]
@@ -353,7 +357,7 @@ private func sendViewportSample<T: UIView>(
   exact_session_resize_with_insets(session, Float(size.width), Float(size.height), font, insets)
 }
 
-@inline(__always) func refreshScrollTerms<T: UIView>(_: T) {}
+@inline(__always) func refreshScrollTerms<T: UIView>(_: T, within: UIView? = nil) {}
 @inline(__always) private func usesScrollTerms<T: UIView>(_: T) -> Bool { false }
 @inline(__always) private func scrollTermsHook<T: UIView>(
   _: T, _: UInt64, _: UInt32

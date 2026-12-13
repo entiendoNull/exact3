@@ -76,13 +76,15 @@ extension ExactMacAppDelegate {
       let start = DispatchTime.now().uptimeNanoseconds
       action()
       let dispatched = DispatchTime.now().uptimeNanoseconds
-      let isScroll = ["scroll", "follow", "flick", "sweep"].contains(label)
+      let isScroll = ["scroll", "flick", "sweep"].contains(label)
       if macCoreOffMain && !isScroll && label != "f13" && !label.hasSuffix("_focus") {
         until(label) {
           // A pending focus or selection change can publish first.
           guard host.snapshot?.header.revision != previous else { return false }
           switch label {
-          case "repeat_j_30ms", "repeat_j_60hz": return text("cursor") == "Thread \(cursor + 1)"
+          case "repeat_j_30ms", "repeat_j_60hz":
+            // The worker acknowledges the clip movement after the cursor label arrives.
+            return text("cursor") == "Thread \(cursor + 1)" && selectionVisible(cursor + 1)
           case "escape": return text("mode") == "list"
           case "palette", "search", "compose": return text("mode") == label
           case "palette_insert", "search_insert": return text("filter-value") == "i"
@@ -109,6 +111,12 @@ extension ExactMacAppDelegate {
         counts[label]!["last_placements", default: 0] += changed ? host.lastApplyPlacementCount : 0
       }
     }
+    func selectionVisible(_ index: Int) -> Bool {
+      guard let id = find("thread-\(index)"), let row = host.views[id] else { return false }
+      let frame = scroll.flippedDoc.convert(row.bounds, from: row)
+      let clip = scroll.contentView.documentVisibleRect
+      return frame.height == 36 && frame.minY >= clip.minY && frame.maxY <= clip.maxY
+    }
     func key(
       _ label: String, _ value: String, _ code: UInt16, command: Bool = false,
       repeated: Bool = false, awaitRow: Int? = nil
@@ -127,6 +135,7 @@ extension ExactMacAppDelegate {
         if let row = awaitRow {
           until("\(label) row \(row)") {
             text("cursor") == "Thread \(row)" && text("count") == "200 loaded"
+              && selectionVisible(row)
           }
         }
       }
@@ -571,8 +580,6 @@ extension ExactMacAppDelegate {
         until("scroll settlement") { covered() }
       }
     }
-    // Follow the selection by moving the native clip view once it would leave the viewport.
-    // Keep the follow work separate so the raw dispatch cost remains visible.
     var late = 0
     var maxLag = 0.0
     func repeatKeys(_ count: Int, period: Double, label: String) -> Double {
@@ -584,22 +591,22 @@ extension ExactMacAppDelegate {
         key(label, "j", 38, repeated: true)
         cursor += 1
         if text("cursor") != "Thread \(cursor)" { missed += 1 }
-        let offset = max(0, Double((cursor + 1) * 36) - Double(scroll.contentSize.height))
-        if offset > 0 {
-          measure("follow") { moveList(to: offset) }
-        }
-        precondition(find("thread-\(cursor)") != nil, "unmounted selection \(cursor)")
+        precondition(selectionVisible(cursor), "selection \(cursor) outside the viewport")
       }
     }
     func cpuPercent(_ start: clock_t, _ duration: Double) -> Double {
       100 * Double(clock() - start) / (Double(CLOCKS_PER_SEC) * duration)
     }
+    let postedBeforeKeys = appScrollPostedCount(host)
+    let quietBeforeKeys = appScrollQuietHits(host)
     let normalStart = clock()
     let normalSeconds = repeatKeys(40, period: 0.03, label: "repeat_j_30ms")
     let normalCPU = cpuPercent(normalStart, normalSeconds)
     let repeatStart = clock()
     let repeatSeconds = repeatKeys(120, period: 1 / 60, label: "repeat_j_60hz")
     let repeatCPU = cpuPercent(repeatStart, repeatSeconds)
+    let followPosted = appScrollPostedCount(host) - postedBeforeKeys
+    let followQuiet = appScrollQuietHits(host) - quietBeforeKeys
     moveList(to: 0)
     settle()
     let posted = appScrollPostedCount(host)
@@ -656,7 +663,9 @@ extension ExactMacAppDelegate {
           isARepeat: true, keyCode: code)!
         host.keyDown(with: event)
       }
-      until("burst " + direction) { text("cursor") == "Thread \(row)" }
+      until("burst " + direction) {
+        text("cursor") == "Thread \(row)" && selectionVisible(row)
+      }
     }
     func showHelp() -> NSPanel {
       precondition(host.performAccessiblePress(find("help")!))
@@ -736,6 +745,7 @@ extension ExactMacAppDelegate {
       "launch_first_key_ms": usable, "initial_mounted": rows,
       "repeat_30ms_cpu_pct": normalCPU, "repeat_60hz_cpu_pct": repeatCPU,
       "scroll_cpu_pct": scrollCPU,
+      "follow_posted": followPosted, "follow_quiet": followQuiet,
       "viewport_rows": required, "covers_viewport": coversViewport,
       "repeat_30ms_seconds": normalSeconds, "late_keys": late, "max_key_lag_ms": maxLag * 1000,
       "missed_moves": missed, "repeat_seconds": repeatSeconds, "scroll_seconds": scrollSeconds,
@@ -771,6 +781,10 @@ extension ExactMacAppDelegate {
         let center = NSPoint(x: view.bounds.midX, y: view.bounds.midY)
         host.updatePointerTarget(windowPoint: view.convert(center, to: nil))
       }
+      // The key bursts followed the selection away from the last row.
+      moveList(to: axis.maximum)
+      settle()
+      until("last row ready for hover") { selectionVisible(199) }
       point("thread-199")
       until("archive action on row 199") { find("archive-199") != nil }
       layout()
@@ -788,6 +802,16 @@ extension ExactMacAppDelegate {
       until("return to previously hovered row") { find("thread-198") != nil }
       precondition(find("archive-198") == nil, "recycled row kept a hover action")
       moveList(to: axis.maximum - 1)
+      if macCoreOffMain && host.rowRecycleAllowed {
+        let doc = scroll.flippedDoc
+        let rows = doc.subviews.sorted { $0.frame.minY < $1.frame.minY }
+        guard let last = rows.last as? SceneBoxView, last.listensHover, last.listensContextMenu,
+          last.subviews.contains(where: isMacImageView)
+        else { fatalError("missing illustrated hover row") }
+        guard deferAppScrollOrder(doc, rows) else {
+          fatalError("illustrated mail rows forced a live sort")
+        }
+      }
       point("thread-199")
       precondition(host.hoveredNode == nil, "moving rows should wait for scroll settlement")
       settle()
@@ -1077,7 +1101,36 @@ extension ExactMacAppDelegate {
       precondition(!deferAppScrollOrder(doc, rows))
       caption.setFrameOrigin(.zero)
       if host.rowRecycleAllowed {
+        let avatar = SceneImageView(nodeId: 3, frame: NSRect(x: 1, y: 2, width: 24, height: 24))
+        top.addSubview(avatar)
+        top.listensHover = true
+        top.listensContextMenu = true
+        avatar.layer?.masksToBounds = true
+        top.hitSlop.bottom = 1
+        precondition(!deferAppScrollOrder(doc, rows))
+        top.hitSlop.bottom = 0
+        avatar.setFrameOrigin(NSPoint(x: 1, y: 7))
+        precondition(!deferAppScrollOrder(doc, rows))
+        avatar.setFrameOrigin(NSPoint(x: 1, y: 2))
+        avatar.layer?.masksToBounds = false
+        precondition(!deferAppScrollOrder(doc, rows))
+        avatar.layer?.masksToBounds = true
+        avatar.imageEdges = 1
+        avatar.layer?.masksToBounds = true
+        precondition(!deferAppScrollOrder(doc, rows))
+        avatar.imageEdges = 0
+        avatar.layer?.masksToBounds = true
+        let action = SceneControlView(nodeId: 4, frame: top.bounds)
+        top.addSubview(action)
+        precondition(!deferAppScrollOrder(doc, rows))
+        action.removeFromSuperview()
+        doc.setFrameSize(NSSize(width: 100, height: 60))
+        bottom.listensHover = true
         precondition(deferAppScrollOrder(doc, rows) && doc.subviews.first === bottom)
+        for (y, expected) in [(29.5, top), (30.0, bottom)] {
+          let point = doc.convert(NSPoint(x: 16, y: y), to: doc.superview)
+          guard doc.hitTest(point) === expected else { fatalError("wrong row at \(y)") }
+        }
         _ = doc.accessibilityChildren()
         precondition(doc.subviews.first === top)
         bottom.setFrameOrigin(.zero)

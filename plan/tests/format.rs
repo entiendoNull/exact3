@@ -1130,11 +1130,11 @@ fn a_plan_without_compiled_values_keeps_every_other_data_range() {
 /// negotiation, `pool_mask`, sparse ascending `(table_id:8, row_count:24)`
 /// directory, and fail-closed `Plan::decode_admitted::<ADMITTED>`. Every
 /// plan-reading host (Apple, Android, web, Linux, Windows, terminal) moves
-/// together on the Format-7 cutover.
+/// together when the standard library adds escapeHtml (LLP 1263.003 D1).
 #[test]
 fn the_format_digest_is_pinned() {
     assert_eq!(
-        FORMAT_DIGEST, 0x64609f005adc6b62,
+        FORMAT_DIGEST, 0x37cd42f77d89ba3c,
         "the plan format digest moved: if intended, name the break and the hosts that move"
     );
 }

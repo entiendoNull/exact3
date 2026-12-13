@@ -14,6 +14,8 @@ pub struct OwnerBlock {
     pub keyboard: Option<i32>,
     /// Container edges and keyboard actually reserved during route placement.
     pub reserved: u8,
+    /// Physical left and right system minimums, independent of the safe band.
+    pub minimum_margins: Option<[i32; 2]>,
 }
 
 impl OwnerBlock {
@@ -50,6 +52,7 @@ impl OwnerBlock {
             cover,
             keyboard: None,
             reserved: 0,
+            minimum_margins: None,
         })
     }
 }

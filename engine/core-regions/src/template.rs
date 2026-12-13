@@ -330,6 +330,24 @@ pub fn address(path: &str, key: &str) -> String {
     out
 }
 
+/// Enclosing identities in order. An identity may contain path delimiters.
+pub fn occurrences(mut address: &str) -> impl Iterator<Item = &str> {
+    core::iter::from_fn(move || {
+        while let Some(position) = address.strip_prefix('/') {
+            let digits = position.bytes().take_while(u8::is_ascii_digit).count();
+            if digits == 0 {
+                return None;
+            }
+            address = &position[digits..];
+        }
+        let (length, rest) = address.strip_prefix(':')?.split_once(':')?;
+        let len = length.parse::<usize>().ok()?;
+        let identity = rest.get(..len)?;
+        address = &rest[len..];
+        Some(identity)
+    })
+}
+
 /// `n` in decimal, appended to `out`.
 fn push_decimal(out: &mut String, mut n: usize) {
     let mut digits = [b'0'; 20];

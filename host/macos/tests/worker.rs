@@ -5,6 +5,124 @@ use exact_macos::{
 use std::path::Path;
 
 #[test]
+fn pointer_drag_input_is_selected_for_appkit_only() {
+    let config = MacosAppConfig::defaults_for("Divider");
+    for (binding, expected) in [
+        ("", false),
+        (r#"cursor="col-resize""#, true),
+        ("pointerdown=track", true),
+        ("pointermove=track", true),
+        ("pointerup=track", true),
+    ] {
+        let plan = contract::compile(&format!(
+            "component App:\n  state x = 0\n  action track(e: PointerEvent):\n    x = e.clientX\n  view:\n    column width=7 height=100 {binding}\n"
+        )).unwrap();
+        let selected = select_for_plan(&plan, &config, true);
+        assert_eq!(selected.pointer, expected, "{binding}");
+        let (_, swift) = emit_links(&selected);
+        assert_eq!(swift.contains("SceneTable.pointertarget"), expected);
+        if binding.starts_with("pointer") {
+            assert!(selected.native_hints && selected.captured.is_some_and(|c| c.shown));
+            exact_core_link::emit_appkit(&plan, false, false, true, selected.scene_admission)
+                .unwrap_or_else(|error| panic!("{binding}: {error}"));
+            assert!(exact_core_link::admit_ios(&plan, false).is_err());
+        }
+    }
+}
+
+#[test]
+fn mac_capture_links_for_a_panel_without_field_keydown() {
+    let config = MacosAppConfig::defaults_for("Palette");
+    for (tag, editor) in [
+        (r#"input aria-label="Search""#, true),
+        (r#"textarea aria-label="Notes""#, true),
+        (r#"text "Palette""#, false),
+    ] {
+        let plan = contract::compile(&format!(
+            "component App:\n  state log = \"\"\n  action capture(k: string):\n    log = k\n  view:\n    column keycapture=capture:\n      {tag}\n"
+        )).unwrap();
+        let selected = select_for_plan(&plan, &config, true);
+        assert!(
+            selected.key_capture
+                && selected.field_keys
+                && selected.captured.is_some_and(|c| c.shown)
+        );
+        assert_eq!(selected.editor_keys, editor, "{tag}");
+        let (_, swift) = emit_links(&selected);
+        assert_eq!(swift.contains("SceneFlag.keyCapture"), editor);
+    }
+}
+
+#[test]
+fn editor_keys_link_only_for_fields_with_key_handlers() {
+    let config = MacosAppConfig::defaults_for("Keys");
+    for tag in ["input", "textarea"] {
+        for (handler, expected) in [("", false), ("keydown=onKey", true)] {
+            let plan = contract::compile(&format!(
+                "component App:\n  state log = \"\"\n  action onKey(k: string):\n    log = k\n  view:\n    column keydown=onKey:\n      {tag} aria-label=\"Title\" {handler}\n"
+            )).unwrap();
+            let selected = select_for_plan(&plan, &config, true);
+            let (_, swift) = emit_links(&selected);
+            assert!(selected.field_keys);
+            assert!(!selected.key_capture && !swift.contains("SceneFlag.keyCapture"));
+            assert_eq!(selected.editor_keys, expected, "{tag} {handler}");
+            assert_eq!(
+                swift.contains("host.editorKeys.delivered = event"),
+                expected
+            );
+        }
+    }
+}
+
+#[test]
+fn caret_paint_links_only_for_mac_fields_with_a_scope() {
+    let config = MacosAppConfig::defaults_for("Caret");
+    for (node, expected) in [
+        (r#"input aria-label="Query""#, false),
+        (r#"input aria-label="Query" color-scheme="dark""#, false),
+        (
+            r#"input aria-label="Query" caret-color="AccentColor""#,
+            true,
+        ),
+        (
+            r#"input type="password" aria-label="PIN" caret-color="transparent""#,
+            true,
+        ),
+        (
+            r##"column caret-color="#187c35":
+      textarea aria-label="Draft""##,
+            true,
+        ),
+    ] {
+        let plan = contract::compile(&format!("component App:\n  view:\n    {node}\n")).unwrap();
+        let selected = select_for_plan(&plan, &config, true);
+        let (_, swift) = emit_links(&selected);
+        assert_eq!(
+            swift.contains("editor.insertionPointColor"),
+            expected,
+            "{node}"
+        );
+        let emitted = exact_core_link::emit_appkit(
+            &plan,
+            false,
+            false,
+            selected.native_hints,
+            selected.scene_admission,
+        )
+        .unwrap_or_else(|error| panic!("{node}: {error}"));
+        assert_eq!(
+            emitted.contains("PaintOp::caret_color("),
+            expected,
+            "{node}"
+        );
+        if expected {
+            assert!(selected.scene_admission);
+            assert!(exact_core_link::admit_ios(&plan, false).is_err());
+        }
+    }
+}
+
+#[test]
 fn idle_editor_preparation_requires_keyboard_focus_and_a_shared_editor() {
     let config = MacosAppConfig::defaults_for("Keys");
     for (tag, extra, command, shortcut, expect) in [
@@ -73,6 +191,36 @@ fn only_authored_mac_focus_rings_select_the_override() {
         );
         exact_core_link::emit_appkit(&plan, false, false, selected.native_hints, false)
             .unwrap_or_else(|error| panic!("{node}: {error}"));
+    }
+}
+
+#[test]
+fn element_reveal_only_links_with_a_scroll_command() {
+    for enabled in [false, true] {
+        let action = if enabled {
+            r#"scrollIntoView("end")"#
+        } else {
+            "n = n + 1"
+        };
+        let plan = contract::compile(&format!(
+            r#"component App
+  state n = 0
+  action run
+    {action}
+  view
+    scroll height=80
+      column
+        button "Run" press=run
+        text "End" id="end"
+"#
+        ))
+        .unwrap();
+        let selected = select_for_plan(&plan, &MacosAppConfig::defaults_for("Reveal"), true);
+        assert!(selected.scroll);
+        assert_eq!(selected.host_commands, enabled);
+        assert_eq!(selected.reveal, enabled);
+        let (_, swift) = emit_links(&selected);
+        assert_eq!(swift.contains("macRevealOrigin("), enabled);
     }
 }
 

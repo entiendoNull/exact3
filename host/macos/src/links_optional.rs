@@ -257,7 +257,9 @@ fn emit_host_init_and_window_links(selected: &SelectedPlan, swift: &mut String) 
     }
     if !selected.field {
         swift.push_str(
-            "@inline(__always) func macWorkspaceComposing(_ host: SessionView) -> Bool { false }\n",
+            r#"@inline(__always) func macWorkspaceComposing(_ host: SessionView) -> Bool { false }
+@inline(__always) func finishAppFieldComposition(_ host: SessionView) -> Bool { false }
+"#,
         );
     }
     if selected.field {
@@ -307,6 +309,12 @@ fn emit_scroll_and_recycle_links(selected: &SelectedPlan, swift: &mut String) {
         swift.push_str(
             "@inline(__always) func appRowImage(_ view: NSView, _ label: MacLabel, _ ink: CGColor, _ scale: CGFloat, _ draw: () -> CGImage?) -> CGImage? { draw() }\n",
         );
+    }
+    if selected.scroll && selected.reveal {
+        swift.push_str(include_str!("../swift/Reveal.swift"));
+    } else {
+        swift.push_str("@inline(__always) func revealMacTarget(_ host: SessionView, _ id: UInt32, _ kind: UInt32) {}
+");
     }
     if selected.scroll {
         swift.push_str(
@@ -966,6 +974,45 @@ func isAppToolbarChromeNode(_ snapshot: Snapshot, _ id: UInt32) -> Bool {
         );
     }
 
+    if selected.caret_color {
+        swift.push_str(
+            r#"@MainActor func syncAppCaret(_ host: SessionView, field: UInt32? = nil) {
+  guard let snapshot = host.snapshot, let id = field ?? host.activeFocusedMacNodeId(),
+    let view = host.views[id],
+    let editor = (view as? SceneTextAreaScroll)?.textArea
+      ?? ((view as? NSTextField)?.currentEditor() as? NSTextView)
+  else { return }
+  // The window reuses its field editor, including its previous insertion point colour.
+  var color = NSColor.textInsertionPointColor
+  var current: UInt32? = id
+  while let node = current {
+    if let scope: ExactSceneColourScope = snapshot.row(node, .colourscope),
+      scope.caret != SceneScopeAccent.inherit.rawValue {
+      if scope.caret == SceneScopeAccent.rgba.rawValue {
+        color = packedNSColor(macViewIsDark(view) ? scope.caret_dark : scope.caret_light)
+      }
+      break
+    }
+    current = UInt32(exactly: snapshot.parent(node))
+  }
+  if editor.insertionPointColor != color { editor.insertionPointColor = color }
+}
+@MainActor func syncAppCaretRevision(_ host: SessionView, _ revision: Revision, _ topology: Bool) {
+  if topology || !revision.scopes.isEmpty || revision.removals.contains(where: {
+    $0.table == SceneTable.colourscope.rawValue
+  }) {
+    syncAppCaret(host)
+  }
+}
+"#,
+        );
+    } else {
+        swift.push_str(
+            r#"@inline(__always) func syncAppCaret(_ host: SessionView, field: UInt32? = nil) {}
+@inline(__always) func syncAppCaretRevision(_ host: SessionView, _ revision: Revision, _ topology: Bool) {}
+"#,
+        );
+    }
     if selected.scene_admission {
         swift.push_str(
             r#"func applyAppColourScopes(

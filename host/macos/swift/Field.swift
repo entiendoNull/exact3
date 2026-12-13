@@ -298,10 +298,8 @@ final class SceneTextField: NSTextField, NSTextFieldDelegate {
 
   func controlTextDidEndEditing(_ obj: Notification) {
     if let editor = currentEditor() as? NSTextView, editor.hasMarkedText() {
-      // Discard marked text BEFORE unmarkText to prevent double-commit (`Exact2 Trap 15`).
       writingValue = true
-      editor.inputContext?.discardMarkedText()
-      if editor.hasMarkedText() { editor.unmarkText() }
+      editor.finishMacComposition()
       writingValue = false
     }
     leavingFocus = true
@@ -569,10 +567,12 @@ class SceneTextAreaView: NSTextView {
   }
 
   override func resignFirstResponder() -> Bool {
-    if hasMarkedText() {
+    // Unmarking can call didChangeText inside the responder transition. Deliver
+    // the final value once, after AppKit accepts the blur.
+    let composing = hasMarkedText()
+    if composing {
       writingValue = true
-      inputContext?.discardMarkedText()
-      if hasMarkedText() { unmarkText() }
+      finishMacComposition()
       writingValue = false
     }
     let ok = super.resignFirstResponder()
@@ -581,7 +581,7 @@ class SceneTextAreaView: NSTextView {
       if let pending = pendingValue {
         pendingValue = nil
         applyControlledValue(pending)
-      } else if changeOnly && editSource != lastAuthoredValue {
+      } else if (changeOnly || composing) && editSource != lastAuthoredValue {
         lastAuthoredValue = editSource
         host?.deliverFieldText(nodeId: nodeId, value: lastAuthoredValue)
       }
@@ -594,6 +594,15 @@ class SceneTextAreaView: NSTextView {
 @MainActor protocol SceneAreaFormatting: NSTextViewDelegate {
   func refresh()
   func handle(_ event: NSEvent) -> Bool
+}
+
+extension NSTextView {
+  func finishMacComposition() {
+    // Release the input method's candidate before confirming the editor's
+    // marked range. The input context can finish the edit itself.
+    inputContext?.discardMarkedText()
+    if hasMarkedText() { unmarkText() }
+  }
 }
 
 final class SceneTextAreaScroll: NSScrollView {
@@ -817,7 +826,10 @@ extension SessionView {
   }
 
   func deliverFieldFocus(nodeId: UInt32, focused: Bool) {
-    if focused { flushPendingFocusOut() }
+    if focused {
+      syncAppCaret(self, field: nodeId)
+      flushPendingFocusOut()
+    }
     deliverMacNodeFocus(nodeId, focused: focused)
   }
 
@@ -866,6 +878,15 @@ extension SessionView {
     // flushes this first. Without another input, blur still needs a turn.
     DispatchQueue.main.async { [weak self] in self?.flushPendingFocusOut() }
   }
+}
+
+func finishAppFieldComposition(_ host: SessionView) -> Bool {
+  guard let editor = macInputWindow(host)?.firstResponder as? NSTextView,
+    editor.hasMarkedText(), let id = host.activeFocusedMacNodeId(),
+    let view = host.views[id], macFieldNodeId(view) == id
+  else { return false }
+  editor.finishMacComposition()
+  return true
 }
 
 /// AppKit installs one shared NSTextView while editing single-line fields. The first

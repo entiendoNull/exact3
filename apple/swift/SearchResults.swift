@@ -42,6 +42,11 @@ private final class ResultPane: UIViewController {
     report()
   }
 
+  override func viewLayoutMarginsDidChange() {
+    super.viewLayoutMarginsDidChange()
+    report()
+  }
+
   override func viewSafeAreaInsetsDidChange() {
     super.viewSafeAreaInsetsDidChange()
     report()

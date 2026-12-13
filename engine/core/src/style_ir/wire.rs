@@ -20,6 +20,7 @@ fn read_value(tag: u8, input: &mut &[u8]) -> Result<StyleValue, CoreFault> {
     use StyleValue as V;
     Ok(match tag {
         1 => V::Length(i32::from_le_bytes(bytes(input)?)),
+        30 => V::ControllerMargin(i32::from_le_bytes(bytes(input)?)),
         2 => V::Percent(i32::from_le_bytes(bytes(input)?)),
         3 => V::Auto,
         4 => V::Color(u32::from_le_bytes(bytes(input)?)),
@@ -151,6 +152,7 @@ fn write_value(out: &mut Vec<u8>, value: StyleValue) {
     };
     match value {
         V::Length(x) => word(1, x as u32),
+        V::ControllerMargin(x) => word(30, x as u32),
         V::Percent(x) => word(2, x as u32),
         V::Auto => out.push(3),
         V::Color(x) => word(4, x),

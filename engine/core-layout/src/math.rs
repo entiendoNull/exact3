@@ -593,7 +593,7 @@ impl CoreLayoutDriver {
             local[4] = (local[4] - by[2]).max(0);
         }
         let container = slot
-            .and_then(|s| self.observations.as_ref()?.queries.get(&s).copied())
+            .and_then(|s| self.observations.as_ref()?.queries.get(&s).map(|q| q.size))
             .unwrap_or_default();
         let input = MathEnv {
             container,

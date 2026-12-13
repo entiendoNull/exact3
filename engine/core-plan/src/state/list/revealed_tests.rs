@@ -289,6 +289,49 @@ fn seeded_seek_window_by_id_rejects_nonfinite_negative_and_ambiguous_sibling_id_
 }
 
 #[test]
+fn reveal_seeks_only_the_addressed_outer_row_and_preserves_loaded_neighbors() {
+    let mut s = boot(
+        r#"component App
+  view
+    column
+      for folder in range(2) key=`in/box:${folder}`
+        list id="feed" listStyle="none" virtualized=true estimated-item-height=24 height=96 width=120 testId=`list-${folder}`
+          for i in range(100) key=i
+            view height=24 testId=`item-${folder}-${i}`
+"#,
+    );
+    let first = s.target("list-0").unwrap();
+    let second = s.target("list-1").unwrap();
+    settle(&mut s, first, 0.);
+    settle(&mut s, second, 0.);
+    let before = s.window_position(first);
+    let folder = Value::str("in/box:1");
+    let row = s
+        .reveal_row("feed", &Value::Number(77.), "end", Some(&folder))
+        .unwrap()
+        .unwrap();
+    assert!(s.reader().get(row).is_some());
+    assert_eq!(s.window_position(first), before);
+    let after = s.window_position(second);
+    assert_eq!(after.unwrap().0, 74. * 24.);
+    assert!(s
+        .reveal_row("feed", &Value::Number(76.), "nearest", Some(&folder))
+        .unwrap()
+        .is_some());
+    assert!(s
+        .reveal_row(
+            "feed",
+            &Value::Number(2.),
+            "start",
+            Some(&Value::Number(3.))
+        )
+        .unwrap()
+        .is_none());
+    assert_eq!(s.window_position(first), before);
+    assert_eq!(s.window_position(second), after);
+}
+
+#[test]
 fn seeded_report_window_rejects_nan_and_negative_offset_without_mutating_state() {
     let source = r#"component App
   view

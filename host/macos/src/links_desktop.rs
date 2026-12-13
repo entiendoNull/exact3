@@ -735,13 +735,106 @@ func createAppSessionInApp(
         swift.push_str(
             r#"struct AppShortcutInput {
   @inline(__always) func cancel() {}
-  @inline(__always) func postKey(_ host: SessionView, _ session: UnsafeMutableRawPointer, _ target: ExactSceneTarget, _ snapshot: Snapshot, _ event: NSEvent) -> Bool {
-    postAppNativeEvent(session, target, 6, macKeyboardPayload(event, composing: false), snapshot)
+  @inline(__always) func hold(_ event: NSEvent, _ session: UnsafeMutableRawPointer) -> Bool { false }
+  @inline(__always) func postKey(_ host: SessionView, _ session: UnsafeMutableRawPointer, _ target: ExactSceneTarget, _ snapshot: Snapshot, _ event: NSEvent, composing: Bool = false) -> Bool {
+    postAppNativeEvent(session, target, 6, macKeyboardPayload(event, composing: composing), snapshot)
   }
   @inline(__always) func post(_ session: UnsafeMutableRawPointer, _ target: ExactSceneTarget, _ snapshot: Snapshot) -> Bool {
     postAppPress(session, target, snapshot)
   }
 }
+"#,
+        );
+    }
+
+    if selected.pointer {
+        swift.push_str(include_str!("../swift/Pointer.swift"));
+    } else {
+        swift.push_str(
+            r#"struct MacPointerTarget {
+  var hits: Bool { false }
+  var listens: Bool { false }
+}
+struct MacPointerInput {
+  @inline(__always) func route(_ host: SessionView, _ event: NSEvent) -> Bool { false }
+  @inline(__always) func end(_ host: SessionView) {}
+  @inline(__always) func cancel() {}
+  @inline(__always) func moved(_ host: SessionView, _ event: NSEvent, _ hit: NSView?) {}
+  @inline(__always) func cursor(_ hit: NSView?) -> NSCursor? { nil }
+}
+@inline(__always) func macHasPointerTarget(_ snapshot: Snapshot, _ id: UInt32) -> Bool { false }
+@inline(__always) func applyMacPointerTarget(_ view: NSView, _ snapshot: Snapshot, _ id: UInt32) {}
+"#,
+        );
+    }
+    if selected.ordered_keys || selected.editor_keys || selected.pointer {
+        swift.push_str(
+            r#"extension ExactWindow {
+  override func sendEvent(_ event: NSEvent) {
+    if let host = sessionView, let session = host.session {
+      if host.shortcutInput.hold(event, session) { return }
+      if host.pointerInput.route(host, event) { return }
+      if routeAppEditorKey(host, self, event) { return }
+    }
+    super.sendEvent(event)
+  }
+}
+"#,
+        );
+    }
+    if selected.editor_keys {
+        if selected.key_capture {
+            swift.push_str(r#"@MainActor func macEditorHasKeyCapture(_ host: SessionView, _ snapshot: Snapshot, _ id: UInt32) -> Bool {
+  var parent = UInt32(exactly: snapshot.parent(id))
+  while let at = parent, let node = snapshot.node(at) {
+    if node.flags & (SceneFlag.keyCapture | SceneFlag.disabled) == SceneFlag.keyCapture {
+      return appOpenDialogsCount(host) == 0 || isInsideOpenAppDialog(host, at, snapshot)
+    }
+    parent = UInt32(exactly: snapshot.parent(at))
+  }
+  return false
+}
+"#);
+        } else {
+            swift.push_str("@inline(__always) func macEditorHasKeyCapture(_ host: SessionView, _ snapshot: Snapshot, _ id: UInt32) -> Bool { false }\n");
+        }
+        swift.push_str(
+            r#"struct MacEditorKeys {
+  weak var delivered: NSEvent?
+}
+@MainActor func routeAppEditorKey(_ host: SessionView, _ window: NSWindow, _ event: NSEvent) -> Bool {
+  guard event.type == .keyDown, event.window == nil || event.window === window,
+    let editor = window.firstResponder as? NSTextView, macInputWindow(host) === window,
+    let session = host.session, let snapshot = host.snapshot,
+    let id = host.activeFocusedMacNodeId(), let node = snapshot.node(id),
+    node.kind == SceneKind.field.rawValue, !snapshot.inert(id),
+    node.flags & SceneFlag.disabled == 0,
+    node.flags & SceneFlag.fieldKey != 0 || macEditorHasKeyCapture(host, snapshot, id)
+  else { return false }
+  let composing = editor.hasMarkedText()
+  if appOpenDialogsCount(host) > 0 {
+    guard isInsideOpenAppDialog(host, id, snapshot) else { return false }
+    if !composing && event.keyCode == 53 {
+      requestCloseTopmostAppDialog(host)
+      return true
+    }
+  }
+  let target = ExactSceneTarget(revision: snapshot.header.revision, node: id, generation: node.generation)
+  guard host.shortcutInput.postKey(host, session, target, snapshot, event, composing: composing)
+  else { return false }
+  host.editorKeys.delivered = event
+  host.take()
+  // A search handler owns Escape. Native cancellation can revert the draft before
+  // the worker returns its blur. The input method still owns marked text.
+  return (!composing && event.keyCode == 53) || window.firstResponder !== editor
+    || host.activeFocusedMacNodeId() != id
+}
+"#,
+        );
+    } else {
+        swift.push_str(
+            r#"struct MacEditorKeys { var delivered: NSEvent? { nil } }
+@inline(__always) func routeAppEditorKey(_ host: SessionView, _ window: NSWindow, _ event: NSEvent) -> Bool { false }
 "#,
         );
     }

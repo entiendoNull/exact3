@@ -261,6 +261,15 @@ int32_t exact_session_update_owner_with_keyboard(void *s, ExactContentOwnerId id
     g_owner_keyboard = keyboard;
     return exact_session_update_owner(s, id, sample);
 }
+static float g_min_left = -1, g_min_right = -1;
+float probe_min_left(void) { return g_min_left; }
+float probe_min_right(void) { return g_min_right; }
+int32_t exact_session_update_controller(void *s, ExactContentOwnerId id, const ExactOwnerSample *sample, float left, float right, const float *keyboard) {
+    g_min_left = left;
+    g_min_right = right;
+    g_owner_keyboard = keyboard ? *keyboard : -1;
+    return exact_session_update_owner(s, id, sample);
+}
 bool exact_session_viewport_cover(void *s) {
     (void)s;
     return g_cover;
@@ -323,6 +332,8 @@ void probe_cover(void);
 int probe_owner_calls(void);
 int probe_second_calls(void);
 float probe_owner_keyboard(void);
+float probe_min_left(void);
+float probe_min_right(void);
 ExactOwnerSample probe_owner(void);
 int probe_insets_calls(void);
 ExactViewportSample probe_last_sample(void);
@@ -431,6 +442,7 @@ final class ProbeScroll: UICollectionView {
   var indicatorWrites = 0
   override var contentInset: UIEdgeInsets { didSet { contentWrites += 1 } }
   override var verticalScrollIndicatorInsets: UIEdgeInsets { didSet { indicatorWrites += 1 } }
+  override var horizontalScrollIndicatorInsets: UIEdgeInsets { didSet { indicatorWrites += 1 } }
 }
 
 struct ProbeEntry {
@@ -454,18 +466,19 @@ struct ProbeSnapshot {
 @MainActor func sceneContentDidLayoutHook(_ view: SessionView, _ content: UIView) {
   if let c = content as? SceneContent { view.scheduleOwnerReport(c) }
 }
-@MainActor func refreshScrollTerms(_ view: SessionView) {
+@MainActor func refreshScrollTerms(_ view: SessionView, within owner: UIView? = nil) {
   view.refreshes += 1
-  view.applyReportedInsets()
+  view.applyReportedInsets(within: owner)
 }
 @MainActor func usesScrollPadding(_ view: SessionView) -> Bool { true }
 @MainActor func scrollPaddingHook(_ view: SessionView, _ revision: UInt64, _ node: UInt32) -> ExactScrollClearance? {
-  guard revision == 9 && node == 11 else { return nil }
+  guard revision == 9 && (node == 11 || node == 12) else { return nil }
   return ExactScrollClearance(padding: view.used ?? view.padding, credit: view.padding)
 }
 @MainActor func usesScrollTerms(_ view: SessionView) -> Bool { true }
 @MainActor func scrollTermsHook(_ view: SessionView, _ revision: UInt64, _ node: UInt32) -> ExactScrollTerms? {
-  revision == 9 && node == 11 ? view.terms : nil
+  view.queries.append(node)
+  return revision == 9 && (node == 11 || node == 12) ? view.terms : nil
 }
 
 final class SessionView: UIView {
@@ -490,6 +503,7 @@ final class SessionView: UIView {
   var viewportInsets = UIEdgeInsets.zero
   var viewportUpdatePending = false
   var contentRect: CGRect { bounds }
+  var queries: [UInt32] = []
   var refreshes = 0
   var takes = 0
   var refusals: [String] = []
@@ -549,6 +563,70 @@ struct FoldHostProbeMain {
       fputs("FAIL: \(msg)\n", stderr)
       exit(2)
     }
+  }
+
+  static func movingTitle() {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+    let page = UIViewController()
+    page.title = "Landmarks"
+    let content = SceneContent(frame: window.bounds)
+    page.view = content
+    let nav = UINavigationController(rootViewController: page)
+    nav.navigationBar.prefersLargeTitles = true
+    page.navigationItem.largeTitleDisplayMode = .always
+    let layout = ProbeLayout { _, environment in
+      NSCollectionLayoutSection.list(using: .init(appearance: .insetGrouped), layoutEnvironment: environment)
+    }
+    let list = ProbeScroll(frame: content.bounds, collectionViewLayout: layout)
+    list.register(UICollectionViewListCell.self, forCellWithReuseIdentifier: "row")
+    let rows = ProbeRows()
+    defer { withExtendedLifetime(rows) {} }
+    list.dataSource = rows
+    list.alwaysBounceVertical = true
+    list.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    content.addSubview(list)
+    page.setContentScrollView(list, for: .top)
+    window.rootViewController = nav
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let host = SessionView(frame: content.bounds)
+    host.snapshot?.header.revision = 9
+    host.views[11] = list
+    host.locateScrollInset(11, under: content)
+    func settle() {
+      window.layoutIfNeeded()
+      RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+      window.layoutIfNeeded()
+      list.layoutIfNeeded()
+    }
+    settle()
+    let top = list.adjustedContentInset.top
+    var heights: [CGFloat] = []
+    let initial = layout.invalidations
+    // Cross each title threshold and then set the settled position on
+    // its new inset basis. UIKit can change the offset during the crossing.
+    for offset: CGFloat in [-top, 12 - top, 24 - top, 180, 200, -top, -top] {
+      list.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
+      settle()
+      heights.append(nav.navigationBar.bounds.height)
+      let before = layout.invalidations
+      let writes = (list.contentWrites, list.indicatorWrites)
+      let origin = list.contentOffset
+      check(abs(list.adjustedContentInset.top - content.safeAreaInsets.top) < 0.5,
+        "native list did not clear the title")
+      host.terms.overlap.top = Float(content.safeAreaInsets.top)
+      host.reportContentOwner(content, rect: content.bounds, node: 7, generation: 2,
+        session: host.session!)
+      list.layoutIfNeeded()
+      print("large title: bar \(heights.last!), safe \(content.safeAreaInsets.top), offset \(origin.y), native invalidations \(before - initial), added \(layout.invalidations - before)")
+      check(before == layout.invalidations && writes == (list.contentWrites, list.indicatorWrites)
+          && origin == list.contentOffset, "writer disturbed native large title adjustment")
+    }
+    check(host.queries == Array(repeating: 11, count: heights.count), "missed the live navigation scroller")
+    check(heights.min()! < heights[0] && abs(heights.last! - heights[0]) < 0.5,
+      "large title did not collapse and expand")
+    check(abs(list.contentOffset.y + list.adjustedContentInset.top) < 0.5,
+      "did not return to the first row")
   }
 
   static func main() {
@@ -786,6 +864,14 @@ struct FoldHostProbeMain {
     let owner = probe_owner()
     check(owner.cover == 0 && owner.width == 390 && owner.height == 844, "owner allocation")
     check(owner.safe_area.top == 106 && owner.safe_area.bottom == 34 && owner.safe_area.left == 20 && owner.safe_area.right == 10, "owner edges")
+    let minimum = controller.systemMinimumLayoutMargins
+    let rtl = content.effectiveUserInterfaceLayoutDirection == .rightToLeft
+    check(probe_min_left() == Float(rtl ? minimum.trailing : minimum.leading) &&
+      probe_min_right() == Float(rtl ? minimum.leading : minimum.trailing), "controller minimums")
+    controller.viewRespectsSystemMinimumLayoutMargins = false
+    content.layoutMarginsDidChange()
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+    check(probe_min_left() == 0 && probe_min_right() == 0, "explicit zero minimums")
     let beforeBurst = probe_owner_calls()
     let beforeTakes = view.takes
     for i in 0..<8 {
@@ -1035,22 +1121,58 @@ struct FoldHostProbeMain {
     port.contentOffset.y = 120
     view.views[11] = port
     view.snapshot?.header.revision = 9
-    view.locateScrollInset(11, under: view)
+    let group = UIView(frame: content.bounds)
+    content.addSubview(group)
+    group.addSubview(port)
+    view.locateScrollInset(11, under: group)
+    let neighbor = UIScrollView(frame: port.frame)
+    neighbor.contentSize = port.contentSize
+    neighbor.contentOffset.y = 90
+    view.addSubview(other)
+    other.addSubview(neighbor)
+    view.views[12] = neighbor
+    view.locateScrollInset(12, under: other)
+    content.layoutIfNeeded()
     probe_cover()
     content.host = view
     view.snapshot?.generation = 2
     let beforeOwner = view.takes
     for top: Float in [106, 47, 0] {
       let beforeRefresh = view.refreshes
+      view.queries.removeAll()
       view.terms.overlap.top = top
       content.layoutSubviews()
       content.safeAreaInsetsDidChange()
       RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
       check(view.refreshes == beforeRefresh + 1, "idle owner repeated the scroll pass")
+      print("scroll queries per local callback: \(view.queries.sorted())")
+      check(view.queries == [11], "local callback read unrelated scrolls: \(view.queries.sorted())")
+      check(neighbor.contentInset == .zero && neighbor.verticalScrollIndicatorInsets == .zero
+          && neighbor.contentOffset.y == 90, "one controller moved another controller's rows")
       check(view.takes == beforeOwner && probe_owner().cover == 1, "unexpected cover revision")
       check(port.contentInset.top == CGFloat(top), "idle owner left stale content")
       check(port.verticalScrollIndicatorInsets.top == CGFloat(top), "idle owner left stale indicators")
     }
+    // Reparent an ancestor without remounting the scroll view. The next
+    // report must use the live view tree even when the scene is unchanged.
+    other.addSubview(group)
+    view.queries.removeAll()
+    content.layoutSubviews()
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+    check(view.queries.isEmpty, "moved group still belonged to its old controller")
+    check(view.scrollInsets.mounted[12] == true, "local pass cleared another pane's mount")
+    view.terms.overlap.top = 47
+    view.applyReportedInsets()
+    check(view.scrollInsets.mounted.isEmpty, "window pass left pending mounts")
+    check(view.queries.sorted() == [11, 12], "window refresh missed a pane")
+    check(neighbor.contentInset.top == 47 && port.contentInset.top == 47,
+      "window refresh missed a moved group")
+    view.terms.overlap.top = 0
+    view.applyReportedInsets()
+    view.retireScrollInset(12, neighbor, keepingDisplay: false)
+    view.views[12] = nil
+    port.removeFromSuperview()
+    other.removeFromSuperview()
     content.host = nil
     let embedded = SessionView(frame: CGRect(x:0, y:59, width:390, height:751))
     kbHost.addSubview(embedded)
@@ -1091,6 +1213,7 @@ struct FoldHostProbeMain {
       && port.contentOffset.y == 900, "guarded pop changed the outgoing list before detachment")
     check(view.scrollInsets.applied.isEmpty && view.scrollInsets.routes.isEmpty,
       "outgoing list left a contribution on a reusable id")
+    movingTitle()
     FoldHost.detach(from: view)
     print("S1_FOLD_HOST_SIM_PASSED")
     exit(0)

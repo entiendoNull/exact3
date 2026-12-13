@@ -24,6 +24,7 @@ class SceneBoxView: NSView {
   private var paintMaskLayer: CAShapeLayer?
   var isHoveringNode: Bool = false
   var listensHover: Bool = false
+  var pointerTarget = MacPointerTarget()
   var listensKey: Bool = false
   var listensContextMenu = false
   var hitSlop: NSEdgeInsets = NSEdgeInsets()
@@ -47,7 +48,7 @@ class SceneBoxView: NSView {
   override var mouseDownCanMoveWindow: Bool {
     var cur: NSView? = self
     while let box = cur as? SceneBoxView {
-      if box.isPressable && !box.isDisabled { return false }
+      if (box.isPressable || box.pointerTarget.listens) && !box.isDisabled { return false }
       cur = box.superview
     }
     return true
@@ -70,6 +71,7 @@ class SceneBoxView: NSView {
     isFocusableNode = false
     isHoveringNode = false
     listensHover = false
+    pointerTarget = MacPointerTarget()
     listensKey = false
     listensContextMenu = false
     hitSlop = NSEdgeInsets()
@@ -545,7 +547,8 @@ class SceneBoxView: NSView {
       }
     }
     guard !maskClipped, !pointerEventsNone, expandedHitBounds.contains(local),
-      isPressable || listensHover || (listensContextMenu && appContextClick(self)), !isDisabled
+      isPressable || listensHover || pointerTarget.hits
+        || (listensContextMenu && appContextClick(self)), !isDisabled
     else { return nil }
     return self
   }
@@ -638,17 +641,20 @@ class SceneControlView: SceneBoxView {
     }
   }
 
+  func setPressed(_ value: Bool) {
+    pressed = value
+    needsDisplay = true
+  }
+
   override func mouseDown(with event: NSEvent) {
     guard !isDisabled && !pointerEventsNone else { return }
     enclosingSessionView()?.flushPendingFocusOut()
-    pressed = true
-    needsDisplay = true
+    setPressed(true)
   }
 
   override func mouseUp(with event: NSEvent) {
     let wasPressed = pressed
-    pressed = false
-    needsDisplay = true
+    setPressed(false)
     guard wasPressed, !isDisabled, !pointerEventsNone else { return }
     let local = convert(event.locationInWindow, from: nil)
     if expandedHitBounds.contains(local) {

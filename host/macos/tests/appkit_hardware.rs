@@ -1375,7 +1375,11 @@ fn build_window_fixture(
         "Controls",
         "Input",
     ] {
-        compile.arg(host.join(format!("{source}.swift")));
+        if live && source == "Input" {
+            compile.arg(mail::live_input(&root));
+        } else {
+            compile.arg(host.join(format!("{source}.swift")));
+        }
     }
     let menus = selected.dialogs || selected.menus || selected.shortcuts || selected.context_menus;
     let chrome = selected.nav_chrome

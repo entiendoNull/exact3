@@ -85,6 +85,8 @@ pub mod ibex_carrier;
 mod image_sizes;
 #[cfg(not(exact_core_no_std))]
 pub use image_sizes::{ImageNodeRow, VectorNodeRow};
+#[cfg(not(exact_core_no_std))]
+mod host_commands;
 mod input;
 mod journal;
 #[cfg(not(exact_core_no_std))]
@@ -228,7 +230,7 @@ pub struct CoreEngine<
 
 pub use data::SurfaceMessage;
 #[cfg(not(exact_core_no_std))]
-pub use state::HostCommand;
+pub use state::{HostCommand, RevealPosition};
 
 /// Opt-in virtualized list row-pair matcher callback (`LLP 1251.000`, P9).
 /// Installed only by Apple list constructors so `CoreEngine` never statically references
@@ -1065,6 +1067,12 @@ where
     }
 
     fn take_revision(&mut self) -> Result<Option<Revision>, String> {
+        // A timer or a data reply can request a distant row without changing
+        // any visible state. Mount it before testing whether a scene is due.
+        #[cfg(all(exact_host_appkit, not(exact_core_no_std)))]
+        if !self.view.status.in_flight() {
+            self.collect_host_commands();
+        }
         #[cfg(all(exact_native, not(exact_core_no_std)))]
         let dialog_ready = self.has_pending_dialog_commands() && !self.view.status.in_flight();
         #[cfg(not(all(exact_native, not(exact_core_no_std))))]

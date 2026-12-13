@@ -183,6 +183,12 @@ impl CapturedInputs {
         );
         emit(
             navigation,
+            "update_controller",
+            "int32_t",
+            "void *, ExactContentOwnerId, const ExactOwnerSample *, float, float, const float *",
+        );
+        emit(
+            navigation,
             "set_modal_bounds",
             "int32_t",
             "void *, uint32_t, float, float",
@@ -1456,6 +1462,7 @@ mod turn_record_selection {
             "exact_session_set_modal_bounds",
             "exact_session_update_owner",
             "exact_session_update_owner_with_keyboard",
+            "exact_session_update_controller",
             "exact_session_scroll_terms",
             "exact_session_scroll_padding",
             "exact_session_scroll_clearance",

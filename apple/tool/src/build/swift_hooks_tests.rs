@@ -641,6 +641,11 @@ component App
         );
         assert_eq!(out.contains("scheduleOwnerReport"), enabled, "{attribute}");
         assert_eq!(
+            out.contains("view.applyReportedInsets(within: owner)"),
+            enabled,
+            "{attribute}"
+        );
+        assert_eq!(
             out.contains("exact_session_scroll_terms"),
             enabled,
             "{attribute}"

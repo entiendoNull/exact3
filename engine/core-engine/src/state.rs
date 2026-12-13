@@ -19,7 +19,7 @@ pub(super) struct BoxedEnv {
 /// A field name becomes a node only after the turn has projected its scene.
 #[cfg(not(exact_core_no_std))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HostCommand<Id = u32> {
+pub enum HostCommand<Id = u32, Target = u32> {
     SetScheme(u8),
     Focus(Id),
     Blur,
@@ -27,10 +27,24 @@ pub enum HostCommand<Id = u32> {
     HideWindow,
     SetWindowOpacity(u32),
     ExitFullscreen,
+    Reveal(Target, RevealPosition),
 }
 
 #[cfg(not(exact_core_no_std))]
-pub(super) type PendingHostCommand = HostCommand<String>;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RevealPosition {
+    Align { block: u8, inline: u8, smooth: bool },
+    Offset(u32),
+}
+
+#[cfg(not(exact_core_no_std))]
+pub(super) enum RevealTarget {
+    Element(String),
+    Row(exact_core::SlotId),
+}
+
+#[cfg(not(exact_core_no_std))]
+pub(super) type PendingHostCommand = HostCommand<String, RevealTarget>;
 
 /// Viewport constraints, split geometry, window identity, and outbound window/surface queues.
 pub(super) struct WindowState {

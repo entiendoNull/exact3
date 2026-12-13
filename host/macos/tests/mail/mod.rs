@@ -176,6 +176,11 @@ fn exercise_scroll_actions(worker: bool) {
   state moves = 0
   state position = "-"
   state page = "-"
+  state selected = 50
+  action step(keyName: string)
+    let next = selected + (keyName == "j" ? 1 : -1)
+    selected = next
+    scrollIntoView("inbox", `r${next}`, block="nearest", behavior="instant")
   action started
     starts = starts + 1
   action more(batch: number)
@@ -183,19 +188,44 @@ fn exercise_scroll_actions(worker: bool) {
   action moved(label: string, x: number, y: number, e: ScrollEvent)
     moves = moves + 1
     position = `${label}:${x}:${y}:${e.firstVisibleKey ?? "-"}:${e.firstVisibleOffset}`
+  action seek(rowId: string, place: number)
+    if place == 0
+      scrollIntoView("inbox", rowId, block="nearest", behavior="instant")
+    if place == 1
+      scrollIntoView("inbox", rowId, block="center")
+    if place == 2
+      scrollIntoView("inbox", rowId, block="end")
+    if place == 3
+      scrollIntoView("inbox", rowId, offset=9)
+    if place == 4
+      scrollIntoView("inbox", rowId, offset=-7)
+  action reveal
+    scrollIntoView("page-end", inline="end")
   action paged(x: number, y: number, e: ScrollEvent)
     page = `${x}:${y}:${e.scrollLeft}:${e.scrollWidth}:${e.clientWidth}`
   view
-    column width="100%" height="100%"
+    column width="100%" height="100%" keydown=step
       text `${starts}:${count}:${moves}:${position}` testId="status"
-      list virtualized=true listStyle="none" width=320 height=200 estimated-item-height=40 testId="rows" reach-margin="0px" reachstart=started reachend=more(10) scroll=moved("row")
+      list id="inbox" virtualized=true listStyle="none" width=320 height=200 estimated-item-height=40 testId="rows" reach-margin="0px" reachstart=started reachend=more(10) scroll=moved("row")
         for i in range(count) key=`r${i}`
           row width="100%" height=40
             text `Row ${i}` testId=`item-${i}`
+      text `${selected}` testId="selection"
       text page testId="page"
       scroll width=240 height=60 overflow-x="auto" overflow-y="hidden" scroll=paged testId="strip"
         row width=720 height=40 flex-shrink=0
-          text "Pages"
+          text "Pages" width=680
+          column id="page-end" width=40 height=40
+      row
+        button "End" press=seek("r65", 2) testId="end"
+        button "Center" press=seek("r33", 1) testId="center"
+        button "Visible" press=seek("r34", 0) testId="visible"
+        button "Before" press=seek("r12", 0) testId="before"
+        button "After" press=seek("r28", 0) testId="after"
+        button "Anchor" press=seek("r50", 3) testId="anchor"
+        button "Earlier" press=seek("r50", 4) testId="earlier"
+        button "Missing" press=seek("absent", 2) testId="missing"
+        button "Reveal" press=reveal testId="reveal"
 "#,
     ).unwrap();
     fs::write(
@@ -328,6 +358,27 @@ fn exercise_keys(worker: bool) {
     );
 }
 
+#[test]
+#[ignore = "drag a narrow divider with a worker list open"]
+fn list_pointer_on_appkit() {
+    exercise_pointer(true);
+}
+
+#[test]
+#[ignore = "drag a narrow divider with a direct list open"]
+fn list_pointer_on_main() {
+    exercise_pointer(false);
+}
+
+fn exercise_pointer(worker: bool) {
+    exercise_list_fixture(
+        worker,
+        "Pointer",
+        include_str!("pointer.contract"),
+        include_str!("PointerWindow.swift"),
+    );
+}
+
 fn exercise_list_fixture(worker: bool, case: &str, contract: &str, fixture: &str) {
     let name = format!("List{case}");
     let app = tempfile::tempdir().unwrap();
@@ -429,8 +480,8 @@ fn exercise_mail(ibex: bool) {
     let actions = &report["actions"];
     if worker {
         // Most one-row advances stay inside the already mounted band.
-        let follow = actions["follow_posted"]["n"].as_u64().unwrap_or(0);
-        let quiet = actions["follow_quiet"]["n"].as_u64().unwrap_or(0);
+        let follow = report["follow_posted"].as_u64().unwrap();
+        let quiet = report["follow_quiet"].as_u64().unwrap();
         assert!(follow < quiet, "{follow} follow reports, {quiet} quiet");
         let scroll = report["scroll_posted"].as_u64().unwrap();
         assert!((1..120).contains(&scroll), "{scroll} reports for 240 steps");
@@ -477,6 +528,20 @@ static inline bool mailSessionSettled(void *session) {
     };
     fs::write(&bridge, format!("#include \"Bridge.h\"\n{query}\n")).unwrap();
     bridge
+}
+
+// Keep the selected window event override in the path for live input.
+pub(super) fn live_input(root: &Path) -> PathBuf {
+    let input = root.join("Input.swift");
+    let source = include_str!("../../swift/Input.swift");
+    let base = "class ExactWindow: NSWindow";
+    assert_eq!(source.matches(base).count(), 1);
+    fs::write(
+        &input,
+        source.replace(base, "class ExactWindow: MailWheelWindow"),
+    )
+    .unwrap();
+    input
 }
 
 // The opt-in replay and trackpad tests use a foreground NSWindow.

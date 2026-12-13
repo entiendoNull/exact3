@@ -28,6 +28,44 @@ pub(super) fn parse_core_gesture_commit(
         NativeEvent::SwipeLeft => value.is_empty().then(|| (EventKind::Swipeleft, Vec::new())),
         NativeEvent::DoubleTap => value.is_empty().then(|| (EventKind::Dblclick, Vec::new())),
         NativeEvent::LongPress => value.is_empty().then(|| (EventKind::Longpress, Vec::new())),
+        #[cfg(exact_host_appkit)]
+        NativeEvent::PointerDown | NativeEvent::PointerMove | NativeEvent::PointerUp => {
+            let nums = parse_n(value, 7)?;
+            let [x, y, client_x, client_y, pressure, buttons, flags] = nums[..] else {
+                return None;
+            };
+            if !nums[..4].iter().copied().all(pixel)
+                || !(0.0..=1.0).contains(&pressure)
+                || !(0.0..=15.0).contains(&flags)
+                || flags.fract() != 0.0
+                || (buttons != 0.0 && buttons != 1.0)
+            {
+                return None;
+            }
+            let (event, button) = match kind {
+                NativeEvent::PointerDown if buttons == 1.0 => (EventKind::Pointerdown, 0.0),
+                NativeEvent::PointerMove => (EventKind::Pointermove, -1.0),
+                NativeEvent::PointerUp if buttons == 0.0 => (EventKind::Pointerup, 0.0),
+                _ => return None,
+            };
+            let modifier = |mask: u8| Value::Bool(flags as u8 & mask != 0);
+            let record = Value::record(vec![
+                Value::Number(x),
+                Value::Number(y),
+                Value::Number(button),
+                Value::Number(buttons),
+                Value::Number(pressure),
+                Value::str("mouse"),
+                Value::Number(1.0),
+                Value::Number(client_x),
+                Value::Number(client_y),
+                modifier(1),
+                modifier(2),
+                modifier(4),
+                modifier(8),
+            ]);
+            Some((event, vec![record]))
+        }
         NativeEvent::PanRelease => {
             let nums = parse_n(value, 2)?;
             Some((
@@ -84,6 +122,22 @@ pub(super) fn parse_core_gesture_commit(
 mod tests {
     use super::*;
     use exact_scene::NativeEvent;
+
+    #[test]
+    #[cfg(exact_host_appkit)]
+    fn pointer_records_refuse_invalid_edges_and_coordinates() {
+        use NativeEvent::{PointerDown, PointerMove, PointerUp};
+        for (kind, payload) in [
+            (PointerDown, "3,4,5,6,0,0,0"),
+            (PointerUp, "3,4,5,6,0,1,0"),
+            (PointerMove, "NaN,4,5,6,0,1,0"),
+            (PointerMove, "3,4,5,6,1.5,1,0"),
+            (PointerMove, "3,4,5,6,0,1,16"),
+        ] {
+            assert!(parse_core_gesture_commit(kind, payload).is_none());
+        }
+        assert!(parse_core_gesture_commit(PointerMove, "-120,4,5,6,0.5,1,3").is_some());
+    }
 
     #[test]
     fn gesture_commit_core_parser_validates_domains_and_bounds() {

@@ -22,6 +22,7 @@ pub(crate) enum Helper {
     RangeLimit,
     Time,
     Sort,
+    EscapeHtml,
     StringExtent,
     CheckedConcat,
     CheckedText,
@@ -32,7 +33,7 @@ pub(crate) enum Helper {
 }
 
 impl Helper {
-    pub(crate) const ALL: [Self; 16] = [
+    pub(crate) const ALL: [Self; 17] = [
         Self::Equal,
         Self::Slice,
         Self::Number,
@@ -42,6 +43,7 @@ impl Helper {
         Self::RangeLimit,
         Self::Time,
         Self::Sort,
+        Self::EscapeHtml,
         Self::StringExtent,
         Self::CheckedConcat,
         Self::CheckedText,
@@ -72,6 +74,14 @@ impl Helper {
 
             Self::Time => "const $time=(t,o,s)=>{const w=Math.trunc(t)+o*6e4;if(!isFinite(w)||Math.abs(o)>1080||w<-621355968e5||w>2534023007999.99e2)return'';const m=Math.floor((w%864e5+864e5)%864e5/6e4),h=m/60|0,d=h%12||12;return(s=='2-digit'&&d<10?'0':'')+d+':'+String(m%60).padStart(2,'0')+(h<12?' AM':' PM')};",
             Self::Sort => "const $sort=(a,k,d)=>{const c=(x,y)=>(x=x!==x?0:x,y=y!==y?0:y,x<y?-1:x>y?1:0);return a.map((_,i)=>i).sort((i,j)=>d?c(k[j],k[i]):c(k[i],k[j])).map(i=>a[i])};",
+            Self::EscapeHtml => concat!(
+                r#"const $entities={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};"#,
+                "const $escapeHtml=s=>{if(s.length*6>$htmlLimit){",
+                "let bytes=0;for(const c of s){const n=c.codePointAt(0);",
+                "bytes+=$entities[c]?.length??(n<128?1:n<2048?2:n<65536?3:4);",
+                "if(bytes>$htmlLimit)throw Error('StringTooLong')}}",
+                r#"return s.replace(/[&<>"']/g,c=>$entities[c])};"#,
+            ),
             Self::StringExtent => concat_limit(),
             Self::CheckedConcat => "const $concat=(a,b,limit)=>{if(!$fits(a,b,limit))throw Error('StringTooLong');return a+b};",
             Self::CheckedText => "const $checkedText=(v,limit)=>{if(!$fits(v,'',limit))throw Error('StringTooLong');return v};",
@@ -106,12 +116,13 @@ pub(crate) fn function_helper(f: Stdlib) -> Option<Helper> {
         Stdlib::Range => Some(Helper::Range),
         Stdlib::FormatTime => Some(Helper::Time),
         Stdlib::SortBy => Some(Helper::Sort),
+        Stdlib::EscapeHtml => Some(Helper::EscapeHtml),
         _ => None,
     }
 }
 
 #[derive(Clone, Copy, Default)]
-pub(crate) struct Helpers(u16);
+pub(crate) struct Helpers(u32);
 
 impl Helpers {
     pub(crate) fn with(self, helper: Helper) -> Self {
@@ -151,6 +162,11 @@ impl Helpers {
                     RangeLimit.source(),
                 )),
                 RangeLimit => (),
+                EscapeHtml => definitions.push_str(&format!(
+                    "const $htmlLimit={};{}",
+                    exact_plan::strings::MAX_STRING,
+                    EscapeHtml.source(),
+                )),
                 Equal if has_equality => (),
                 Number if development => {
                     definitions.push_str(&crate::turn_work::number(Number.source())?)

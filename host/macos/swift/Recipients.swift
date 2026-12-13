@@ -150,8 +150,7 @@ final class SceneRecipientField: NSTokenField, NSTokenFieldDelegate, MacDraftEdi
   func controlTextDidEndEditing(_ notification: Notification) {
     if let editor, editor.hasMarkedText() {
       writing = true
-      editor.inputContext?.discardMarkedText()
-      if editor.hasMarkedText() { editor.unmarkText() }
+      editor.finishMacComposition()
       writing = false
     }
     if let deferredValue {

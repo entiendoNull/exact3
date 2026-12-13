@@ -130,6 +130,7 @@ pub(crate) const fn function(f: Stdlib) -> Disposition {
         F::Sum => Lowered("{0}.reduce((s,x)=>s+x,0)"),
         F::First => Lowered("({0}[0]??null)"),
         F::At => Lowered("({0}.at({1})??null)"),
+        F::EscapeHtml => Lowered("$escapeHtml({0})"),
         F::ReplaceAll => Lowered("{0}.replaceAll({1},{2}).toWellFormed()"),
         F::Split => Lowered("{0}.split({1}).map(p=>p.toWellFormed())"),
         F::Slice => Lowered("$slice({0},{1},{2})"),

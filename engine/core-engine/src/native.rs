@@ -1006,7 +1006,7 @@ pub(super) fn record_colour_scope(
     node: u32,
     paint: Option<&exact_core_plan::paint::PaintInputs<'_>>,
 ) {
-    use exact_core_plan::paint::AccentColor;
+    use exact_core_plan::paint::ScopeColor;
     use exact_scene::{ColourScope, ScopeAccent, ScopeScheme};
     let Some(paint) = paint else {
         return;
@@ -1016,15 +1016,29 @@ pub(super) fn record_colour_scope(
         Some(2) => ScopeScheme::Dark,
         _ => ScopeScheme::Inherit,
     };
-    let (accent, light, dark) = match paint.accent_color {
-        Some(AccentColor::Auto) => (ScopeAccent::Auto, 0, 0),
-        Some(AccentColor::Pair([l, d])) => (ScopeAccent::Rgba, l, d),
-        Some(AccentColor::Inherit) | None => (ScopeAccent::Inherit, 0, 0),
+    let resolve = |color| match color {
+        Some(ScopeColor::Auto) => (ScopeAccent::Auto, 0, 0),
+        Some(ScopeColor::Pair([l, d])) => (ScopeAccent::Rgba, l, d),
+        Some(ScopeColor::Inherit) | None => (ScopeAccent::Inherit, 0, 0),
     };
-    if scheme != ScopeScheme::Inherit || accent != ScopeAccent::Inherit {
+    let (accent, light, dark) = resolve(paint.accent_color);
+    let (caret, caret_light, caret_dark) = resolve(paint.caret_color);
+    if scheme != ScopeScheme::Inherit
+        || accent != ScopeAccent::Inherit
+        || caret != ScopeAccent::Inherit
+    {
         side(
             sides,
-            ColourScope::new(node, scheme as u32, accent as u32, light, dark),
+            ColourScope::new(
+                node,
+                scheme as u32,
+                accent as u32,
+                light,
+                dark,
+                caret as u32,
+                caret_light,
+                caret_dark,
+            ),
         );
     }
 }

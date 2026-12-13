@@ -628,3 +628,25 @@ fn a_product_carries_an_answer_for_each_column_and_refuses_what_it_cannot() {
         assert!(dynamic.admit(&plan).unwrap().missing.is_empty());
     }
 }
+
+#[test]
+fn transfer_html_is_linked_only_for_a_string_call() {
+    let source = r#"component App:
+  state name = "Bay"
+  view:
+    text `<p>${escapeHtml(name)}</p><img alt="${escapeHtml(name)}">`
+"#;
+    let plan = contract::compile(source).unwrap();
+    let unchanged = contract::compile(&source.replace("escapeHtml(name)", "name")).unwrap();
+    for native in [true, false] {
+        let links = |plan| exact_core_link::emit_native(plan, false, false, native, false).unwrap();
+        assert!(links(&plan).contains("calls::escape_html"));
+        assert!(!links(&unchanged).contains("calls::escape_html"));
+    }
+    for bad in ["escapeHtml(1)", "escapeHtml()", "escapeHtml(name, name)"] {
+        assert!(
+            contract::compile(&source.replace("escapeHtml(name)", bad)).is_err(),
+            "{bad}"
+        );
+    }
+}

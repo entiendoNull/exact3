@@ -77,17 +77,26 @@ extension SessionView {
       safe_area: ExactSafeAreaInsets(
         top: Float(safe.top), right: Float(safe.right), bottom: Float(safe.bottom),
         left: Float(safe.left)), cover: cover ? 1 : 0)
+    guard let controller = content.next as? UIViewController, controller.viewIfLoaded === content
+    else { return }
+    // The root view’s layout margins already include safe-area clearance.
+    let minimum =
+      controller.viewRespectsSystemMinimumLayoutMargins
+      ? controller.systemMinimumLayoutMargins : .zero
+    let rtl = content.effectiveUserInterfaceLayoutDirection == .rightToLeft
+    let left = Float(rtl ? minimum.trailing : minimum.leading)
+    let right = Float(rtl ? minimum.leading : minimum.trailing)
     let result: Int32
     if usesOwnerKeyboard(self) {
-      let depth = self.ownerKeyboardDepth(content)
-      result = exact_session_update_owner_with_keyboard(session, id, &report, Float(depth))
+      var depth = Float(self.ownerKeyboardDepth(content))
+      result = exact_session_update_controller(session, id, &report, left, right, &depth)
     } else {
-      result = exact_session_update_owner(session, id, &report)
+      result = exact_session_update_controller(session, id, &report, left, right, nil)
     }
     if result < 0 { self.refuse(self.sessionError()) }
     if result > 0 { self.take() }
     // Cover can change only the inset terms, with no new scene to take.
-    if result == 0 { refreshScrollTerms(self) }
+    if result == 0 { refreshScrollTerms(self, within: content) }
   }
 }
 

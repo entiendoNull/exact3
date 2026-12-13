@@ -219,6 +219,7 @@ grow = [
   [45, "Publish independent keyboard outlines and track the pressed cursor on opted-in world canvases"],
   [333, "Deliver typed events in order and format a selected live reply with the shared reader (LLP 1016.000 D2 and LLP 1264.002 D4)."],
   [69, "Deliver photo geometry and release to the handle, present on its own ancestor and publish the browser platform fact (LLP 1241)."],
+  [31, "Select the bounded HTML escape helper for resource expressions and scalar interactions (LLP 1263.003 D1)."],
 ]
 
 [[piece]]
@@ -615,6 +616,10 @@ grow = [
   [96, "Compose the selected system symbol colors with UIKit image and button faces (LLP 1258.003 D1)."],
   [4, "Keep the symbol palette on the inner image across safe-area extension remounts (LLP 1263.001 D2)."],
   [-1, "Share image hook selection for dynamic and resident products (LLP 1258.003 D1)."],
+  [6, "Limit scroll term queries to the reporting UIKit content view when a pane changes without a new scene (LLP 1245.000 S3)."],
+  [5, "Read the cursor name from a native pointer target (LLP 1172.023.000 R3)."],
+  [11, "Encode Mac scroll alignment and signed row offsets in the ordered command stream (LLP 1258.001 D3)."],
+  [77, "Report physical controller minimum margins with the existing owner geometry (LLP 1245.000 S3)."],
 ]
 
 [[piece]]
@@ -921,6 +926,15 @@ grow = [
   [10, "Publish the computed Mac field appearance and retain text area content insets (LLP 1190 C4 and LLP 1172.023.000 R3)."],
   [102, "Retain ordered symbol palettes and foreground roles through linked paint and both image paths (LLP 1258.003 D1)."],
   [8, "Distinguish resolved palette overrides from unsupported profile choices (LLP 1258.003 D1)."],
+  [45, "Admit Mac caret paint and publish the inherited colour scope with explicit auto (LLP 1190 C7 and LLP 1172.023.000 R3)."],
+  [44, "Escape transfer text and quoted attributes with bounded output in the evaluator (LLP 1263.003 D1)."],
+  [60, "Dispatch captured Mac keys in one shown turn and bound native records before decode and queue admission (LLP 1190 C10)."],
+  [132, "Publish Mac pointer targets and dispatch typed pointer events to live handlers (LLP 1190 C10)."],
+  [36, "Emit the returned literal inset of a mixed scalar padding choice in product styles (LLP 1245.000 S3)."],
+  [136, "Resolve Mac element and keyed row requests against the published scene and materialize distant list rows (LLP 1190 C10)."],
+  [77, "Resolve inset card margins from the nearest reported pane in both style paths (LLP 1245.000 S3)."],
+  [7, "Resolve the first headerless section at the reporting controller’s list origin (LLP 1245.000 S3)."],
+  [4, "Collect timed Mac scroll requests before deciding whether to publish the list (LLP 1190 C10)."],
 ]
 
 [[piece]]
@@ -1815,6 +1829,8 @@ grow = [
   [3, "Expose the acknowledged revision for live scroll input (LLP 1250.001 D3)."],
   [43, "Preserve decimal ratios and carry the measured horizontal range (LLP 1186 §1.2)."],
   [52, "Resolve checked length ramps through the existing body-size reader (LLP 1190)."],
+  [6, "Represent a controller minimum margin and its fallback (LLP 1245.000 S3)."],
+  [4, "Admit the controller margin operand for the default first-section top (LLP 1245.000 S3)."],
 ]
 
 [[piece]]
@@ -2203,6 +2219,14 @@ grow = [
   [78, "Lay out AppKit input cells, editors and text area prompts in the authored content box (LLP 1253.000 D3)."],
   [27, "Apply the native symbol configuration to AppKit cells and images (LLP 1258.003 D1)."],
   [19, "Rasterize in the mounted appearance and coalesce unchanged symbol measurements (LLP 1258.003 D1)."],
+  [51, "Apply scoped insertion point colours to the active Mac editor and reset the shared editor on focus (LLP 1253.000 D3)."],
+  [28, "Finish marked text before a Mac command and deliver the final multiline edit before blur (LLP 1252 D3 and LLP 1253.000 D3)."],
+  [71, "Restore Mac list keys at launch and deliver focused editor keys alongside native typing (LLP 1253.000 D2 and LLP 1258.001 D2.1)."],
+  [28, "Select native key capture and route focused editor input through the panel that owns it (LLP 1253.000 D2)."],
+  [265, "Capture Mac divider and button drags and deliver the last motion before release (LLP 1252 D3)."],
+  [7, "Keep disjoint mail rows with clipped images and hover actions in place during live scrolling (LLP 1252 §11)."],
+  [80, "Reveal elements and keyed list rows using the actual AppKit clip bounds (LLP 1252 D3)."],
+  [28, "Settle immediate keyboard reveals after quiet movement without delaying scroll callbacks (LLP 1252 D3)."],
 ]
 
 [[piece]]

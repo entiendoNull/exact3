@@ -15,6 +15,7 @@ final class SessionView: NSView {
   var fieldFocus: (node: UInt32, generation: UInt32, ending: Bool)?
   var hoveredNode: UInt32?
   var currentCursor: NSCursor = .arrow
+  let pointerInput = MacPointerInput()
   var scrollReportsStorage: AnyObject?
   var recipientHistoryStorage: AnyObject?
   var transportStorage: AnyObject?
@@ -45,9 +46,13 @@ final class SessionView: NSView {
   let isPrimaryWindow: Bool
   let rootedWindow: Bool
   var keyListeners = MacKeyListeners()
+  var editorKeys = MacEditorKeys()
   var isWindowKey = false {
     didSet {
-      if !isWindowKey { shortcutInput.cancel() }
+      if !isWindowKey {
+        shortcutInput.cancel()
+        pointerInput.end(self)
+      }
       if isWindowKey && !oldValue { prepareMacShortcutEditor(self) }
       if oldValue != isWindowKey { publishWindowPage(self) }
     }
@@ -104,6 +109,7 @@ final class SessionView: NSView {
 
   func teardownForTermination() {
     shortcutInput.cancel()
+    pointerInput.cancel()
     retireMacStatusItems(self)
     cancelAppScrollReports(self)
     recipientHistoryStorage = nil
@@ -130,7 +136,12 @@ final class SessionView: NSView {
     localEventMonitor = NSEvent.addLocalMonitorForEvents(
       matching: [.keyDown, .leftMouseDown, .rightMouseDown]
     ) { [weak self] event in
-      self?.flushPendingFocusOut()
+      guard let self else { return event }
+      flushPendingFocusOut()
+      // Popovers and sheets can use a window supplied by AppKit.
+      if let owner = event.window, owner !== window, routeAppEditorKey(self, owner, event) {
+        return nil
+      }
       return event
     }
   }
@@ -373,6 +384,8 @@ final class SessionView: NSView {
         window?.appearance = nextAp
         self.appearance = nextAp
         refreshAllAppearances()
+      case 16..<48, Float.leastNormalMagnitude.bitPattern...:
+        revealMacTarget(self, arg, kind)
       case 2:
         focusMacNodeById(arg, notifyEngine: true)
       case 3:

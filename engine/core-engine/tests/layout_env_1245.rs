@@ -1249,6 +1249,8 @@ fn duo_fold_tab_keeps_the_selected_detail_through_close_and_reopen() {
     }
 }
 
+#[path = "layout_env_1245/grouped.rs"]
+mod grouped;
 #[path = "layout_env_1245/owners.rs"]
 mod owners;
 

@@ -23,12 +23,12 @@ struct AppShortcutInput {
 
   @MainActor mutating func postKey(
     _ host: SessionView, _ session: UnsafeMutableRawPointer, _ target: ExactSceneTarget,
-    _ snapshot: Snapshot, _ event: NSEvent
+    _ snapshot: Snapshot, _ event: NSEvent, composing: Bool = false
   ) -> Bool {
     let ordered = host.isWindowKey && macInputWindow(host) === host.window
     if ordered && hold(event, session) { return true }
     next &+= 1
-    let payload = macKeyboardPayload(event, composing: false)
+    let payload = macKeyboardPayload(event, composing: composing)
     guard postAppNativeEventWithRequest(session, target, 6, ordered ? next : 0, payload, snapshot)
     else { return false }
     if ordered { didPost(session) }
@@ -97,14 +97,5 @@ struct AppShortcutInput {
         }
       }
     }
-  }
-}
-
-extension ExactWindow {
-  override func sendEvent(_ event: NSEvent) {
-    if let host = sessionView, let session = host.session, host.shortcutInput.hold(event, session) {
-      return
-    }
-    super.sendEvent(event)
   }
 }

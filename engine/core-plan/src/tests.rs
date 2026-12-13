@@ -215,6 +215,39 @@ fn schema_entries_have_one_disposition_and_no_stale_positive_rows() {
         assert_eq!(fixture.used.get(key), Some(&1), "{key}");
         keys.insert(key.into());
     }
+    let transfer = contract::compile(
+        r#"component App:
+  state label = "Bay & Ridge"
+  resource receipt = preview() with escapeHtml(label) as shape string else empty()
+  state x = 0
+  action settled:
+    x = 0
+  action measured(w: number, h: number, pw: number, ph: number):
+    x = w
+  action released(dx: number, dy: number, scale: number, vx: number, vy: number, vs: number):
+    x = dx
+  view:
+    main keyboardgeometrychange=settled:
+      list height=120 scrollend=settled:
+        text receipt
+      column overflow="hidden":
+        column id="photo" width="100%" height="100%" box-sizing="border-box":
+          column transformDragFor="photo" transformgeometry=measured transformrelease=released
+"#,
+    )
+    .unwrap();
+    let transfer = DYNAMIC.admit(&transfer).unwrap();
+    assert!(transfer.missing.is_empty(), "{:?}", transfer.missing);
+    for key in [
+        "resources.context",
+        "stdlib.escapeHtml",
+        "handlers.event.scrollend",
+        "handlers.event.keyboardgeometrychange",
+        "handlers.event.transformgeometry",
+    ] {
+        assert_eq!(transfer.used.get(key), Some(&1), "{key}");
+        keys.insert(key.into());
+    }
     // Exercise declarative typed routing metadata rows and commands (`LLP 1212`, `LLP 1212.000`).
     let route_src = r#"
 enum Sort = Top
@@ -327,20 +360,10 @@ component App:
             .filter(|k| support::keys().any(|name| name == k.as_str()))
             .cloned(),
     );
-    // Observed: the dynamic loader's own lookup, its rows with no unit selected and
-    // its lists not. The table's inventory below is only what is expected of it.
-    let lookup = DYNAMIC.lookup::<UNREAD_ROWS>();
-    let mut classified = Admission::default();
-    for k in &keys {
-        let supported = match k.strip_prefix("opcode.") {
-            Some(name) => (DYNAMIC.opcodes)(name),
-            None => lookup(k).is_some(),
-        };
-        classified.count(k.clone(), 1, supported);
-    }
     let mut positive = BTreeSet::new();
+    let stale: Vec<_> = support::keys().filter(|key| !keys.contains(*key)).collect();
+    assert!(stale.is_empty(), "stale support declarations {stale:?}");
     for key in support::keys() {
-        assert!(keys.contains(key), "stale support declaration {key}");
         assert!(
             positive.insert(key.to_owned()),
             "duplicate support declaration {key}"
@@ -359,11 +382,30 @@ component App:
             .filter(|f| exact_core_eval::calls::handler(*f).is_some())
             .map(|f| format!("stdlib.{}", f.name())),
     );
-    assert_eq!(classified.used.len(), keys.len());
-    assert_eq!(
-        classified.missing.keys().cloned().collect::<BTreeSet<_>>(),
-        keys.difference(&positive).cloned().collect()
-    );
+    // The shared inventory includes the AppKit caret paint (LLP 1253.000).
+    // Exercise both lookups regardless of which host runs this test.
+    for appkit in [true, false] {
+        let lookup = DYNAMIC.target_lookup::<UNREAD_ROWS>(appkit);
+        let mut classified = Admission::default();
+        for k in &keys {
+            let supported = match k.strip_prefix("opcode.") {
+                Some(name) => (DYNAMIC.opcodes)(name),
+                None => lookup(k).is_some(),
+            };
+            classified.count(k.clone(), 1, supported);
+        }
+        let mut expected = positive.clone();
+        assert!(expected.contains("style.caret_color"));
+        if !appkit {
+            expected.remove("style.caret_color");
+        }
+        assert_eq!(classified.used.len(), keys.len());
+        assert_eq!(
+            classified.missing.keys().cloned().collect::<BTreeSet<_>>(),
+            keys.difference(&expected).cloned().collect(),
+            "appkit={appkit}"
+        );
+    }
 }
 
 #[test]

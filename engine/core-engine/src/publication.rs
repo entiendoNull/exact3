@@ -42,6 +42,10 @@ pub(super) struct Sites<const SELECT: u32> {
     pub field_policy: bool,
     #[cfg(exact_native)]
     pub hover: bool,
+    #[cfg(all(exact_native, exact_host_appkit))]
+    pub key_capture: bool,
+    #[cfg(all(exact_native, exact_host_appkit))]
+    pointer: bool,
     #[cfg(exact_native)]
     pub snap: bool,
     #[cfg(exact_native)]
@@ -173,6 +177,10 @@ impl<const SELECT: u32> Sites<SELECT> {
             .any(|key| _uses.contains_key(*key)),
             #[cfg(exact_native)]
             hover: false,
+            #[cfg(all(exact_native, exact_host_appkit))]
+            key_capture: _uses.contains_key("handlers.event.keycapture"),
+            #[cfg(all(exact_native, exact_host_appkit))]
+            pointer: crate::carried::uses_pointer(_uses),
             #[cfg(exact_native)]
             snap: links.native.is_some_and(|n| n.snap.is_some())
                 && (_uses.contains_key("style.scroll_snap_type")
@@ -1254,6 +1262,10 @@ impl<const SELECT: u32> Sites<SELECT> {
                 exact_scene::Authored::new(node, role, state.0, state.1),
             );
         }
+        #[cfg(all(exact_native, exact_host_appkit))]
+        if self.pointer {
+            crate::carried::pointer_target(&self.plan, site, node, sides);
+        }
         if let Some(label) = fields.label {
             insert(sides, exact_scene::Label::new(node), label);
         }
@@ -1267,17 +1279,15 @@ impl<const SELECT: u32> Sites<SELECT> {
                     insert(sides, exact_scene::AdvisoryTitle::new(node), help);
                 }
             }
-            let menu_placement = match carried.get(exact_schema::PropId::MenuPlacement as u16) {
-                Some(exact_core::scene_delta::columns::Value::Str(s)) => s.try_string().ok(),
-                _ => None,
-            }
-            .unwrap_or_default();
-            let key_shortcuts =
-                match carried.get(exact_schema::PropId::AccessibilityKeyShortcuts as u16) {
+            let text = |id: PropId| {
+                match carried.get(id as u16) {
                     Some(exact_core::scene_delta::columns::Value::Str(s)) => s.try_string().ok(),
                     _ => None,
                 }
-                .unwrap_or_default();
+                .unwrap_or_default()
+            };
+            let menu_placement = text(PropId::MenuPlacement);
+            let key_shortcuts = text(PropId::AccessibilityKeyShortcuts);
             if !menu_placement.is_empty() || !key_shortcuts.is_empty() {
                 let title = sides
                     .labels
@@ -1305,15 +1315,7 @@ impl<const SELECT: u32> Sites<SELECT> {
         if let Some((level, size, weight)) = fields.heading {
             side(sides, exact_scene::Heading::new(node, level, size, weight));
         }
-        let is_markdown = kind == Kind::Text
-            && row
-                .properties
-                .carried()
-                .and_then(|set| match set.get(exact_schema::PropId::Markup as u16)? {
-                    exact_core::scene_delta::columns::Value::Str(s) => s.try_string().ok(),
-                    _ => None,
-                })
-                .is_some_and(|m| m.eq_ignore_ascii_case("markdown"));
+        let is_markdown = kind == Kind::Text && crate::carried::markdown(&row.properties);
         if let Some(text) = fields.text {
             let transform = (kind == Kind::Text)
                 .then(|| computed_style.as_deref().map_or(0, |s| s.text_transform()))

@@ -413,6 +413,10 @@ final class ScreenController: LaunchScreen {
         super.layoutSubviews()
         if let host { sceneContentDidLayoutHook(host, self) }
       }
+      override func layoutMarginsDidChange() {
+        super.layoutMarginsDidChange()
+        if let host { sceneContentDidLayoutHook(host, self) }
+      }
       override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
         if let host { sceneContentDidLayoutHook(host, self) }

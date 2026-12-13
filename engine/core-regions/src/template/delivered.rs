@@ -117,6 +117,7 @@ fn pure(call: Stdlib) -> bool {
             | Ceil
             | StartsWith
             | ReplaceAll
+            | EscapeHtml
             | SortBy
             | Split
             | EncodeURIComponent

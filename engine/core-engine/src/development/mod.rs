@@ -421,6 +421,9 @@ where
                     exact_scene::NativeEvent::HoverEnter | exact_scene::NativeEvent::HoverLeave => {
                         EventKind::Hover
                     }
+                    exact_scene::NativeEvent::PointerDown => EventKind::Pointerdown,
+                    exact_scene::NativeEvent::PointerMove => EventKind::Pointermove,
+                    exact_scene::NativeEvent::PointerUp => EventKind::Pointerup,
                     exact_scene::NativeEvent::SwipeRight => EventKind::Swiperight,
                     exact_scene::NativeEvent::SwipeLeft => EventKind::Swipeleft,
                     exact_scene::NativeEvent::DetentRelease => EventKind::Detentrelease,

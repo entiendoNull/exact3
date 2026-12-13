@@ -18,6 +18,7 @@ pub struct SelectedPlan {
     pub worker_font_weights: Vec<u32>,
     pub native_hints: bool,
     pub scene_admission: bool,
+    pub caret_color: bool,
     pub appearance: bool,
     pub visual_effects: bool,
     pub snap: bool,
@@ -56,13 +57,17 @@ pub struct SelectedPlan {
     pub context_menus: bool,
     pub multi_window: bool,
     pub host_commands: bool,
+    pub reveal: bool,
     pub window_commands: bool,
     pub nav_chrome: bool,
     pub hrefs: bool,
     pub material: bool,
     pub box_shadow: bool,
     pub hover: bool,
+    pub pointer: bool,
     pub field_keys: bool,
+    pub editor_keys: bool,
+    pub key_capture: bool,
     pub focus_ring_override: bool,
     pub video: bool,
     pub webview: bool,
@@ -266,7 +271,8 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
     let custom_fonts = exact_core_link::plan_uses_custom_fonts(plan);
     let typography =
         selection::typography(plan) || exact_core_link::plan_uses_font_typography(plan);
-    let host_commands = exact_core_link::plan_uses_host_commands(plan);
+    let reveal = exact_core_plan::any_command(plan, |name, _| name == "scrollIntoView");
+    let host_commands = exact_core_link::plan_uses_host_commands(plan) || reveal;
     let multi_window = exact_core_link::plan_uses_open_window(plan)
         || !plan.route_windows.is_empty()
         || plan_uses_window_links(plan);
@@ -299,16 +305,29 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
     let webview = crate::reader::selected(plan);
     let video = exact_core_link::plan_uses_video(plan);
     let viewport = selection::viewport(plan);
+    let pointer = plan.handlers.iter().any(|h| {
+        use exact_plan::EventKind::{Pointerdown, Pointermove, Pointerup};
+        matches!(h.event, Pointerdown | Pointermove | Pointerup)
+    }) || plan.bindings.iter().any(|b| {
+        b.kind == exact_plan::BindingKind::Style && b.id == exact_schema::StyleId::Cursor as u16
+    });
     let hover = plan
         .handlers
         .iter()
         .any(|h| h.event == exact_plan::EventKind::Hover);
-    let field_keys = plan.handlers.iter().any(|h| {
-        matches!(
-            h.event,
-            exact_plan::EventKind::Key | exact_plan::EventKind::Focus | exact_plan::EventKind::Blur
-        )
-    });
+    let key_capture = plan
+        .handlers
+        .iter()
+        .any(|h| h.event == exact_plan::EventKind::Keycapture);
+    let field_keys = key_capture
+        || plan.handlers.iter().any(|h| {
+            matches!(
+                h.event,
+                exact_plan::EventKind::Key
+                    | exact_plan::EventKind::Focus
+                    | exact_plan::EventKind::Blur
+            )
+        });
     let text_input_has = |prop| {
         plan.nodes.iter().any(|n| {
             n.node_type == NodeType::TextInput as u8
@@ -352,6 +371,7 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         || video
         || viewport
         || hover
+        || pointer
         || field_keys;
     let scroll = selection::native(plan, "Scroll");
     let field = selection::native(plan, "Field");
@@ -367,11 +387,13 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         clock || dialog_commands,
         scroll,
         false,
-        dialogs || form_controls || context_menus || hover || field_keys || hrefs,
+        dialogs || form_controls || context_menus || hover || pointer || field_keys || hrefs,
     );
     let transport = !plan.fetches.is_empty();
     let piece = match captured {
-        Some(c) if c.clock || scroll || hover || field_keys || dialog_commands => "inputs",
+        Some(c) if c.clock || scroll || hover || pointer || field_keys || dialog_commands => {
+            "inputs"
+        }
         Some(_) => "shown",
         None if transport => "transport",
         None => "session",
@@ -419,7 +441,8 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         && !no_std
         && !tier2
         && (exact_core_plan::lists::uses_window(plan) || config.workspace.is_some());
-    let keyboard = shortcuts
+    let keyboard = key_capture
+        || shortcuts
         || plan
             .handlers
             .iter()
@@ -448,6 +471,11 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
             }),
         native_hints,
         scene_admission,
+        caret_color: field
+            && plan.bindings.iter().any(|b| {
+                b.kind == exact_plan::BindingKind::Style
+                    && b.id == exact_schema::StyleId::CaretColor as u16
+            }),
         appearance,
         visual_effects,
         snap,
@@ -498,13 +526,24 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         context_menus,
         multi_window,
         host_commands,
+        reveal,
         window_commands: exact_core_link::plan_uses_window_commands(plan),
         nav_chrome,
         hrefs,
         material,
         box_shadow,
         hover,
+        pointer,
         field_keys,
+        key_capture,
+        editor_keys: field && key_capture
+            || plan.nodes.iter().any(|node| {
+                node.node_type == NodeType::TextInput as u8
+                    && node
+                        .handlers
+                        .iter()
+                        .any(|h| plan.handler(h).event == exact_plan::EventKind::Key)
+            }),
         focus_ring_override,
         video,
         webview,
@@ -549,6 +588,7 @@ pub(crate) fn dynamic_dev_selection(minimum_os: &str) -> SelectedPlan {
         worker_font_weights: Vec::new(),
         native_hints: true,
         scene_admission: true,
+        caret_color: true,
         appearance: true,
         visual_effects: true,
         snap: true,
@@ -587,13 +627,17 @@ pub(crate) fn dynamic_dev_selection(minimum_os: &str) -> SelectedPlan {
         context_menus: true,
         multi_window: true,
         host_commands: true,
+        reveal: true,
         window_commands: true,
         nav_chrome: true,
         hrefs: true,
         material: true,
         box_shadow: true,
         hover: true,
+        pointer: true,
         field_keys: true,
+        editor_keys: true,
+        key_capture: true,
         focus_ring_override: true,
         video: true,
         webview: false,

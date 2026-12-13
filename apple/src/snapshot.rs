@@ -477,6 +477,11 @@ pub unsafe extern "C" fn exact_snapshot_side_text(
             .row::<exact_scene::ChromeItem>(node as u32)
             .map(|(_, s)| s.as_str()),
         #[cfg(exact_native)]
+        Some(exact_scene::Table::PointerTarget) => (*raw.cast::<Held>())
+            .scene
+            .row::<exact_scene::PointerTarget>(node as u32)
+            .map(|(_, s)| s.as_str()),
+        #[cfg(exact_native)]
         Some(exact_scene::Table::AdvisoryTitle) => (*raw.cast::<Held>())
             .scene
             .row::<exact_scene::AdvisoryTitle>(node as u32)

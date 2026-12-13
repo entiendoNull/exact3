@@ -96,21 +96,55 @@ impl<const DATA: bool, const SELECT: u32> Session<DATA, SELECT> {
     /// When multiple sibling or nested windows share `list_id`, resolves `(list_id, key)` together
     /// before moving any window so an unrelated sibling is never scrolled or misrouted.
     pub fn seek_window_by_id(&mut self, list_id: &str, key: &Value) -> Result<bool, ActionError> {
+        Ok(self.seek_row(list_id, key, "start", None, true)?.is_some())
+    }
+
+    /// Return the mounted wrapper, materializing a distant list window when needed.
+    pub fn reveal_row(
+        &mut self,
+        list_id: &str,
+        key: &Value,
+        block: &str,
+        outer: Option<&Value>,
+    ) -> Result<Option<SlotId>, ActionError> {
+        self.seek_row(list_id, key, block, outer, false)
+    }
+
+    fn seek_row(
+        &mut self,
+        list_id: &str,
+        key: &Value,
+        block: &str,
+        outer: Option<&Value>,
+        force: bool,
+    ) -> Result<Option<SlotId>, ActionError> {
         if const { SELECT & crate::WINDOWS == 0 } {
-            return Ok(false);
+            return Ok(None);
         }
-        let ident = match key {
-            Value::Number(n) if n.is_finite() => {
-                let n = if *n == 0. { 0. } else { *n };
-                format!("n:{}", exact_num::Shortest(n))
-            }
-            Value::Bool(b) => format!("b:{b}"),
-            v if v.is_str() => format!("s:{}", v.text()),
-            _ => return Ok(false),
+        let identity = |key: &Value| {
+            Some(match key {
+                Value::Number(n) if n.is_finite() => {
+                    let n = if *n == 0. { 0. } else { *n };
+                    format!("n:{}", exact_num::Shortest(n))
+                }
+                Value::Bool(b) => format!("b:{b}"),
+                v if v.is_str() => format!("s:{}", v.text()),
+                _ => return None,
+            })
+        };
+        let Some(ident) = identity(key) else {
+            return Ok(None);
+        };
+        let owner = match outer {
+            Some(value) => match identity(value) {
+                Some(key) => Some(key),
+                None => return Ok(None),
+            },
+            None => None,
         };
         let resolved = {
             let Some(region) = self.state.as_ref().and_then(|s| s.region.as_ref()) else {
-                return Ok(false);
+                return Ok(None);
             };
             let reader = self.core.reader();
             let matches_id = |slot: SlotId| {
@@ -123,11 +157,21 @@ impl<const DATA: bool, const SELECT: u32> Session<DATA, SELECT> {
                         == Some(list_id)
                 })
             };
-            let resolve_slot = |slot: SlotId| -> Option<(SlotId, f64)> {
+            let resolve_slot = |slot: SlotId| -> Option<(SlotId, usize, f64)> {
                 if !matches_id(slot) {
                     return None;
                 }
                 let (list, _) = window(self.state.as_ref(), slot)?;
+                if let Some(key) = &owner {
+                    let enclosing = exact_core_regions::template::occurrences(&list.site.node)
+                        .filter(|s| {
+                            s.starts_with("n:") || s.starts_with("s:") || s.starts_with("b:")
+                        })
+                        .last();
+                    if enclosing != Some(key.as_str()) {
+                        return None;
+                    }
+                }
                 let index = list.index.borrow();
                 let pos = index.position(&ident)?;
                 let top = index.prefix(pos)?;
@@ -139,7 +183,14 @@ impl<const DATA: bool, const SELECT: u32> Session<DATA, SELECT> {
                 if !top.is_finite() || !max_offset.is_finite() {
                     return None;
                 }
-                Some((slot, top.clamp(0.0, max_offset)))
+                let extent = index.height(pos)?;
+                let target = match block {
+                    "center" => top - (height - extent) / 2.,
+                    "end" => top + extent - height,
+                    "nearest" if top >= list.offset => top + extent - height,
+                    _ => top,
+                };
+                Some((slot, pos, target.clamp(0.0, max_offset)))
             };
             if let Some(windows) = region.windows() {
                 windows.slots().find_map(resolve_slot)
@@ -147,11 +198,26 @@ impl<const DATA: bool, const SELECT: u32> Session<DATA, SELECT> {
                 resolve_slot(region.position.parent)
             }
         };
-        let Some((slot, target_offset)) = resolved else {
-            return Ok(false);
+        let Some((slot, pos, target_offset)) = resolved else {
+            return Ok(None);
         };
-        let _ = self.report_window(slot, target_offset)?;
-        Ok(true)
+        let mounted = |session: &Self| {
+            session
+                .list(slot)?
+                .mounted
+                .iter()
+                .find(|m| m.child == Child::Row(pos))?
+                .slot
+        };
+        // The clip may have moved within a quiet interval. Let the presenter
+        // align an existing row using the actual, possibly unreported position.
+        if !force {
+            if let Some(row) = mounted(self) {
+                return Ok(Some(row));
+            }
+        }
+        self.report_window(slot, target_offset)?;
+        Ok(mounted(self))
     }
 
     fn window_mut(&mut self, id: SlotId) -> Option<(&mut List, &mut Instances<Value>)> {

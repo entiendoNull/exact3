@@ -204,10 +204,7 @@ fn parse_in<const COLUMN: usize>(
     binding: &exact_plan::BindingsRow,
     value: &Value,
 ) -> Option<Declaration> {
-    match style::in_column(plan, binding, value, METRIC_COLUMNS[COLUMN]) {
-        Some(written) => style::parse(plan, binding, &written),
-        None => style::parse(plan, binding, value),
-    }
+    style::parse_in_column(plan, binding, value, METRIC_COLUMNS[COLUMN])
 }
 
 /// The dynamic loader's links for a session in `column`: every value a metric column
@@ -961,7 +958,10 @@ fn emit_for(
     if has_components {
         property_mask |= exact_core_plan::COMPONENTS;
     }
-    if plan_uses_host_commands(p) {
+    if plan_uses_host_commands(p)
+        || (native_target.is_some_and(|t| t.appkit)
+            && admission.used.contains_key("command.scrollIntoView"))
+    {
         property_mask |= exact_core_plan::HOST_COMMANDS;
     }
     if exact_core_plan::sets_root_font(&admission.used) {
@@ -1155,16 +1155,16 @@ fn style_entries(
                         (F::Scale, V::Points(n)) => format!("scale({n})"),
                         (F::ColorScheme, V::Fit(c)) => format!("color_scheme({c})"),
                         (F::AccentColor, V::None) => {
-                            "accent_color(exact_core_plan::paint::AccentColor::Auto)".into()
+                            "accent_color(exact_core_plan::paint::ScopeColor::Auto)".into()
                         }
                         (F::AccentColor, V::Current) => {
-                            "accent_color(exact_core_plan::paint::AccentColor::Inherit)".into()
+                            "accent_color(exact_core_plan::paint::ScopeColor::Inherit)".into()
                         }
                         (F::AccentColor, V::Pair(p)) => {
-                            format!(
-                                "accent_color(exact_core_plan::paint::AccentColor::Pair({p:?}))"
-                            )
+                            format!("accent_color(exact_core_plan::paint::ScopeColor::Pair({p:?}))")
                         }
+                        (F::CaretColor, V::None) => "caret_color(None)".into(),
+                        (F::CaretColor, V::Pair(p)) => format!("caret_color(Some({p:?}))"),
                         (F::GlassTint, V::Pair(p)) => format!("glass_tint({p:?})"),
                         _ => unreachable!("a paint operand has its field's type"),
                     };
@@ -1253,6 +1253,7 @@ fn style_entries(
                 {
                     computed = true;
                     open_scalar = true;
+                    style::open_padding(p, &b, parse_fn, &mut arm)?;
                     if style_operand(id).is_some_and(|p| {
                         p.border_width_side().is_some() || p.border_style_side().is_some()
                     }) {

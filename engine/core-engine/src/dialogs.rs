@@ -10,7 +10,7 @@ pub(super) struct DialogState {
     pending_ids: Vec<(DialogAction, String)>,
     pending: Vec<DialogCommand>,
     in_flight: Option<(Acknowledgement, Vec<DialogCommand>)>,
-    presented: Vec<Node>,
+    pub(super) presented: Vec<Node>,
 }
 
 impl DialogState {

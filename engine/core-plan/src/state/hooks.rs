@@ -730,30 +730,9 @@ impl<const DATA: bool, const SELECT: u32> Session<DATA, SELECT> {
         let Some(exact_core::keyed::Scalar::Utf8(address)) = row.fields().first() else {
             return Vec::new();
         };
-        let mut rest = address.as_str();
         let digits = |text: &str| text.bytes().take_while(u8::is_ascii_digit).count();
         let mut chain = Vec::new();
-        while !rest.is_empty() {
-            if let Some(pos) = rest.strip_prefix('/') {
-                let len = digits(pos);
-                if len == 0 {
-                    break;
-                }
-                rest = &pos[len..];
-                continue;
-            }
-            let Some((len_str, after_colon)) =
-                rest.strip_prefix(':').and_then(|s| s.split_once(':'))
-            else {
-                break;
-            };
-            let Ok(len) = len_str.parse::<usize>() else {
-                break;
-            };
-            let (Some(ident), Some(tail)) = (after_colon.get(..len), after_colon.get(len..)) else {
-                break;
-            };
-            rest = tail;
+        for ident in exact_core_regions::template::occurrences(address) {
             if let Some(u) = ident
                 .strip_prefix('u')
                 .filter(|u| !u.is_empty() && digits(u) == u.len())

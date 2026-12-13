@@ -542,6 +542,49 @@ pub(super) fn metric_literal_colours(
     metric_with_roles(plan, b, value, column, false)
 }
 
+pub(super) fn parse_in_column(
+    plan: &Plan,
+    b: &BindingsRow,
+    value: &Value,
+    column: Column,
+) -> Option<Declaration> {
+    match in_column(plan, b, value, column) {
+        Some(written) => parse_metric(plan, b, value, &written, DEFAULT_ALLOW_ROLES),
+        None => parse(plan, b, value),
+    }
+}
+
+fn parse_metric(
+    plan: &Plan,
+    b: &BindingsRow,
+    value: &Value,
+    written: &Value,
+    allow_roles: bool,
+) -> Option<Declaration> {
+    let parsed = parse_with_roles(plan, b, written, allow_roles)?;
+    // The metric column supplies a fallback. A UIKit product can use the web column.
+    if let Declaration::Set(length @ (StyleValue::Length(_) | StyleValue::Points(_))) = &parsed {
+        use exact_core::style_ir::StylePropId as P;
+        let id = exact_kernel_style::StyleId::from_bit(u32::from(b.id))?;
+        if matches!(
+            (value.as_str(), super::style_operand(id)),
+            (
+                Some("-exact-grouped-card-inset"),
+                Some(P::MARGIN_LEFT | P::MARGIN_RIGHT)
+            ) | (
+                Some("-exact-grouped-section-top-first"),
+                Some(P::MARGIN_TOP)
+            )
+        ) {
+            // Fractional sheet metrics can arrive as points. Keep their layout units.
+            return Some(Declaration::Set(StyleValue::ControllerMargin(
+                length.length(0).ok()??,
+            )));
+        }
+    }
+    Some(parsed)
+}
+
 pub(super) fn metric_with_roles(
     plan: &Plan,
     b: &BindingsRow,
@@ -568,12 +611,13 @@ pub(super) fn metric_with_roles(
             return Some(Declaration::Set(StyleValue::LengthRamp(index)));
         }
     }
-    match parse_with_roles(plan, b, &written, allow_roles)? {
+    match parse_metric(plan, b, value, &written, allow_roles)? {
         d @ Declaration::Clear => Some(d),
         d @ Declaration::Paint(_) if is_paint => Some(d),
         d @ Declaration::Set(StyleValue::Em(_)) if row_length => Some(d),
         Declaration::Set(
             v @ (StyleValue::Length(_)
+            | StyleValue::ControllerMargin(_)
             | StyleValue::Points(_)
             | StyleValue::Calc(_)
             | StyleValue::Percent(_)
@@ -791,4 +835,43 @@ fn plan_theme_table(plan: &Plan) -> exact_kernel_style::style::theme::Table {
             .iter()
             .map(|(n, v, r, k, va)| (*n, v.as_ref(), *r, *k, *va)),
     )
+}
+
+/// A class choice can return a literal inset on one arm and compute a
+/// number on the other. The scalar fallback cannot parse the literal.
+/// Emit only strings returned directly, never operands of a predicate.
+pub(super) fn open_padding(
+    plan: &Plan,
+    binding: &BindingsRow,
+    parse: fn(&Plan, &BindingsRow, &Value) -> Option<Declaration>,
+    arm: &mut impl FnMut(String, Declaration) -> Option<()>,
+) -> Option<()> {
+    use exact_kernel_style::StyleId::{PaddingBottom, PaddingLeft, PaddingRight, PaddingTop};
+    use exact_plan::{Opcode, StrId};
+    if ![PaddingTop, PaddingRight, PaddingBottom, PaddingLeft]
+        .iter()
+        .any(|id| *id as u16 == binding.id)
+    {
+        return Some(());
+    }
+    let code = plan.code(binding.expr);
+    let mut reader = exact_plan::bytes::Reader::new(code);
+    let mut word = None;
+    while !reader.is_empty() {
+        let (op, args) = exact_core_eval::instruction(&mut reader).ok()?;
+        if let Some(id) = word.take() {
+            if op == Opcode::Return || (op == Opcode::Jump && args[0] == code.len() as u64 - 1) {
+                let value = Value::str(plan.str(id));
+                if let Some(d @ Declaration::Set(StyleValue::Math(_) | StyleValue::Inset(_))) =
+                    parse(plan, binding, &value)
+                {
+                    arm(super::style_guard_for(plan, &value)?, d)?;
+                }
+            }
+        }
+        if op == Opcode::Str {
+            word = Some(StrId(args[0] as u32));
+        }
+    }
+    Some(())
 }
