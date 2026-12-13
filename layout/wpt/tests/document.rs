@@ -477,8 +477,16 @@ fn load_stylesheet(
     Ok(ahem)
 }
 
+fn redundant_body_start(html: &Html, source: &str) -> bool {
+    let Some((before, after)) = source.rsplit_once("<body>") else {
+        return false;
+    };
+    let single = Html::parse_document(&format!("{before}{after}"));
+    single.errors.is_empty() && single.quirks_mode == html.quirks_mode && single.tree == html.tree
+}
+
 impl<'a> Document<'a> {
-    pub fn parse(html: &'a Html, path: &str, files: &Files) -> Result<Self, String> {
+    pub fn parse(html: &'a Html, source: &str, path: &str, files: &Files) -> Result<Self, String> {
         if html.quirks_mode != Html::new_document().quirks_mode {
             return Err("quirks mode".into());
         }
@@ -630,8 +638,10 @@ impl<'a> Document<'a> {
                 _ => (),
             }
         }
-        if !html.errors.is_empty() {
-            return Err("HTML parse error".into());
+        match html.errors.len() {
+            0 => (),
+            1 if redundant_body_start(html, source) => (),
+            _ => return Err("HTML parse error".into()),
         }
         // Try parsing bounded declarative mutation scripts when no static checkLayout matched.
         if !raw_inline_scripts.is_empty() {

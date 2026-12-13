@@ -237,6 +237,8 @@ exact2's reading (LLP 1182.000 §6) found that drawing a voxel terrain through r
 ### D12. Bytes
 
 - **A sidecar schema.** Component and field names, JSON forms and debug formatting are written at build to a file beside the binary. Development hosts and tools read it to decode a world. A release links ids, tags, the binary codec and validators.
+- The web build compares the sorted set of sidecar names of at least four characters found in the stripped Wasm against the page’s `namesHeld` for that toolchain. A byte match can come from a longer label. The refusal gives the first unlisted name’s byte offset and nearby text so an author can find the overlap. A match inside game text still counts.
+- When float formatting exceeds its byte ceiling, the build looks for Rust’s clamp panic text in the failing module. Its presence suggests checking runtime bounds even if the compiler inlined the call. The byte count alone decides the refusal.
 - **What this saves is a hypothesis.** exact2's size receipt attributes bytes before `wasm-bindgen` and `wasm-opt` and says it is not a breakdown of the shipped file (`game/bench/size.mjs`); in it `wgpu` is some 46 KB of 1.3 MB. P1 therefore builds one game both ways and reads the shipped files: with and without the reflection, and on `wgpu` against the command ring.
 - **Assets are thinned by platform:** one compressed family per target and no uncompressed copy beside it. Asset bytes are a separate line of the size ledger.
 - **Ceilings for first delivery on the web,** compressed, counting wasm, the renderer's JavaScript and the first shaders together: 120 KiB for a simple 2D game, 220 KiB for unlit 3D, 300 KiB for a Beacons-class game. Provisional until the paired measurement.

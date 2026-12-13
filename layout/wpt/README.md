@@ -62,7 +62,11 @@ refuse lost matches by name, and the ordinary replay names new matches.
 
 ## Admission
 
-- **Documents.** Standards-mode HTML with no parse errors. ASCII is admitted without an
+- **Documents.** Standards-mode HTML must parse without errors. A single
+  redundant `<body>` start tag is allowed if removing it yields an error-free
+  parse with the identical node tree and document mode. The converter uses
+  the original tree and the browser receives the original source.
+  ASCII is admitted without an
   encoding declaration. Non-ASCII bytes require UTF-8 with a BOM or a UTF-8
   `meta charset` in the head within the first 1,024 bytes. Other declarations and
   response headers are refused. The DOM is depth-checked before conversion.
@@ -78,8 +82,10 @@ refuse lost matches by name, and the ordinary replay names new matches.
   relative sizes and margins. Preformatted blocks preserve whitespace and have
   1 em block margins. The default family on `pre` and `code` is monospace.
   The browser profile uses 16 px proportional and 13 px fixed defaults.
-  Monospace text and line-box metrics are refused. Lists with markers and
-  replaced elements are outside admission.
+  Monospace text and line-box metrics are refused. Lists with markers
+  are outside admission. Replaced elements with verified dimensions or
+  ratios use measured leaves. A matching `::before` rule stays in the browser
+  reading and generates no layout child on a replaced element.
   [HTML §15.3.3–15.3.7](https://html.spec.whatwg.org/multipage/rendering.html#flow-content)
 - **Attributes.** `id class style title data-*`, `dir=ltr|rtl`, and empty or English
   `lang` are admitted globally. `dir` supplies direction and bidi isolation.
