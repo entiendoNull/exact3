@@ -178,6 +178,16 @@ pub(crate) fn control_paint(
             // State paint wins over inline base declarations. Plan order puts
             // keyboard focus above hover, then press above both.
             let declaration = css.text.trim_end_matches(';');
+            let selector = if selector == ":focus-visible"
+                && plan
+                    .facts
+                    .worlds
+                    .admits(plan, &plan.node(exact_plan::NodesId(site as u32)))
+            {
+                ":is(:focus-visible,:has(>canvas[data-exact-world]:focus-visible))"
+            } else {
+                selector
+            };
             rule.push_str(&format!(
                 "{target}:not(:disabled,[aria-disabled=true]){selector}{{{declaration}!important}}"
             ));

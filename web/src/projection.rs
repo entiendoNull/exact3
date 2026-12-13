@@ -293,6 +293,7 @@ pub(crate) fn project_plan<'p>(
     plan.facts.development = census.development;
     plan.facts.drawings = census.drawings.clone();
     plan.facts.worlds = census.worlds.clone();
+    plan.facts.shortcuts.clone_from(&census.shortcuts);
     plan.facts.modules = census.modules.clone();
     plan.facts.motion = census.motion.clone();
     plan.facts.media = census.media.clone();
@@ -527,6 +528,9 @@ pub(crate) fn project_plan<'p>(
         page.html.push_str(include_str!("tooltip.js"));
         page.html.push_str("</script>");
         page.has_inline_script = true;
+    }
+    if let Some(policy) = &plan.facts.shortcuts {
+        crate::shortcuts::publish(policy, &mut page);
     }
     page.html.push_str(&page.activation);
     page.control_needs = crate::control::needs(plan, context.map, context.app);

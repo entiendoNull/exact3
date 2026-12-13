@@ -20,7 +20,9 @@ test('a Contract canvas owns the startup, messages and retirement of its bundled
         const mounts=window.mounts??=[];
         let settle,fail;
         const ready=new Promise((ok,no)=>{settle=ok;fail=no;});
-        const state={canvas,options,settle,fail,posts:[],scales:[],closes:0};
+        const state={canvas,options,settle,fail,posts:[],scales:[],closes:0,keys:[]};
+        const key=event=>{if (!event.defaultPrevented) state.keys.push(event.code)};
+        options.keyTarget.addEventListener('keydown',key);
         canvas.width=options.renderScale*320;canvas.height=options.renderScale*180;
         mounts.push(state);
         return {ready,
@@ -29,14 +31,14 @@ test('a Contract canvas owns the startup, messages and retirement of its bundled
             canvas.width=renderScale*320;
             canvas.height=renderScale*180;
           },
-          close(){state.closes++;},post(value){state.posts.push(value);},
+          close(){options.keyTarget.removeEventListener('keydown',key);state.closes++;},post(value){state.posts.push(value);},
           send(topic,value){
             state.posts.push([topic,value]);
             if(topic==='zoom')return new Promise((_,reject)=>{state.reject=reject;});
           }};
       }
     `);
-    writeFileSync(join(tmp,'app.json'),JSON.stringify({name:'World',app:{id:'dev.exact.world',name:'World'},web_worlds:{world:{dir:'preview'}}}));
+    writeFileSync(join(tmp,'app.json'),JSON.stringify({name:'World',app:{id:'dev.exact.world',name:'World'},web_shortcuts:{},web_worlds:{world:{dir:'preview'}}}));
     writeFileSync(join(tmp,'app.contract'),`type Hud = {
   count: number,
 }
@@ -73,10 +75,12 @@ component App:
     errorText = value
   view:
     column:
-      button "Shrink" testId="shrink" press=shrink
+      button "Shrink" testId="shrink" aria-keyshortcuts="Space" press=shrink
       button "Toggle" testId="toggle" press=toggle
       if visible:
         canvas surface=world(seed=7, renderScale=scale) width=180 height=120 aria-label="Preview" message=message error=problem:
+          :focus-visible:
+            box-shadow="0 0 0 3px #336699"
           button "Add" testId="post" press=post
       text hud.count.toString() testId="count"
       text (match pixels.pixelWidth { case some(w) => w, case none => 0 }).toString() testId="pixels"
@@ -125,7 +129,11 @@ component App:
     await evaluate("mounts[1].options.onRecord({count:3},1);mounts[1].options.onRecord({count:2},1);mounts[1].settle(true)");
     await wait('ready HUD',"!mounts[1].canvas.parentElement.inert && id('count').textContent==='3'");
     await wait('scale changed during startup','mounts[1].scales.length===1');
-    await evaluate("id('shrink').click()");
+    expect(await evaluate(`const backing=mounts[1].canvas, wrapper=backing.parentElement;
+      backing.focus(); [backing.matches(':focus-visible'), getComputedStyle(wrapper).boxShadow.includes('rgb(51, 102, 153)')]`)).toEqual([true,true]);
+    expect(await evaluate(`id('post').focus(); getComputedStyle(wrapper).boxShadow.includes('rgb(51, 102, 153)')`)).toBe(false);
+    expect(await evaluate(`const gameKey=(key,code)=>mounts[1].canvas.dispatchEvent(new KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true}));
+      [gameKey(' ','Space'),gameKey('w','KeyW'),mounts[1].keys]`)).toEqual([false,true,['KeyW']]);
     await wait('scale changed on the running worker','mounts[1].scales.length===2');
     await wait('Contract reads the backing width',"id('pixels').textContent==='80'");
     expect(await evaluate('[mounts.length,mounts[1].scales,mounts[1].closes]')).toEqual([2,[0.5,0.25],0]);

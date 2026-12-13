@@ -106,6 +106,7 @@ pub(crate) struct Census {
     pub(crate) agent_manifest: bool,
     pub(crate) drawings: crate::drawing::Drawings,
     pub(crate) worlds: crate::world::Worlds,
+    pub(crate) shortcuts: Option<crate::shortcuts::Policy>,
     pub(crate) modules: crate::modules::Modules,
     pub(crate) motion: crate::motion::Motion,
     pub(crate) media: crate::media::Media,

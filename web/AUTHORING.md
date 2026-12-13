@@ -172,6 +172,12 @@ A page is admitted only when every control and every button on it is plain. A co
 
 A page outside these conditions still builds and works, without the recorder: a press made before the script runs is not replayed and no control is repaired early. The build says so in a `note:` line after `pass: Built N files`, naming the row `early-control-interference`, each page, the condition that failed and the original Contract file, line and column to edit. The `--json` result includes that range in `control_needs` as `early_input_source`. This note is informational and expected for forms that clear inputs after submit, presets sharing a slider slot, tab strips styled by selection, or master-detail editors. To earn the early-input recorder on a simple form page, bind each control's `value` or `checked` to its own state, make its reader only store its argument there, read a text field with `input`, let nothing else about a control or a button read state a control or a press changes, and read state directly in a button's action.
 
+## Declare editor shortcuts
+
+Add `"web_shortcuts": {}` to the manifest and give each action button an `aria-keyshortcuts` chord such as `"Space"`. The document dispatches a matching chord to the first visible, enabled button in the active modal or app. A button reached by Tab keeps its native Space and Enter activation. A pointer-focused toolbar button lets the app claim Space. A game receives unclaimed keys.
+
+To allow a chord while editing text or on repeated keydown, list its exact authored spelling in the manifest, for example `"web_shortcuts": {"in_editors":["Control+k","Meta+k"],"repeat":["ArrowRight"]}`. Composition and keys already claimed by another handler pass through.
+
 ## Dismiss a dialog
 
 Bind `close=dismissed` on the `dialog` to handle Escape, light dismissal with `closedby="any"`, and a native `command="close"` button. To keep the modal open, bind `cancel` and call `preventDefault()` in that action. After a successful save, call `close("dialog-id")` from the mutation’s completion action. If two dialogs share a selection slot, clear it in the close handler only when it still identifies that dialog.

@@ -98,6 +98,7 @@ pub(crate) struct Facts {
     pub(crate) early_input: OnceCell<std::rc::Rc<crate::control::admission::Admission>>,
     pub(crate) drawings: crate::drawing::Drawings,
     pub(crate) worlds: crate::world::Worlds,
+    pub(crate) shortcuts: Option<crate::shortcuts::Policy>,
     pub(crate) modules: crate::modules::Modules,
     pub(crate) app_module: crate::app_data::esm::AppModule,
     pub(crate) motion: crate::motion::Motion,

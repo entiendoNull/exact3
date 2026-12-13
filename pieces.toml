@@ -203,6 +203,8 @@ grow = [
   [210, "Keep explicitly versioned web settings across publications and validate each legacy value separately."],
   [4, "Resolve explicitly local sources against the serving origin and exercise typed reads and writes on two ports."],
   [77, "Show referenced manual tooltip popovers against the current keyed control inside its modal."],
+  [88, "Route declared browser shortcuts to the active modal or document before bundled game input."],
+  [10, "Paint a world control’s focus state when its own backing canvas holds keyboard focus."],
 ]
 
 [[piece]]

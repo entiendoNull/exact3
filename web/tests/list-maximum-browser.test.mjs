@@ -8,6 +8,19 @@ import { tool } from '../../tools/browser/paths.mjs';
 import { fixtureReady } from './support/browser.mjs';
 import { once } from './support/differential.mjs';
 
+import { appShortcuts } from './support/app-shortcuts.mjs';
+
+for (const engine of ['chromium','firefox']) for (const dev of [false,true]) {
+  test(`the app routes unclaimed shortcuts in ${engine} (dev=${dev})`, async () => {
+    const host = engine === 'chromium' ? browser : await suiteBrowser(engine);
+    try {
+      await appShortcuts(build, (html, run) => visit(html, run, undefined, host), engine, dev);
+    } finally {
+      if (host !== browser) await host.close();
+    }
+  });
+}
+
 const root = resolve(import.meta.dir, '../..');
 const cli = process.env.EXACT_LIST_MAXIMUM_CLI ?? tool(root, 'exact', ['-p', 'exact-cli', '--bin', 'exact']);
 const replies = `type Row = { id: number }

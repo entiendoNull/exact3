@@ -7,6 +7,7 @@ pub(crate) use active::events;
 mod address_check;
 pub(crate) mod admission;
 mod agent_manifest;
+mod shortcuts;
 pub use agent_manifest::{build_recorded_with_agent_manifest, build_with_agent_manifest};
 mod embed_build;
 pub use embed_build::{build_embed, build_recorded_embed};
@@ -572,6 +573,13 @@ fn prepare_inner(
             INPUT,
             why,
             "Declare root persisted states in web_settings.slots in app.json",
+        )
+    })?;
+    census.shortcuts = shortcuts::read(manifest, &plan).map_err(|why| {
+        refusal(
+            INPUT,
+            why,
+            "Declare web_shortcuts with optional in_editors and repeat chord lists",
         )
     })?;
     census.web_auth = contract::web_auth(manifest).ok().flatten();

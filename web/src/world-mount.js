@@ -56,6 +56,8 @@ function gameOpen(id,name){
       const {mount}=await import(gameBundles.get(name));
       if(!current())return;
       /*scale{*/let sentScale=canvas._gameScale;/*}else{*//*}scale*/
+      /*shortcuts{*/wrapper.addEventListener('keydown',r._claimShortcut);
+      state.releaseShortcuts=()=>wrapper.removeEventListener('keydown',r._claimShortcut);/*}else{*//*}shortcuts*/
       const handle=mount(canvas,{
         ...JSON.parse(canvas.dataset.worldOptions||'{}'),
         /*scale{*/...(sentScale===undefined?{}:{renderScale:sentScale}),/*}else{*//*}scale*/
@@ -121,6 +123,7 @@ function gameClose(id){
   const state=gameHandles.get(id);
   gameHandles.delete(id);
   /*metrics{*/state.sizeObserver?.disconnect();/*}else{*//*}metrics*/
+  /*shortcuts{*/state.releaseShortcuts?.();/*}else{*//*}shortcuts*/
   state.handle?.close();
   queueMicrotask(()=>{
     if(hidden||[...gameHandles.values()].some(m=>m.name===state.name))return;

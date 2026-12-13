@@ -397,6 +397,8 @@ pub(crate) fn runtime(plan: &Plan) -> String {
             crate::routes::select_template(include_str!("world-mount.js"), "metrics", metrics);
         let mount =
             crate::routes::select_template(&mount, "scale", plan.facts.worlds.has_live_scale());
+        let mount =
+            crate::routes::select_template(&mount, "shortcuts", plan.facts.shortcuts.is_some());
         let sending = crate::commands::selected(plan).game_message;
         js.push_str(&crate::routes::select_template(&mount, "send", sending));
         if sending {
