@@ -264,7 +264,7 @@ fn build_snapshot(
                 &source,
                 output,
                 roots.as_ref(),
-                snapshot.bytes,
+                &snapshot.work,
             )
         })
         .transpose()?;

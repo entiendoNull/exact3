@@ -4,7 +4,7 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::{
     Argument, CallExpression, Declaration, ExportAllDeclaration, ExportFromDeclaration, Expression,
     ImportDeclaration, ImportExpression, Statement, StringLiteral, TSImportEqualsDeclaration,
-    TSImportType, TSModuleReference,
+    TSImportType, TSModuleReference, TSType,
 };
 use oxc_ast_visit::{walk, Visit};
 use oxc_parser::Parser;
@@ -17,7 +17,24 @@ use std::path::{Component, Path, PathBuf};
 #[derive(Debug)]
 pub(super) struct Snapshot {
     dir: tempfile::TempDir,
-    pub(super) bytes: u64,
+    pub(super) work: CheckerWork,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct CheckerWork {
+    bytes: u64,
+    expands_types: bool,
+}
+
+impl CheckerWork {
+    pub(super) fn small(&self, declarations: usize, harness: usize) -> bool {
+        !self.expands_types
+            && self
+                .bytes
+                .saturating_add(declarations as u64)
+                .saturating_add(harness as u64)
+                <= 128 * 1024
+    }
 }
 
 impl Snapshot {
@@ -135,7 +152,7 @@ fn stage(
         roots,
         stage: stage.path().to_path_buf(),
         staged: BTreeSet::new(),
-        bytes: 0,
+        work: CheckerWork::default(),
         queue: VecDeque::new(),
         probes,
     };
@@ -153,7 +170,7 @@ fn stage(
     stager.drain()?;
     Ok(Snapshot {
         dir: stage,
-        bytes: stager.bytes,
+        work: stager.work,
     })
 }
 
@@ -163,7 +180,7 @@ struct Stager<'a> {
     roots: Option<&'a mut PackageRoots>,
     stage: PathBuf,
     staged: BTreeSet<PathBuf>,
-    bytes: u64,
+    work: CheckerWork,
     queue: VecDeque<(PathBuf, ModuleRefs)>,
     probes: Option<&'a mut BTreeSet<PathBuf>>,
 }
@@ -290,11 +307,12 @@ impl Stager<'_> {
             let text = fs::read_to_string(&canonical)?;
             let (cleaned, refs) = scan_module(text, source_type)?;
             fs::write(&dest, &cleaned)?;
-            self.bytes = self.bytes.saturating_add(cleaned.len() as u64);
+            self.work.bytes = self.work.bytes.saturating_add(cleaned.len() as u64);
+            self.work.expands_types |= refs.expands_types;
             Ok(Some(refs))
         } else {
             let copied = fs::copy(&canonical, &dest)?;
-            self.bytes = self.bytes.saturating_add(copied);
+            self.work.bytes = self.work.bytes.saturating_add(copied);
             Ok(None)
         }
     }
@@ -767,6 +785,7 @@ fn collect_types_versions_targets(types_versions: &Value, subpath: Option<&str>)
 
 #[derive(Default)]
 struct ModuleRefs {
+    expands_types: bool,
     specifiers: Vec<String>,
     reference_paths: Vec<String>,
     reference_types: Vec<String>,
@@ -781,6 +800,20 @@ fn literal_string(literal: &StringLiteral<'_>) -> String {
 }
 
 impl<'a> Visit<'a> for ModuleRefs {
+    fn visit_ts_type(&mut self, it: &TSType<'a>) {
+        // A few lines can expand to a large type graph. Leave scheduling
+        // and collection to the checker for these forms, even in dependencies.
+        self.expands_types |= matches!(
+            it,
+            TSType::TSConditionalType(_)
+                | TSType::TSMappedType(_)
+                | TSType::TSTemplateLiteralType(_)
+                | TSType::TSUnionType(_)
+                | TSType::TSIntersectionType(_)
+        );
+        walk::walk_ts_type(self, it);
+    }
+
     fn visit_import_declaration(&mut self, it: &ImportDeclaration<'a>) {
         self.specifiers.push(literal_string(&it.source));
     }

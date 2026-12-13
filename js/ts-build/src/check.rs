@@ -24,7 +24,7 @@ pub fn types(
     source: &str,
     output: &ToolOutput<'_>,
     roots: Option<&crate::snapshot::PackageRoots>,
-    staged_bytes: u64,
+    work: &crate::snapshot::CheckerWork,
 ) -> Result<ToolDigest, BuildError> {
     let stem = req.entry_file.strip_suffix(".ts").unwrap_or(req.entry_file);
     let mut harness = format!(
@@ -46,9 +46,7 @@ pub fn types(
         },
         "files": [req.entry_file, "app.contract.d.ts", "__exact_check.ts"]
     });
-    let inputs = staged_bytes
-        .saturating_add(req.contract_dts.len() as u64)
-        .saturating_add(harness.len() as u64);
+    let small = work.small(req.contract_dts.len(), harness.len());
     fs::write(stage.join("__exact_check.ts"), harness)?;
     fs::write(stage.join("__exact_tsconfig.json"), config.to_string())?;
     let mut command = Command::new(checker);
@@ -65,7 +63,7 @@ pub fn types(
     // Small checks mostly parse the same standard library. Keep the native
     // compiler from scheduling a machine's worth of workers and repeatedly
     // collecting that live graph before the one-shot process exits.
-    if inputs <= 128 * 1024 {
+    if small {
         if std::env::var_os("GOMAXPROCS").is_none()
             && std::thread::available_parallelism().is_ok_and(|n| n.get() > 4)
         {
