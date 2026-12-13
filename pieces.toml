@@ -1323,6 +1323,7 @@ grow = [
   [29, "Keep the earned fraction of a live tick across scene suspension."],
   [351, "Drive two seeded sessions from one AppKit display link and retain partial ticks across suspension."],
   [-29, "The UIKit and AppKit examples share the session clock and its suspension tests."],
+  [20, "Admit bound canvas wheel travel with absolute pointer input through the existing device accumulator."],
 ]
 
 [[piece]]
@@ -1363,6 +1364,7 @@ grow = [
     [20, "Generate and check the typed bridge in the native page schema, sharing the fixture formatter (LLP 1183.011 B8)."],
     [34, "Reject bridge names and payloads that the page cannot decode unambiguously or report in a packet (LLP 1183.011 B8)."],
     [290, "Run a typed game publication in an offline Canvas 2D page and replay the same inputs natively."],
+  [15, "Select the canvas wheel listener and its Wasm entry point independently of pointer lock."],
 ]
 
 [[piece]]
