@@ -61,18 +61,20 @@ extension SessionView {
     // space (not bounds space)! Convert `windowPoint` into `superview` for `self.hitTest`.
     let inSuper = superview.map { $0.convert(windowPoint, from: nil) } ?? local
     let hit = bounds.contains(local) ? hitTest(inSuper) : nil
-    let nextId: UInt32? = (hit as? SceneBoxView)?.nodeId
+    // A nested action owns the click and cursor. Its row can still own hover.
+    let nextId = appHoverTarget(hit, self)
     let prevId = hoveredNode
     hoveredNode = nextId
 
     if prevId != nextId, let session, let snapshot {
+      var posted = false
       if let prev = prevId, let node = snapshot.node(prev),
         (node.flags & SceneFlag.nativeHover) != 0,
         (node.flags & SceneFlag.disabled) == 0, !snapshot.inert(prev)
       {
         let target = ExactSceneTarget(
           revision: snapshot.header.revision, node: prev, generation: node.generation)
-        if postAppNativeEvent(session, target, 8, "", snapshot) { take() }
+        posted = postAppNativeEvent(session, target, 8, "", snapshot)
       }
       if let next = nextId, let node = snapshot.node(next),
         (node.flags & SceneFlag.nativeHover) != 0,
@@ -80,8 +82,10 @@ extension SessionView {
       {
         let target = ExactSceneTarget(
           revision: snapshot.header.revision, node: next, generation: node.generation)
-        if postAppNativeEvent(session, target, 7, "", snapshot) { take() }
+        if postAppNativeEvent(session, target, 7, "", snapshot) { posted = true }
       }
+      // Keep leave and enter on the same displayed revision.
+      if posted { take() }
     }
 
     if hit is NSTextField || hit is NSTextView {
@@ -99,7 +103,9 @@ extension SessionView {
   }
 
   override func mouseExited(with event: NSEvent) {
-    if let prev = hoveredNode, let session, let snapshot, let node = snapshot.node(prev),
+    let old = hoveredNode
+    hoveredNode = nil
+    if let prev = old, let session, let snapshot, let node = snapshot.node(prev),
       (node.flags & SceneFlag.nativeHover) != 0,
       (node.flags & SceneFlag.disabled) == 0, !snapshot.inert(prev)
     {
@@ -107,7 +113,6 @@ extension SessionView {
         revision: snapshot.header.revision, node: prev, generation: node.generation)
       if postAppNativeEvent(session, target, 8, "", snapshot) { take() }
     }
-    hoveredNode = nil
     currentCursor = .arrow
     currentCursor.set()
   }

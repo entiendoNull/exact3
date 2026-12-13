@@ -35,6 +35,7 @@ fn worker_mail_links_have_one_owner_and_no_direct_session_borrows() {
         "mixed worker and direct session pointers"
     );
     assert!(!swift.contains("exact_session_native_decision"));
+    assert!(!swift.contains("install_hover_receiver(session)"));
     for other in [
         select_for_plan(&plan, &opt, false),
         select_for_plan(&plan, &direct, true),
@@ -42,6 +43,7 @@ fn worker_mail_links_have_one_owner_and_no_direct_session_borrows() {
         let (_, swift) = emit_links(&other);
         assert!(!swift.contains("exact_worker_"));
         assert!(swift.contains("image_sizes"));
+        assert!(swift.contains("install_hover_receiver(session)"));
     }
     let mut script = opt.clone();
     script.store = false;

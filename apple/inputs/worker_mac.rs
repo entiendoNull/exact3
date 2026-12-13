@@ -267,6 +267,7 @@ pub(super) fn install_inputs(
 ) -> Result<CoreEngine, String> {
     engine.select_dialog_commands()?;
     engine.install_key_receiver();
+    engine.install_hover_receiver();
     engine.install_field_policy();
     engine.install_field_submit();
     meta.0.lock().unwrap().appkit.bound = engine.key_payload_bound();

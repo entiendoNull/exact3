@@ -12,6 +12,7 @@ component Mail:
   state box = 0
   state start = 0
   state cursor = 0
+  state pointed = -1
   state checked: number[200] = []
   state done: number[200] = []
   state previous: number[200] = []
@@ -53,6 +54,17 @@ component Mail:
 
   action editCopies(value: string):
     copies = value
+
+  action pointThread(id: number, entered: bool):
+    if entered:
+      pointed = id
+    elif pointed == id:
+      pointed = -1
+
+  action archiveThread(id: number):
+    previous = done
+    done = done.concat([id])
+    pointed = -1
 
   action switchBox:
     box = 1 - box
@@ -168,7 +180,7 @@ component Mail:
           row(
             height=36, box-sizing="border-box", padding="0px 10px", gap=12, align-items="center",
             background-color=(t.id == active ? "-exact-fill" : checked.includes(t.id) ? "-exact-secondary-fill" : "-exact-background"),
-            testId=`thread-${t.id}`
+            hover=pointThread(t.id), testId=`thread-${t.id}`
           ):
             text(checked.includes(t.id) ? "✓" : "□", width="1rem")
             image(
@@ -178,4 +190,8 @@ component Mail:
             text(t.sender, font-weight=(t.unread ? 700 : 400), width="7.25rem")
             text(t.subject, font-weight=(t.unread ? 700 : 400), width="15rem")
             text(t.snippet, flex=1, color="-exact-secondary-label")
-            text(t.unread ? "New" : "", width="3.25rem")
+            if pointed == t.id:
+              button(press=archiveThread(t.id), testId=`archive-${t.id}`, width=76, height=28):
+                text("Archive")
+            else:
+              text(t.unread ? "New" : "", width=76)

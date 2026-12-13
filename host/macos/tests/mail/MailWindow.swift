@@ -654,6 +654,64 @@ extension ExactMacAppDelegate {
     }
     checkTruncatedSubjects(in: scroll.flippedDoc)
 
+    if !visible {
+      window.resignKey()
+      func point(_ name: String) {
+        guard let id = find(name), let view = host.views[id] else { fatalError("missing \(name)") }
+        let center = NSPoint(x: view.bounds.midX, y: view.bounds.midY)
+        host.updatePointerTarget(windowPoint: view.convert(center, to: nil))
+      }
+      point("thread-199")
+      until("archive action on row 199") { find("archive-199") != nil }
+      layout()
+      point("archive-199")
+      precondition(host.hoveredNode == find("thread-199"), "button lost its parent hover")
+      precondition(host.currentCursor == .pointingHand)
+      point("thread-198")
+      until("move to previous row") { find("archive-198") != nil && find("archive-199") == nil }
+      moveList(to: 0)
+      precondition(host.hoveredNode == nil)
+      settle()
+      until("retire hovered row") { find("thread-198") == nil }
+      moveList(to: axis.maximum)
+      settle()
+      until("return to previously hovered row") { find("thread-198") != nil }
+      precondition(find("archive-198") == nil, "recycled row kept a hover action")
+      moveList(to: axis.maximum - 1)
+      point("thread-199")
+      precondition(host.hoveredNode == nil, "moving rows should wait for scroll settlement")
+      settle()
+      point("thread-199")
+      until("second entry") { find("archive-199") != nil }
+      host.updatePointerTarget(windowPoint: NSPoint(x: -1, y: -1))
+      until("pointer exit") { find("archive-199") == nil }
+      point("thread-199")
+      until("archive after pointer exit") { find("archive-199") != nil }
+      layout()
+      let button = host.views[find("archive-199")!]!
+      let center = NSPoint(x: button.bounds.midX, y: button.bounds.midY)
+      let location = button.convert(center, to: nil)
+      host.updatePointerTarget(windowPoint: location)
+      let target = host.hitTest(host.superview!.convert(location, from: nil))
+      precondition(target === button)
+      for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        let event = NSEvent.mouseEvent(
+          with: kind, location: location, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+        if kind == .leftMouseDown {
+          button.mouseDown(with: event)
+        } else {
+          button.mouseUp(with: event)
+        }
+      }
+      until("archive clicked row") { text("done") == "1 done" && find("thread-199") == nil }
+      window.becomeKey()
+      key("undo_click", "z", 6)
+      until("restore clicked row") { text("done") == "0 done" && find("thread-199") != nil }
+      print("Checked row hover, nested click, undo and leave across recycling")
+    }
+
     // Exercise cache invalidation after collecting timing and memory samples.
     let sample = SceneTextView(frame: NSRect(x: 0, y: 0, width: 72.1, height: 24))
     scroll.flippedDoc.addSubview(sample)
