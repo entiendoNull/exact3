@@ -217,6 +217,7 @@ grow = [
   [10, "Respect tooltip content, wrapping and the authored width when placing live hints"],
   [21, "Resume a pending game scale when its canvas regains its size"],
   [45, "Publish independent keyboard outlines and track the pressed cursor on opted-in world canvases"],
+  [333, "Deliver typed events in order and format a selected live reply with the shared reader (LLP 1016.000 D2 and LLP 1264.002 D4)."],
 ]
 
 [[piece]]
@@ -1641,7 +1642,7 @@ seeded = "cargo test -p exact-collection seeded_"
 interface = "store/collection-api/src/lib.rs"
 interim = "store/collection/tests/model"
 ceiling = 6750
-grow = [[291, "Paged source ownership and per-row staging with a private checkpoint"], [15, "Derive the checkpoint digest from the staged page inputs"], [52, "Prepare flat and paged opens from a read-only store view"], [58, "Check source and origin ownership and bind paged rows to the installed declaration"], [8, "Validate paged framing, fingerprint holding and preserve collection read errors"], [11, "Distinguish malformed paged heads from declarations that require migration"], [6, "Read the paged head's framing in flat admission as in paged admission"], [9, "Refuse heads that are neither flat nor paged and report oversized paged keys as wrong keys"], [480, "Stage each reload in its own load space, publish it by naming that space in a version-3 checkpoint, acknowledge repeated reload pages and late retries of staged pages from their receipts without a write, and reclaim retired spaces in bounded slices that fall back to delete-only records at a full store and, once refused as full, visit and submit only what one such record holds"], [10, "Track window lease notices by active selection across in-flight move_to and clear queued patch points on coverage invalidation."]]
+grow = [[291, "Paged source ownership and per-row staging with a private checkpoint"], [15, "Derive the checkpoint digest from the staged page inputs"], [52, "Prepare flat and paged opens from a read-only store view"], [58, "Check source and origin ownership and bind paged rows to the installed declaration"], [8, "Validate paged framing, fingerprint holding and preserve collection read errors"], [11, "Distinguish malformed paged heads from declarations that require migration"], [6, "Read the paged head's framing in flat admission as in paged admission"], [9, "Refuse heads that are neither flat nor paged and report oversized paged keys as wrong keys"], [480, "Stage each reload in its own load space, publish it by naming that space in a version-3 checkpoint, acknowledge repeated reload pages and late retries of staged pages from their receipts without a write, and reclaim retired spaces in bounded slices that fall back to delete-only records at a full store and, once refused as full, visit and submit only what one such record holds"], [10, "Track window lease notices by active selection across in-flight move_to and clear queued patch points on coverage invalidation."], [7, "Confirm a recovered origin head with a strict empty batch before reporting a save (LLP 1172.026.006 §6)."]]
 
 [[piece]]
 path = "store/file-host"

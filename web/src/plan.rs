@@ -95,6 +95,7 @@ type ChildrenIndex = BTreeMap<(Option<u32>, Option<u32>), Children>;
 
 #[derive(Default)]
 pub(crate) struct Facts {
+    pub(crate) replies: crate::live_replies::Replies,
     pub(crate) early_input: OnceCell<std::rc::Rc<crate::control::admission::Admission>>,
     pub(crate) drawings: crate::drawing::Drawings,
     pub(crate) worlds: crate::world::Worlds,
@@ -246,6 +247,7 @@ impl Deref for ConstantDerives {
 impl Facts {
     pub(crate) fn copy_to_selection(&self, target: &mut Self, development: bool) {
         target.development = development;
+        target.replies.clone_from(&self.replies);
         target.embed_non_doc.set(self.embed_non_doc.get());
         target.drawings = self.drawings.clone();
         target.worlds = self.worlds.clone();
@@ -294,6 +296,7 @@ impl<'p> Plan<'p> {
 
     pub(crate) fn selection(&self) -> Plan<'p> {
         let mut plan = Plan::new(self.plan);
+        plan.facts.replies.clone_from(&self.facts.replies);
         plan.router_cache = self.router_cache;
         plan.timers = self.timers;
         plan.locations = self.locations;
@@ -317,6 +320,7 @@ impl<'p> Plan<'p> {
 
     pub(crate) fn for_projection<'a>(source: &Plan<'a>, booted: &'a exact_plan::Plan) -> Plan<'a> {
         let mut out = Plan::new(booted);
+        out.facts.replies.clone_from(&source.facts.replies);
         out.facts.asset_dims.clone_from(&source.facts.asset_dims);
         out.facts.asset_urls.clone_from(&source.facts.asset_urls);
         out.facts.app_module.clone_from(&source.facts.app_module);

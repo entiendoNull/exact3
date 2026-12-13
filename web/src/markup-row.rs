@@ -68,6 +68,7 @@ impl Readers {
         plan: &Plan,
         map: &contract::SourceMap,
         app: &Path,
+        replies: &mut crate::live_replies::Replies,
     ) -> Result<Self, Box<exact_diag::Diagnostic>> {
         let mut readers = BTreeMap::new();
         let mut deferred_refusals = BTreeMap::new();
@@ -91,6 +92,10 @@ impl Readers {
                     let mutable = !slots.is_disjoint(crate::active::writable(plan));
                     let in_each =
                         frames(plan, node.arm).any(|id| plan.region(id).kind == RegionKind::Each);
+                    if !in_each && replies.live && !crate::static_pages::has_static_pages(plan) {
+                        replies.sites.insert(site);
+                        continue;
+                    }
                     let diag = if !in_each
                         && reason == "text is not a row field path"
                         && slots

@@ -102,6 +102,9 @@ pub(crate) fn project_node_markup(
     live: bool,
     row_markup: Option<&crate::markup::row::Bake>,
 ) -> Result<Option<crate::markup::Content>, Box<Diagnostic>> {
+    if plan.facts.replies.sites.contains(&site) {
+        return Ok(None);
+    }
     if !live || plan.facts.development {
         crate::markup::settled_content(plan, site, settled_text)
             .map_err(|e| crate::projection::unsupported(e).into())
@@ -120,6 +123,9 @@ pub(crate) fn live_node_markup(
     id: usize,
     census: &mut crate::census::Census,
 ) -> Result<Option<crate::markup::Content>, String> {
+    if plan.facts.replies.sites.contains(&id) {
+        return Ok(None);
+    }
     match crate::markup::content(plan, id) {
         Ok(m) => Ok(m),
         Err(why) => {

@@ -109,7 +109,13 @@ Without one of the two, a reviewer refuses the change.
   waiver. A package directory that is a schema and a reducer double with no native code is not a
   package. Last commit holding the 49 retired schema-only stub package directories: `700ac3ab9`.
 
-## Recorded beta waivers (2026-12-04, amended 2026-12-09)
+## Recorded beta waivers (2026-12-04, amended 2026-12-13)
+
+- **Declared web SSE and selected Markdown replies** (2026-12-13, LLP 1016.000 and
+  LLP 1264.002 D4). The project owner pulled declared streaming HTTP into beta.
+  Keep ordinary app output unchanged. General actor streaming, WebSocket, CRDTs
+  and rich-text editing keep their prior milestones.
+
 
 - **Minimal release fault capture and offline sidecar symbolication**
   ([LLP 1209.004](../llp/1209.004-fault-capture-symbolication-and-telemetry.rfc.md) D1): one

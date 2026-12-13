@@ -229,7 +229,8 @@ pub(crate) fn eligible(
     literal_regions: bool,
     request_regions: bool,
 ) -> bool {
-    if development
+    if plan.facts.replies.enabled()
+        || development
         || fragment
         || embed
         || snapshot

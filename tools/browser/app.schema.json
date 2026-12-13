@@ -321,6 +321,28 @@
       },
       "x-ios-impact": "metadata-only"
     },
+    "event_streams": {
+      "type": "object",
+      "description": "Declared event streams require a capable publication target (LLP 1016.000).",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": ["on_event"],
+        "additionalProperties": false,
+        "properties": {
+          "on_event": {"type":"string","minLength":1},
+          "on_open": {"type":"string","minLength":1},
+          "on_end": {"type":"string","minLength":1},
+          "idle_ms": {"type":"integer","minimum":100,"maximum":3600000}
+        }
+      },
+      "x-ios-impact": "metadata-only"
+    },
+    "web_live_markdown": {
+      "type": "boolean",
+      "description": "Render changing standalone Markdown documents with the shared Rust reader.",
+      "x-ios-impact": "metadata-only"
+    },
     "web_settings": {
       "type": "object",
       "required": ["version", "slots"],

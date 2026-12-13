@@ -33,7 +33,8 @@ fn extended_events(plan: &Plan) -> bool {
     )
 }
 fn independent_turns(plan: &Plan) -> bool {
-    crate::list_window::enabled(plan)
+    plan.facts.replies.enabled()
+        || crate::list_window::enabled(plan)
         || crate::web_persist::has_persisted_slots(plan)
         || crate::app_data::esm::enabled(plan)
         || !plan.component_defs.is_empty()
@@ -842,7 +843,7 @@ fn nested(
         } else if let Some(markup) = crate::static_pages::live_node_markup(plan, id, census)? {
             format!("children:{}", markup.rows(id))
         } else if let Some(t) = text {
-            format!("text:{t}")
+            crate::live_replies::content(plan, id, t)
         } else {
             let children = {
                 let children = nested(

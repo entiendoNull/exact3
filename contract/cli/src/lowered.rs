@@ -215,7 +215,8 @@ pub(crate) fn compile_publication_in(
     })?;
     let mut own = Vec::new();
     let collect = warned.is_some().then_some(&mut own);
-    let compiled = loaded.and_then(|(file, sources)| {
+    let compiled = loaded.and_then(|(file, mut sources)| {
+        sources.web_publication = target == Some("web");
         // All shipping targets (`CoreEngine` on Apple/Android/Desktop and `exact-static-web`)
         // execute Format-6 `FRAMES_FORMAT_DIGEST` framed components natively (`LLP 1243.002` D2/D3).
         // Collection-port builds still keep components inline inside `CollectionPlan` (via
@@ -324,6 +325,16 @@ fn compile_loaded_lowered_with_holes(
         .manifest
         .as_ref()
         .expect("compiler holds its manifest");
+    if !sources.web_publication && manifest.json.get("event_streams").is_some() {
+        return Err(vec![CompileError {
+            pass: "app",
+            id: "event-stream-target".into(),
+            message: "Declared event_streams require the web publisher. Use a web entry or a separate one-answer source on this target.".into(),
+            file: Some(app_root.join("app.json").into()),
+            span: Span::default(),
+            related: Box::new([]),
+        }]);
+    }
     // A target without the port refuses a collection: what it reports first is the
     // types' refusals, then the port's.
     if !port && !file.collections().is_empty() {
