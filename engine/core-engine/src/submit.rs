@@ -440,7 +440,7 @@ where
                 ) || field_event(kind);
                 if revision != target.revision
                     || generation != target.generation
-                    || self.navigable(target).is_none()
+                    || self.navigable(target, kind).is_none()
                     || !allowed
                 {
                     return Err(Verdict::Dropped);

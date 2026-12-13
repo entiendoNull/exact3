@@ -360,12 +360,10 @@ final class SessionView: NSView {
       case 2:
         focusMacNodeById(arg, notifyEngine: true)
       case 3:
-        if let prevId = activeFocusedMacNodeId() {
-          _ = window?.makeFirstResponder(self)
-          deliverMacNodeFocus(prevId, focused: false)
-        } else {
-          _ = window?.makeFirstResponder(self)
-        }
+        let prevId = activeFocusedMacNodeId()
+        let owner = macInputWindow(self)
+        _ = owner?.makeFirstResponder(owner === window ? self : nil)
+        if let prevId { deliverMacNodeFocus(prevId, focused: false) }
       default:
         break
       }
@@ -374,7 +372,7 @@ final class SessionView: NSView {
 
   /// Resolves the currently focused AppKit responder back to a scene node id, if any.
   func activeFocusedMacNodeId() -> UInt32? {
-    guard let responder = window?.firstResponder as? NSView else { return nil }
+    guard let responder = macInputWindow(self)?.firstResponder as? NSView else { return nil }
     var cur: NSView? = responder
     while let v = cur {
       if let fid = macFieldNodeId(v) { return fid }
@@ -393,7 +391,13 @@ final class SessionView: NSView {
       let v = views[nodeId]
     else { return }
     let responderView = macTabKeyView(v.superview) ?? macFocusTargetView(v)
-    let ok = window?.makeFirstResponder(responderView) ?? false
+    guard !responderView.isHiddenOrHasHiddenAncestor,
+      let owner = responderView.window, owner === macInputWindow(self)
+    else { return }
+    if owner !== window && owner.initialFirstResponder == nil {
+      owner.initialFirstResponder = responderView
+    }
+    let ok = owner.makeFirstResponder(responderView)
     if notifyEngine && (ok || ProcessInfo.processInfo.arguments.contains("--exact-background")) {
       deliverMacNodeFocus(nodeId, focused: true)
     }

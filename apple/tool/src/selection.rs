@@ -1229,6 +1229,27 @@ pub fn autofocus(plan: &exact_plan::Plan) -> bool {
     native_property(plan, &[PropId::Autofocus])
 }
 
+pub(crate) fn header_search(plan: &exact_plan::Plan) -> bool {
+    plan.router.is_some()
+        && plan.nodes.iter().any(|node| {
+            node.node_type == NodeType::TextInput as u8
+                && node.bindings.iter().any(|id| {
+                    let b = plan.binding(id);
+                    b.kind == exact_plan::BindingKind::Prop
+                        && b.id == PropId::Type as u16
+                        && literal_string(plan, b.expr).is_none_or(|value| value == "search")
+                })
+                && ancestor_nodes(plan, node.parent, node.arm).any(|parent| {
+                    plan.node(parent).bindings.iter().any(|id| {
+                        let b = plan.binding(id);
+                        b.kind == exact_plan::BindingKind::Prop
+                            && b.id == PropId::SemanticTag as u16
+                            && literal_string(plan, b.expr) == Some("header")
+                    })
+                })
+        })
+}
+
 pub fn navigation_chrome(plan: &exact_plan::Plan) -> bool {
     plan.router.is_some()
         && (native_property(

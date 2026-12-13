@@ -315,6 +315,22 @@ impl Navigation {
             if header != 0 && bar != Bar::Hidden as u32 {
                 side(sides, exact_scene::Covered::new(header, 1));
                 if let Some(shape) = &shape {
+                    // A field keeps its own value, traits and input target. The bar row
+                    // identifies the one header whose cover the native editor can cross.
+                    if let Some(id) = shape.search.filter(|_| !cfg!(exact_host_appkit)) {
+                        let disabled = self.nodes[&id].disabled;
+                        insert(
+                            sides,
+                            exact_scene::ChromeItem::new(
+                                id,
+                                r.node,
+                                header,
+                                0,
+                                u32::from(disabled) << 1,
+                            ),
+                            encode_chrome_spec("", "", ""),
+                        );
+                    }
                     let mut emit_items = |ids: &[u32], trailing: bool| {
                         for (ordinal, &item_id) in ids.iter().enumerate() {
                             let Some(nav_node) = self.nodes.get(&item_id) else {

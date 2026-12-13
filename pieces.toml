@@ -503,6 +503,8 @@ grow = [
   [82, "Request UIKit autofocus once per editor mount and preserve an active responder (LLP 1263.002 D1)."],
   [35, "Deliver subscribed UIKit editor transitions through the native input channel (LLP 1263.002 D1)."],
   [60, "Seed inactive Mac windows and deliver activation on the owning session or worker (LLP 1253.000 D3)."],
+  [4, "Select dialog commands before opening a shared Mac session (LLP 1258.001 D2.2)."],
+  [315, "Bind the navigation item search controller to its live editor and keyboard owner (LLP 1263.002 D1)."],
 ]
 
 [[piece]]
@@ -767,6 +769,7 @@ grow = [
   [52, "Dispatch optional keyboard records after a matching viewport commit (LLP 1263.002 D2)."],
   [-9, "Bind ordered host commands on full and incremental scene publication (LLP 1263.002 D1)."],
   [135, "Project subscribed page focus in the owning session and retain input order (LLP 1253.000 D3)."],
+  [28, "Project a search field through its header cover and check native event admission (LLP 1263.002 D1)."],
 ]
 
 [[piece]]
@@ -1927,6 +1930,7 @@ grow = [
   [46, "Select and publish window activation for controls bound to page focus (LLP 1253.000 D3)."],
   [105, "Mount native glass and blur from the material table and route grouped children through AppKit (LLP 1253.000 D7)."],
   [17, "Select and mount native segments for radio groups independently from tab rows (LLP 1258.001 D1)."],
+  [85, "Present transparent glass sheets and route focus and dismissal to the owning window (LLP 1258.001 D2.2)."],
 ]
 
 [[piece]]

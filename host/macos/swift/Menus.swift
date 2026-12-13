@@ -282,7 +282,7 @@ final class MacMenuHost: NSObject, NSMenuDelegate {
   // Remove the equivalent while editing, keeping the action clickable.
   @MainActor
   func syncEditorKeys(restoring: Bool = false) {
-    let native = restoring || host?.window?.firstResponder is NSTextView
+    let native = restoring || host.flatMap(macInputWindow)?.firstResponder is NSTextView
     guard native != editorOwnsKeys else { return }
     editorOwnsKeys = native
     for (command, standard, key) in editorKeys {
@@ -378,7 +378,7 @@ final class MacMenuHost: NSObject, NSMenuDelegate {
     guard host.isWindowKey, event.window == nil || event.window === host.window else {
       return false
     }
-    if host.window?.firstResponder is NSTextView && chord.belongsToEditor { return false }
+    if macInputWindow(host)?.firstResponder is NSTextView && chord.belongsToEditor { return false }
     for id in nodes {
       guard let node = snapshot.node(id), !snapshot.inert(id),
         (node.flags & SceneFlag.disabled) == 0

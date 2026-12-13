@@ -820,10 +820,12 @@ component Fieldbook:
               text(folderLabel(currentFolder), font-size=11, color="light-dark(#6C6860, #969BA6)", testId="status-note")
 
       // ── Modal Sheet: Create New Note ─────────────────────────────────────
-      dialog(id="new-entry-sheet", width="28rem", height="24rem", aria-label="New Note", testId="new-entry-sheet"):
+      dialog(
+        id="new-entry-sheet", width="28rem", height="24rem", aria-label="New Note",
+        backgroundMaterial="glass", border-radius=18, testId="new-entry-sheet"
+      ):
         column(
           width="100%", height="100%", padding=22, gap=14, box-sizing="border-box",
-          background-color="light-dark(#FFFFFF, #1E2026)",
           color="light-dark(#181715, #F4F5F7)"
         ):
           text("New Note", font-size=17, font-weight=700)
@@ -832,7 +834,7 @@ component Fieldbook:
             input(
               value=newTitle, input=setNewTitle, submit=createEntry,
               placeholder="e.g. Morning field notes",
-              aria-label="New note title",
+              aria-label="New note title", autofocus=true,
               width="100%", height=32, padding="0px 10px", box-sizing="border-box",
               border-radius=7, border-width=1, border-style="solid",
               border-color="light-dark(#D6D3CB, #363B46)",
@@ -841,16 +843,13 @@ component Fieldbook:
             )
           column(gap=6):
             text("Folder", font-size=12, font-weight=600, color="light-dark(#5C5850, #B4B8C2)")
-            row(gap=6):
+            row(role="radiogroup", aria-label="Folder", height=28, testId="sheet-folder"):
               for fId in ["inbox", "work", "ideas", "journal"] key=fId:
                 button(
-                  press=setNewFolder(fId), appearance="none", flex=1,
-                  height=28, border-radius=6,
-                  background-color=(newFolder == fId ? "light-dark(#1F6FEB, #2F81F7)" : "light-dark(#F0EEE8, #282C35)"),
-                  color=(newFolder == fId ? "light-dark(#FFFFFF, #F9FAFC)" : "light-dark(#44413B, #C2C6D0)"),
-                  display="flex", align-items="center", justify-content="center"
+                  role="radio", aria-checked=(newFolder == fId), press=setNewFolder(fId),
+                  flex=1, height=28
                 ):
-                  text(folderLabel(fId), font-size=12, font-weight=600, white-space="nowrap")
+                  text(folderLabel(fId))
           column(gap=6):
             text("Tags (optional)", font-size=12, font-weight=600, color="light-dark(#5C5850, #B4B8C2)")
             input(

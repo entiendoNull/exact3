@@ -513,6 +513,13 @@ private func decodeLenPrefixed3(_ raw: String) -> (String, String, String) {
         );
     }
     if selected.dialogs && selected.native_hints {
+        if selected.material {
+            swift.push_str(include_str!("../swift/GlassPanel.swift"));
+        } else {
+            swift.push_str(
+                "@inline(__always) func macGlassPanel(_ dialogs: MacDialogHost, _ id: UInt32, _ snapshot: Snapshot, _ frame: NSRect) -> NSPanel? { nil }\n",
+            );
+        }
         swift.push_str(
             r#"func showAppPopover(
   _ host: SessionView, _ dialogId: UInt32, _ invokerId: UInt32, _ content: NSView, _ anchor: NSView,
@@ -527,6 +534,9 @@ func closeAppPopover(_ host: SessionView, _ dialogId: UInt32) {
 }
 func isExternallyHostedAppDialog(_ host: SessionView, _ dialogId: UInt32) -> Bool {
   (host.dialogHostStorage as? MacDialogHost)?.isExternallyHostedDialog(dialogId) ?? false
+}
+func macInputWindow(_ host: SessionView) -> NSWindow? {
+  (host.dialogHostStorage as? MacDialogHost)?.inputWindow ?? host.window
 }
 func appDialogsPresentedCount(_ host: SessionView) -> Int {
   (host.dialogHostStorage as? MacDialogHost)?.presentedCount ?? 0
@@ -613,6 +623,7 @@ func queryAppNativeDecisionAllowed(_ session: UnsafeMutableRawPointer, _ reqId: 
 ) {}
 @inline(__always) func closeAppPopover(_ host: SessionView, _ dialogId: UInt32) {}
 @inline(__always) func isExternallyHostedAppDialog(_ host: SessionView, _ dialogId: UInt32) -> Bool { false }
+@inline(__always) func macInputWindow(_ host: SessionView) -> NSWindow? { host.window }
 @inline(__always) func appDialogsPresentedCount(_ host: SessionView) -> Int { 0 }
 @inline(__always) func appOpenDialogsCount(_ host: SessionView) -> Int { 0 }
 @inline(__always) func requestCloseAppDialog(_ host: SessionView, _ dialogId: UInt32) {}

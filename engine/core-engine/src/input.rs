@@ -186,7 +186,11 @@ where
 
     /// A navigation's target: as a shown input's, but a link need not take input.
     #[cfg(exact_native)]
-    pub(super) fn navigable(&self, target: Target) -> Option<exact_core::SlotId> {
+    pub(super) fn navigable(
+        &self,
+        target: Target,
+        kind: exact_scene::NativeEvent,
+    ) -> Option<exact_core::SlotId> {
         self.displayed(target, |scene, t| {
             let held = scene.header.revision;
             t.revision != 0
@@ -195,7 +199,17 @@ where
                     i.node.generation == t.generation
                         && i.node.flags & exact_scene::flag::DISABLED == 0
                 })
-                && !scene.inert(t.node)
+                && (!scene.inert(t.node)
+                    || matches!(
+                        kind,
+                        exact_scene::NativeEvent::Focus
+                            | exact_scene::NativeEvent::Blur
+                            | exact_scene::NativeEvent::Key
+                            | exact_scene::NativeEvent::RequestClose
+                    ) && scene
+                        .item(t.node)
+                        .is_some_and(|item| item.node.kind == exact_scene::Kind::Field as u32)
+                        && scene.accepts_target(t))
         })
     }
 

@@ -874,6 +874,21 @@ fn glass_link_covers_each_native_button_style_and_leaves_plain_boxes_alone() {
     );
     assert!(!plain.contains("NSGlassEffectView"));
     assert!(!plain.contains("NSGlassEffectContainerView"));
+    let dialog = r#"component App:
+  action show:
+    showModal("sheet")
+  view:
+    column:
+      button press=show:
+        text "New"
+      dialog id="sheet" width=320 height=180 aria-label="New" backgroundMaterial="glass":
+        input aria-label="Title"
+        button commandfor="sheet" command="close":
+          text "Cancel"
+"#;
+    let panel = "class MacGlassPanel: NSPanel";
+    assert!(emit(dialog).contains(panel));
+    assert!(!emit(&dialog.replace(r#" backgroundMaterial="glass""#, "")).contains(panel));
     for (name, clear, prominent) in [
         ("glass", false, false),
         ("clear-glass", true, false),
@@ -891,6 +906,7 @@ fn glass_link_covers_each_native_button_style_and_leaves_plain_boxes_alone() {
 "#
         );
         let links = emit(&source);
+        assert!(!links.contains(panel));
         let buttons = links.split_once("switch row.button_style").expect(name).1;
         let ordinal = exact_schema::BUTTON_STYLES
             .iter()

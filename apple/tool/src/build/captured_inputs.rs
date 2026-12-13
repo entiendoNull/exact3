@@ -708,6 +708,25 @@ pub(super) fn add_event_sources(
     }
 }
 
+impl super::swift_hooks::SwiftHooks {
+    pub(crate) fn select_header_search(&mut self, search: bool, sources: &mut Vec<PathBuf>) {
+        self.header_search =
+            search && self.field && self.window_host && !self.worker_engine && !self.canvas;
+        if self.header_search {
+            sources.push(crate::root().join("apple/swift/HeaderSearch.swift"));
+        }
+    }
+}
+
+pub(super) fn no_header_search(swift: &mut String) {
+    swift.push_str(
+            "@MainActor @inline(__always) func prepareHeaderSearch(_ host: SessionView, _ scene: Snapshot, _ revision: Revision, _ changed: Bool, _ touched: inout Set<UInt32>, _ gates: inout Set<UInt32>, _ geometry: inout [UInt32]) {}\n\
+             @MainActor @inline(__always) func applySearchGate(_ view: UIView, _ scene: Snapshot, _ node: ExactSceneNode) {}\n\
+             @MainActor @inline(__always) func nativeSearchField(_ view: UIView?) -> Bool { false }\n\
+             @MainActor @inline(__always) func searchFieldOwner(_ field: UITextField) -> SessionView? { nil }\n"
+        );
+}
+
 pub(super) fn add_editor_sources(
     sources: &mut Vec<PathBuf>,
     keyboard: bool,

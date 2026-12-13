@@ -700,3 +700,150 @@ component App:
         "pressing projected Restore ChromeItem must run its action"
     );
 }
+
+#[cfg(all(exact_native, not(exact_host_appkit)))]
+#[test]
+fn header_search_uses_its_own_field_through_native_coverage() {
+    use exact_scene::{Chrome, ChromeItem, Kind, Observed, Phase, Target};
+    let source = r#"
+routes nav:
+  home "/"
+component App:
+  state query = ""
+  action send:
+    query = "Sent"
+  action keep:
+    preventDefault()
+  action search(v: string):
+    query = v
+  view:
+    main navigationBack="back" width="100%" height="100%":
+      for e in stack(nav) key=e.id:
+        column navigationKey=`${e.id}`:
+          header:
+            h2 "Library"
+            input type="search" value=query input=search submit=send placeholder="Find" aria-label="Find" testId="find"
+          text `Results: ${query}`
+"#;
+    for (attr, active) in [
+        ("", true),
+        ("cancel=keep", true),
+        ("disabled=true", false),
+        ("inert=true", false),
+    ] {
+        let plan = contract::compile(&source.replace("input type", &format!("input {attr} type")))
+            .unwrap();
+        let mut h = Host::new(&plan);
+        h.engine.install_field_submit();
+        h.engine.open("/").unwrap();
+        h.apply(&Op::Present);
+        let Ok(Answered::Node(Some(id))) = h.engine.sync(Question::Find {
+            test_id: "find".into(),
+        }) else {
+            panic!("missing field");
+        };
+        let head = h.scene.header;
+        let field = h.scene.item(id).unwrap().node;
+        assert_eq!(field.kind, Kind::Field as u32);
+        let item = h
+            .scene
+            .row::<ChromeItem>(id)
+            .expect("header owns search field")
+            .0;
+        let chrome = h.scene.row::<Chrome>(item.route).unwrap().0;
+        assert_eq!(chrome.header, item.header);
+        assert!(h.scene.inert(id), "the covered original stays hidden");
+        let target = Target::new(head.revision, id, field.generation);
+        assert_eq!(h.scene.accepts_target(&target), active, "{attr}");
+        for kind in [
+            exact_scene::NativeEvent::Focus,
+            exact_scene::NativeEvent::Blur,
+            exact_scene::NativeEvent::RequestClose,
+        ] {
+            let shown = Event::Shown {
+                revision: head.revision,
+                generation: field.generation,
+                input: Box::new(Event::Native {
+                    target,
+                    kind,
+                    request: 0,
+                    value: String::new(),
+                }),
+            };
+            assert_eq!(
+                h.engine.admit_shown_input(shown, true).is_ok(),
+                active,
+                "{kind:?} {attr}"
+            );
+        }
+        if !active {
+            continue;
+        }
+        let mut record = Observation::new(
+            head.session,
+            head.revision,
+            head.generation,
+            id,
+            field.generation,
+            1,
+            Observed::Value as u32,
+            Phase::Completed as u32,
+        );
+        record.value_count = 3;
+        assert_eq!(
+            h.engine.post(Event::Observed {
+                record,
+                value: b"Bay".to_vec()
+            }),
+            Verdict::Queued
+        );
+        h.engine.run();
+        h.apply(&Op::Take);
+        h.apply(&Op::Present);
+        assert!(h
+            .scene
+            .all_reading_order()
+            .into_iter()
+            .filter_map(|n| h.scene.row::<exact_scene::Text>(n))
+            .any(|(_, text)| text == "Results: Bay"));
+        assert_eq!(h.scene.item(id).unwrap().node.generation, field.generation);
+        assert_eq!(h.scene.row::<ChromeItem>(id).unwrap().0, item);
+        let revision = h.scene.header.revision;
+        let close = Event::Shown {
+            revision,
+            generation: field.generation,
+            input: Box::new(Event::Native {
+                target: Target::new(revision, id, field.generation),
+                kind: exact_scene::NativeEvent::RequestClose,
+                request: 37,
+                value: String::new(),
+            }),
+        };
+        assert_eq!(h.engine.enqueue(close, false, true), Verdict::Queued);
+        assert_eq!(h.engine.run(), Verdict::Accepted);
+        let answer = h.engine.native_decision();
+        assert_eq!(
+            (answer.request, answer.node, answer.generation),
+            (37, id, field.generation)
+        );
+        assert_eq!(answer.allowed != 0, attr != "cancel=keep");
+
+        let submit = Event::Shown {
+            revision,
+            generation: field.generation,
+            input: Box::new(Event::Submit {
+                target: Target::new(revision, id, field.generation),
+            }),
+        };
+        assert_eq!(h.engine.enqueue(submit, false, true), Verdict::Queued);
+        assert_eq!(h.engine.run(), Verdict::Accepted);
+        h.apply(&Op::Take);
+        h.apply(&Op::Present);
+        assert!(h
+            .scene
+            .all_reading_order()
+            .into_iter()
+            .filter_map(|n| h.scene.row::<exact_scene::Text>(n))
+            .any(|(_, text)| text == "Results: Sent"));
+    }
+}

@@ -165,6 +165,7 @@ extension SessionView {
       if let item: ExactSceneChromeItem = s.row(id, .chromeitem),
         item.route == routeNode, item.header == chrome.header
       {
+        if s.node(id)?.kind == SceneKind.field.rawValue { continue }
         if (item.flags & 1) != 0 {
           trailingRows.append((id, item))
         } else {

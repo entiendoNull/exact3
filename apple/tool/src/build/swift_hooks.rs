@@ -271,6 +271,7 @@ pub(super) struct SwiftHooks {
     pub typography: bool,
     pub button: bool,
     pub field: bool,
+    pub header_search: bool,
     pub padded_fields: bool,
     pub field_input: bool,
     pub field_keys: bool,
@@ -1159,6 +1160,9 @@ impl SwiftHooks {
         }
         if let Some(hooks) = &self.auth {
             out.push_str(hooks);
+        }
+        if !self.header_search {
+            super::captured_inputs::no_header_search(out);
         }
         window_hooks::emit_owner_hooks(out, self);
         if self.ibex_carrier {

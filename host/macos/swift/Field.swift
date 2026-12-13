@@ -666,5 +666,5 @@ extension SessionView {
 /// AppKit installs one shared NSTextView while editing single-line fields. The first
 /// responder covers both that editor and a multiline field without scanning any views.
 func macWorkspaceComposing(_ host: SessionView) -> Bool {
-  (host.window?.firstResponder as? NSTextView)?.hasMarkedText() == true
+  (macInputWindow(host)?.firstResponder as? NSTextView)?.hasMarkedText() == true
 }

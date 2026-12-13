@@ -304,10 +304,11 @@ pub(crate) fn owner_policy(plan: &exact_plan::Plan) -> OwnerPolicy {
                 && b.id == exact_schema::PropId::NavigationBack as u16
         });
     let owner_keyboard = routed
-        && plan.bindings.iter().any(|b| {
-            b.kind == exact_plan::BindingKind::Style
-                && b.id == exact_schema::StyleId::SafeArea as u16
-        });
+        && (crate::selection::header_search(plan)
+            || plan.bindings.iter().any(|b| {
+                b.kind == exact_plan::BindingKind::Style
+                    && b.id == exact_schema::StyleId::SafeArea as u16
+            }));
     OwnerPolicy {
         enabled: widget.is_some() || local || owner_keyboard,
         routed,

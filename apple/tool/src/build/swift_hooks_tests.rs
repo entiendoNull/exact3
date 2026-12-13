@@ -819,3 +819,51 @@ component App
         assert!(out.contains(hook), "{hook}");
     }
 }
+
+#[test]
+fn header_search_selects_the_uikit_editor_only_for_routed_search_fields() {
+    let body = contract::compile(
+        r#"
+routes nav:
+  home "/"
+component App:
+  view:
+    main navigationBack="back":
+      input type="search" aria-label="Filter"
+"#,
+    )
+    .unwrap();
+    assert!(!crate::selection::header_search(&body));
+    assert!(!super::owner_policy(&body).owner_keyboard);
+    for (routes, kind, selected) in [
+        ("", "search", false),
+        ("routes nav:\n  home \"/\"\n", "text", false),
+        ("routes nav:\n  home \"/\"\n", "search", true),
+    ] {
+        let plan = contract::compile(&format!(
+            "{routes}component App:\n  view:\n    main:\n      header:\n        input type=\"{kind}\" aria-label=\"Find\"\n"
+        )).unwrap();
+        let mut sources = vec![];
+        let mut links = String::new();
+        let mut hooks = SwiftHooks {
+            field: true,
+            window_host: true,
+            ..Default::default()
+        };
+        hooks.select_header_search(crate::selection::header_search(&plan), &mut sources);
+        hooks.emit(&mut links);
+        assert_eq!(
+            sources.iter().any(|p| p.ends_with("HeaderSearch.swift")),
+            selected
+        );
+        assert_eq!(links.contains("func prepareHeaderSearch("), !selected);
+        let stack = contract::compile(&format!(
+            "routes nav:\n  home \"/\"\ncomponent App:\n  view:\n    main navigationBack=\"back\":\n      header:\n        input type=\"{kind}\" aria-label=\"Find\"\n"
+        )).unwrap();
+        let policy = super::owner_policy(&stack);
+        assert_eq!(
+            policy.owner_keyboard && policy.keep_height,
+            kind == "search"
+        );
+    }
+}
