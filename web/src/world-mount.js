@@ -96,13 +96,16 @@ function gameOpen(id,name){
         state.ready=true;
         /*scale{*/if(sentScale!==undefined){
           let busy=false;
+          const hasSize=()=>{
+            const {width,height}=canvas.getBoundingClientRect();
+            return width>0&&height>0;
+          };
           state.rescale=async()=>{
             if(busy||!current())return;
             busy=true;
             try{
               while(current()&&!Object.is(sentScale,canvas._gameScale)){
-                const {width,height}=canvas.getBoundingClientRect();
-                if(!width||!height){
+                if(!hasSize()){
                   if(!state.scaleObserver){
                     state.scaleObserver=new ResizeObserver(state.rescale);
                     state.scaleObserver.observe(canvas);
@@ -110,7 +113,11 @@ function gameOpen(id,name){
                   break;
                 }
                 const requested=canvas._gameScale;
-                try{await handle.renderScale({renderScale:requested});}catch(error){report(error);}
+                try{await handle.renderScale({renderScale:requested});}
+                catch(error){
+                  if(!hasSize())continue;
+                  report(error);
+                }
                 sentScale=requested;
               }
               if(Object.is(sentScale,canvas._gameScale)){
