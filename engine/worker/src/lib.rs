@@ -43,6 +43,7 @@ impl<C> Default for Published<C> {
 /// Window changes share the input queue so later events see the reported state.
 pub enum WindowEvent {
     Focus(bool),
+    ResizeWithInsets(Viewport, SafeAreaInsets),
     PresentedDialogs(Vec<Node>),
 }
 enum Call<C> {
@@ -437,6 +438,17 @@ where
     pub fn set_presented_dialogs(&self, open: Vec<Node>) -> Result<Sequence, Verdict> {
         self.enqueue(
             Call::Window(WindowEvent::PresentedDialogs(open)),
+            false,
+            true,
+        )
+    }
+    pub fn resize_with_insets(
+        &self,
+        viewport: Viewport,
+        insets: SafeAreaInsets,
+    ) -> Result<Sequence, Verdict> {
+        self.enqueue(
+            Call::Window(WindowEvent::ResizeWithInsets(viewport, insets)),
             false,
             true,
         )

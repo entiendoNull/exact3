@@ -493,7 +493,19 @@ by Ibex3, a native store or both. Set `host.macos.workerEngine` to `false`
 in `app.json` to keep Core on main. Setting it to `true` preserves the
 capability checks in `host/macos/src/select.rs`. Development builds,
 prebuilt hosts, signed update plans and plans requiring direct session
-access keep Core on main. Examples include network transport and routing.
+access keep Core on main. Examples include network transport and
+multiple windows.
+
+A routed list can use the worker. AppKit posts internal links and Back to
+the session that owns the list. Each route root has a view while mounted,
+even when it has no paint. Hiding that view keeps the covered list and
+its scroll position together. When an entry moves, reconsider both roots
+and restore the visibility of any view the entry releases.
+
+The AppKit tests `mail::list_navigation_on_appkit` and
+`mail::list_navigation_on_main` open a link inside a virtual row, change
+the top inset without resizing the window, check toolbar clearance and
+use Command-[ to return to the same list at the same position twice.
 
 Lists with `scroll`, `reachstart` or `reachend` can use the worker. The
 window posts the latest position through the same observation path as

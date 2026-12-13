@@ -30,6 +30,7 @@ final class SessionView: NSView {
   var menuHostStorage: AnyObject?
   var popoverHostStorage: AnyObject?
   var dialogHostStorage: AnyObject?
+  let routeRoots = AppRouteRoots()
   var windowUpdates = AppWindowUpdates()
   var externalLinks = AppExternalLinks()
   var dragDropHostStorage: AnyObject?

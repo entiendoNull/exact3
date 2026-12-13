@@ -1014,3 +1014,51 @@ component App:
         h.apply(&Op::Present);
     }
 }
+
+/// Layout slots on the way out of a virtual row have no handler declarations.
+#[cfg(exact_native)]
+#[test]
+fn routed_list_link_reaches_the_navigation_root() {
+    let plan = contract::compile(
+        r#"
+routes nav:
+  home "/"
+  item "/item/:id"
+component App:
+  state rows = range(80)
+  action follow(url: string):
+    nav = push(nav, url)
+  view:
+    main navigationKey=`${top(nav).id}` navigate=follow width="100%" height="100%":
+      list virtualized=true width=320 height=200 estimated-item-height=40 listStyle="none":
+        for i in rows key=`r${i}`:
+          row height=40:
+            link href="/item/0" testId=`open-${i}`:
+              text `Row ${i}`
+"#,
+    )
+    .unwrap();
+    let (mut h, _) = host(&plan);
+    h.engine.prepare_list_viewports().unwrap();
+    h.apply(&Op::Present);
+    let node = h.node("open-0");
+    let target = exact_scene::Target {
+        revision: h.scene.header.revision,
+        node,
+        generation: h.scene.item(node).unwrap().node.generation,
+    };
+    assert_eq!(
+        h.engine.post(Event::Native {
+            target,
+            kind: exact_scene::NativeEvent::Navigate,
+            request: 0,
+            value: "/item/0".into(),
+        }),
+        Verdict::Queued
+    );
+    assert_eq!(h.engine.run(), Verdict::Accepted);
+    assert_eq!(h.engine.url(), "/item/0");
+    h.apply(&Op::Present);
+    h.apply(&Op::Back);
+    assert_eq!(h.engine.url(), "/");
+}

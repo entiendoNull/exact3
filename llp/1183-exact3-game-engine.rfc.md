@@ -166,6 +166,7 @@ A column's page is reference-counted. A capture copies the table of page pointer
 ### D6. A small core, and passes that are declared
 
 - **The first version runs a fixed schedule of passes,** each declaring what it reads and writes and which attachments are never allocated in memory. That is enough for a 2D game and an unlit one.
+- **A schedule can be reused, but each frame plans its batches.** After `Producer::sync` updates changed records and any `Producer::fit` supplies depth cameras, the core calls `Producer::draw` for each participating pass and nonempty scope. It checks the whole plan before `Producer::frame` writes registered view buffers, so refusal preserves pending uploads. A look report calls `draw` to count batches and never calls `frame`. Both paths skip clear-only passes and empty scopes. A producer that reports rejected owners can still receive `report` for an empty scope.
 - **The schedule is composed when capabilities bring passes** (P2): from the declarations the core derives what is loaded, stored or transient and which passes share an attachment. It is recomputed when the pass set changes (a resize, a quality step, a capability switched on), not each frame. While `wgpu-core` is beneath it, resource states are `wgpu-core`'s.
 - **Merging that needs a pass to read its own depth** (soft particles: 179 MB of reloaded attachments on an iPad Pro, LLP 1172.022.002 F6) is framebuffer fetch on Metal, a qualified native path behind a measured workload, in P3. exact2 already draws translucency in the opaque pass when nothing reads the scene; that is kept.
 - **Reverse depth from the first commit,** with a floating-point depth format, where it buys precision.
@@ -186,6 +187,8 @@ No feature is a cargo feature of a core crate (LLP 1172 P9). A game's generated 
 A producer that groups records by the high 32 bits of their sort key can read the occupied groups in order with `Pass::sort_key_prefixes`. Each world or overlay pass reads its own order before culling. A binary search of chunk ends and one within the selected chunk find the next group, even when a run spans several chunks. The pass keeps no second index.
 
 The slice checks the interface with two producers of draw records at once (sprites, and an unlit mesh with a model of several parts) and one pass that draws both in another role (depth only), which is what shadows will ask of it.
+
+Both world and overlay draws read the current view through `Pass::view_id` and `Pass::view_pixels`. These match `FrameAt::view` and `FrameAt::pixels` even for a pass with a smaller target. `Pass::view` identifies only the record scope. Derive visible ranges and uploads from the same inputs each time, since the first capture has no prior upload and a resize, another view or a retry can arrive at the same tick.
 
 A 2D arcade game links the core, the 2D crate, kinematic physics and audio, and nothing of lit 3D or a rigid-body solver. The 2D crate owns its atlas because the painted hosts' renderer is not in the process on the web or on Apple.
 

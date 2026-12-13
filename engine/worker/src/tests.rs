@@ -161,6 +161,9 @@ fn harness(capacity: usize, slow: bool, seed: Seed) -> Harness {
         },
         Some(|probe: &mut Probe, event| match event {
             WindowEvent::Focus(key) => probe.record(format!("focus {key}")),
+            WindowEvent::ResizeWithInsets(v, safe) => {
+                probe.record(format!("insets {} {}", v.width, safe.top))
+            }
             WindowEvent::PresentedDialogs(stack) => probe.record(format!("dialogs {stack:?}")),
         }),
     )
@@ -285,18 +288,26 @@ fn bounded(seed: Seed) -> bool {
     h.worker.post(Event::Back).unwrap();
     h.entered.recv_timeout(Duration::from_secs(2)).unwrap();
     let first = h.worker.post(Event::Press { node: 1 }).unwrap();
+    let reserved = h
+        .worker
+        .resize_with_insets(viewport(2), SafeAreaInsets::default());
     let second = h.worker.post(Event::Press { node: 2 }).unwrap();
     let start = Instant::now();
     let full = h.worker.post(Event::Press { node: 3 });
     let focus = h.worker.set_window_focus(false);
     let dialogs = h.worker.set_presented_dialogs(vec![1]);
+    let insets = h
+        .worker
+        .resize_with_insets(viewport(3), SafeAreaInsets::default());
     let elapsed = start.elapsed();
     h.release.send(()).unwrap();
     barrier(&h.worker);
     let notifications = h.worker.drain().notifications;
     let log: Vec<_> = h.log.try_iter().collect();
-    full == Err(Verdict::QueueFull)
+    reserved == Err(Verdict::QueueFull)
+        && full == Err(Verdict::QueueFull)
         && focus == Err(Verdict::QueueFull)
+        && insets == Err(Verdict::QueueFull)
         && dialogs == Err(Verdict::QueueFull)
         && elapsed < Duration::from_millis(5)
         && log == ["Back", "Press { node: 1 }", "Press { node: 2 }"]
@@ -380,6 +391,17 @@ fn ordered(seed: Seed) -> bool {
                 _ => {
                     h.worker.resize(viewport(i)).unwrap();
                     expected.push(format!("resize {i}"));
+                    let top = i + 1;
+                    h.worker
+                        .resize_with_insets(
+                            viewport(i),
+                            SafeAreaInsets {
+                                top: top as f32,
+                                ..Default::default()
+                            },
+                        )
+                        .unwrap();
+                    expected.push(format!("insets {i} {top}"));
                 }
             }
         }

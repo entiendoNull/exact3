@@ -538,6 +538,7 @@ grow = [
   [51, "Preserve embedded accessibility and bind native button symbols with the current caption (LLP 1245.000 S3)."],
   [3, "Resolve native button symbols against the mounted host traits (LLP 1245.000 S3)."],
   [41, "Retire a recycled native gesture node’s motion state and undelivered feedback."],
+  [88, "Post safe area changes and publish toolbar clearances on the AppKit worker (LLP 1250.001 D2 and LLP 1252 section 8)."],
 ]
 
 [[piece]]
@@ -819,6 +820,7 @@ grow = [
   [101, "Select and deliver typed scroll actions after movement (LLP 1172.002 and LLP 1252 section 8)."],
   [-36, "Select native scroll callbacks and hidden text independently while keeping target colour admission out of the executable mask."],
   [24, "Resolve native button symbol tint consistently in both image paths (LLP 1245.000 S3)."],
+  [33, "Queue inset samples and route links past virtual list wrappers (LLP 1250.001 D2 and LLP 1252 section 8)."],
 ]
 
 [[piece]]
@@ -2016,6 +2018,7 @@ grow = [
   [156, "Match worker font selection to AppKit drawing and cache window faces (LLP 1250.001 D1 and LLP 1252 section 8)."],
   [-8, "Remove the AppKit worker exclusion for scroll and edge handlers (LLP 1172.002 and LLP 1252 section 8)."],
   [210, "Read HTML and RTF as Markdown in the selected AppKit editor (LLP 1253.000 D6)."],
+  [48, "Keep routed lists on the worker and mount transparent route roots (LLP 1250.001 D2 and LLP 1252 section 8)."],
 ]
 
 [[piece]]

@@ -57,6 +57,7 @@ extension SessionView {
       }
     }
     try snapshot.apply(revision)
+    let changedRoots = routeRoots.update(self, snapshot, revision)
     refreshShownAuthority(session!, snapshot)
 
     if let session, macosHasTestIdentifiers {
@@ -98,6 +99,7 @@ extension SessionView {
       placementIds = snapshot.all
     } else {
       var set = Set(revision.nodes.map(\.node))
+      set.formUnion(changedRoots)
       set.formUnion(revision.presented)
       set.formUnion(revision.raising)
       // Side-table removals (e.g. a field's `Text` row clearing to `""`, or `Paint`/`TextColour`/
@@ -164,7 +166,7 @@ extension SessionView {
       } else if keyListenerSet.remove(id) != nil {
         keyListenerIds.removeAll { $0 == id }
       }
-      let tier = snapshot.tier(node)
+      let tier = routeRoots.contains(id) ? SceneTier.view : snapshot.tier(node)
       if tier == .nothing {
         if let old = views.removeValue(forKey: id) {
           retireAppBoxShadow(self, id)
