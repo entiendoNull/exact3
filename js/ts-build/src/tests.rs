@@ -407,7 +407,7 @@ fn seeded_checker_paths_stay_inside_the_snapshot() {
                 stderr: Vec::new(),
             })
         };
-        check::types(Path::new("tsc"), &stage, &req, "", &runner, None).unwrap_err()
+        check::types(Path::new("tsc"), &stage, &req, "", &runner, None, 0).unwrap_err()
     };
     let escape = format!("{}/../outside.ts", stage.display());
     let err = check(0, &escape);
@@ -456,4 +456,61 @@ fn seeded_hoisting_is_opt_in_and_never_mixes_versions_of_one_package() {
     fs::create_dir_all(&local).unwrap();
     fs::write(local.join("index.ts"), "export const value = 2;").unwrap();
     assert!(!staged_extra());
+}
+
+#[test]
+fn seeded_checker_uses_the_reachable_graph_and_rechecks_a_changed_dependency() {
+    let app = tempfile::tempdir().unwrap();
+    let source = concat!(
+        "/// <reference path=\"./ambient.d.ts\" />\n",
+        "import './helper';\n",
+        "//# sourceMappingURL=app.js.map\n",
+    );
+    fs::write(app.path().join("app.ts"), source).unwrap();
+    fs::write(app.path().join("ambient.d.ts"), "type Name = string;").unwrap();
+    fs::write(app.path().join("unrelated.ts"), " ".repeat(256 * 1024)).unwrap();
+    let helper = app.path().join("helper.ts");
+    let req = BuildRequest {
+        app_dir: app.path(),
+        entry_file: "app.ts",
+        contract_dts: "",
+        expected_sources: &[],
+        dep_root: None,
+        grants: Default::default(),
+        mode: BuildMode::Release,
+    };
+    let tools = Tools {
+        checker: "tsc".into(),
+        bundler: "esbuild".into(),
+    };
+    for padding in [0, 128 * 1024, 0] {
+        let contents = format!("{}export const a: Name = 'a';", " ".repeat(padding));
+        fs::write(&helper, &contents).unwrap();
+        let err = build_with_output(&tools, &req, &|cmd| {
+            assert_eq!(cmd.get_program(), "tsc");
+            let stage = cmd.get_current_dir().unwrap();
+            assert_eq!(fs::read_to_string(stage.join("helper.ts"))?, contents);
+            assert!(stage.join("ambient.d.ts").is_file());
+            assert!(!stage.join("unrelated.ts").exists());
+            assert_eq!(
+                fs::read_to_string(stage.join("app.ts"))?,
+                source.replace("//#", "// ")
+            );
+            let explicit = |key: &str| cmd.get_envs().any(|(name, _)| name == key);
+            let small = padding == 0;
+            let memory_defaults =
+                small && env::var_os("GOGC").is_none() && env::var_os("GOMEMLIMIT").is_none();
+            assert_eq!(explicit("GOGC"), memory_defaults);
+            assert_eq!(explicit("GOMEMLIMIT"), memory_defaults);
+            assert_eq!(
+                explicit("GOMAXPROCS"),
+                small
+                    && env::var_os("GOMAXPROCS").is_none()
+                    && std::thread::available_parallelism().is_ok_and(|n| n.get() > 4)
+            );
+            Err(std::io::Error::other("stop at checker"))
+        })
+        .unwrap_err();
+        assert_eq!(err.message, "stop at checker");
+    }
 }
