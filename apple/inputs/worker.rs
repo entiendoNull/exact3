@@ -381,7 +381,7 @@ impl Engine for WorkerCore {
 
     fn acknowledge(&mut self, a: Acknowledgement) -> Verdict {
         #[cfg(all(exact_host_appkit, exact_native))]
-        let v = self.acknowledge_dialogs(a);
+        let v = self.acknowledge_window(a);
         #[cfg(not(all(exact_host_appkit, exact_native)))]
         let v = self.loaded.acknowledge(a);
         self.refresh_meta();
@@ -422,6 +422,10 @@ impl Engine for WorkerCore {
             self.record_scroll_nodes_from(r);
             #[cfg(any(exact_host_appkit, test))]
             self.prepare_frame();
+        }
+        #[cfg(all(exact_host_appkit, exact_native))]
+        if rev.is_none() {
+            self.publish_command_turn();
         }
         self.refresh_meta();
         Ok(rev)
@@ -722,6 +726,17 @@ impl WorkerSession {
         let Some(ref worker) = self.worker else {
             return None;
         };
+        #[cfg(all(exact_host_appkit, exact_native))]
+        let published = {
+            // A command may arrive after AppKit drained its updates. Its wake
+            // must deliver it before a later frame can replace the target.
+            let meta = self.meta.0.lock().unwrap();
+            if !meta.appkit.updates.is_empty() {
+                return None;
+            }
+            worker.drain()
+        };
+        #[cfg(not(all(exact_host_appkit, exact_native)))]
         let published = worker.drain();
         for w in published.work {
             self.work_queue.push_back(w);

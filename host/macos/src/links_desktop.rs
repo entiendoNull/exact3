@@ -598,7 +598,23 @@ func drainAppWindowIntents(_ host: SessionView) {
         );
     }
 
-    if selected.host_commands && !selected.origin && !selected.no_std {
+    if selected.worker_engine && (selected.host_commands || selected.dialogs) {
+        header.push_str("void exact_worker_take_window_updates(void *, void *, void (*)(void *, uint32_t, uint32_t, bool, uint64_t, uint32_t));\n");
+        swift.push_str(include_str!("../swift/WorkerWindowUpdates.swift"));
+        if !selected.dialogs {
+            swift.push_str("@inline(__always) func applyWorkerDialog(_ host: SessionView, _ update: AppWindowUpdates.Update) {}\n");
+        }
+        let apply = if selected.host_commands {
+            "host.applyMacHostCommands([(update.kind, update.arg)])"
+        } else {
+            ""
+        };
+        swift.push_str(&format!("func applyWorkerHostCommand(_ host: SessionView, _ update: AppWindowUpdates.Update) {{ {apply} }}\n"));
+    } else {
+        swift.push_str("struct AppWindowUpdates { @inline(__always) func drain(_ host: SessionView, _ session: UnsafeMutableRawPointer) -> Bool { true } }\n");
+    }
+
+    if selected.host_commands && !selected.worker_engine && !selected.origin && !selected.no_std {
         let (take_sym, ack_sym) = if let Some(captured) = selected.captured {
             let prefix = captured.prefix();
             let t = format!("{prefix}take_host_commands");

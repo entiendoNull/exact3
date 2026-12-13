@@ -32,6 +32,35 @@ fn accept(reads: u64, expected: u64) -> Result<(), String> {
 }
 
 #[test]
+fn command_only_drain_waits_while_a_scene_is_in_flight() {
+    let plan = contract::compile("component App\n  view\n    text \"Inbox\"\n").unwrap();
+    let mut host = CoreEngine::new(
+        &plan,
+        7,
+        test_host(Viewport {
+            width: 320.,
+            height: 640.,
+            font: 16.,
+        }),
+    )
+    .unwrap();
+    host.open("/").unwrap();
+    let h = host.take_revision().unwrap().unwrap().header;
+    // Another turn can finish after main takes a frame but before it acknowledges it.
+    host.window
+        .pending_host_commands
+        .push(state::PendingHostCommand::Blur);
+    assert!(host.take_revision().unwrap().is_none());
+    assert!(host.take_host_commands().is_empty());
+    let ack = Acknowledgement::new(h.session, h.revision, h.generation);
+    assert_eq!(host.acknowledge(ack), Verdict::Accepted);
+    assert!(host.take_acknowledged_host_commands(ack).is_empty());
+    assert!(host.take_revision().unwrap().is_none());
+    assert_eq!(host.take_host_commands(), [HostCommand::Blur]);
+    assert!(host.take_host_commands().is_empty());
+}
+
+#[test]
 fn a_batch_of_sender_images_uses_one_layout_turn_and_retires_with_its_rows() {
     let plan = contract::compile(
         r#"component Inbox

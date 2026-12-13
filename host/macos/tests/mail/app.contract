@@ -77,6 +77,15 @@ component Mail:
   action openPalette:
     mode = "palette"
     query = ""
+    focus("filter")
+
+  action leaveFilter:
+    blur()
+    setScheme("dark")
+
+  action resumeFilter:
+    setScheme("system")
+    focus("filter")
 
   action onKey(keyName: string):
     if keyName == "Escape":
@@ -101,6 +110,7 @@ component Mail:
       elif keyName == "/":
         mode = "search"
         query = ""
+        focus("filter")
       elif keyName == "c":
         mode = "compose"
         recipients = ""
@@ -148,12 +158,20 @@ component Mail:
           height=44, gap=12, align-items="center", border-radius=14, testId="command-bar",
           backgroundMaterial=(mode == "palette" ? "glass" : "sidebar"), glassInteractive=false
         ):
-          input(bind=query, placeholder="Filter", aria-label="Filter", testId="query", width="17.5rem")
+          input(
+            id="filter", bind=query, placeholder="Filter", aria-label="Filter", testId="query",
+            width="17.5rem", autocorrect="off", spellcheck=false, autocapitalize="none"
+          )
           if mode == "palette":
             for cmd in ["Archive", "Compose", "Move", "Search", "Undo"] key=cmd:
               if cmd.toLowerCase().includes(query.toLowerCase()):
                 text(cmd)
           text(query, testId="filter-value")
+          if mode == "search":
+            button(press=leaveFilter, testId="leave"):
+              text("Preview dark")
+            button(press=resumeFilter, testId="resume"):
+              text("Resume")
       if mode == "compose":
         column(height=172):
           row(height=30, gap=8):

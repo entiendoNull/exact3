@@ -427,8 +427,7 @@ fn emit_router_and_href_links(selected: &SelectedPlan, swift: &mut String) {
 
 pub(crate) fn emit_worker_dialogs(header: &mut String, swift: &mut String) {
     header.push_str(
-        r#"void exact_worker_take_dialogs(void *, void *, void (*)(void *, uint32_t, bool, uint64_t, uint32_t));
-int32_t exact_worker_set_presented_dialogs(void *, const uint32_t *, size_t);
+        r#"int32_t exact_worker_set_presented_dialogs(void *, const uint32_t *, size_t);
 "#,
     );
     swift.push_str(include_str!("../swift/WorkerDialogs.swift"));
@@ -545,9 +544,6 @@ private func decodeLenPrefixed3(_ raw: String) -> (String, String, String) {
 @inline(__always) func syncAppMenuCommands(_ host: SessionView, _ snapshot: Snapshot, _ revision: Revision, whole: Bool, changed: Set<UInt32>, removed: [UInt32], reordered: Bool) {}
 "#,
         );
-    }
-    if !selected.worker_engine || !selected.dialogs {
-        swift.push_str("@inline(__always) func drainWorkerDialogs(_ host: SessionView) {}\n");
     }
     if selected.dialogs && selected.native_hints {
         if selected.material {

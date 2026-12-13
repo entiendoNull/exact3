@@ -221,7 +221,11 @@ extension ExactMacAppDelegate {
         }
         expect("mode", mode)
         let field = host.views[find("query")!] as! SceneTextField
-        measure(mode + "_focus") { precondition(window.makeFirstResponder(field)) }
+        func editingFilter() -> Bool {
+          guard let editor = field.currentEditor() else { return false }
+          return window.firstResponder === editor
+        }
+        measure(mode + "_focus") { until(mode + " editor focus", editingFilter) }
         let editor = field.currentEditor() as! NSTextView
         measure(mode + "_insert") {
           editor.insertText("i", replacementRange: NSRange(location: 0, length: 0))
@@ -241,6 +245,18 @@ extension ExactMacAppDelegate {
           until("first edit run-loop turn") { !firstPaletteEditTurn.isEmpty }
         }
         expect("filter-value", "i")
+        if mode == "search" && cycle == 0 {
+          precondition(host.performAccessiblePress(find("leave")!))
+          until("command-only blur and dark scheme") {
+            window.firstResponder === host && window.appearance?.name == .darkAqua
+          }
+          precondition(host.performAccessiblePress(find("resume")!))
+          until("command-only focus and system scheme") {
+            editingFilter() && window.appearance == nil
+          }
+          expect("filter-value", "i")
+          print("Checked automatic search focus, blur, scheme and refocus")
+        }
         if mode == "search" { precondition(text("count") != "200 loaded") }
         if cycle == 0 {
           if mode == "search" {

@@ -1240,6 +1240,10 @@ where
         if const { SELECT & exact_core_plan::HOST_COMMANDS == 0 } {
             return Vec::new();
         }
+        // A blocked take also returns None. Keep later commands for the next projection.
+        if self.view.status.in_flight() {
+            return Vec::new();
+        }
         self.resolve_host_commands();
         core::mem::take(&mut self.window.resolved_host_commands)
     }

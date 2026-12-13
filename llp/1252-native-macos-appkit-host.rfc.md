@@ -515,6 +515,12 @@ The mail fixture uses a bundled 40 by 20 bitmap at its natural size in the
 header and cropped to a circle in each row. The mailbox switch checks the
 recycled views against the displayed senders.
 
+A list can use `focus`, `blur` and `setScheme` on the worker (LLP 1258.001 D3).
+The mail test opens the palette with Command-K and search with slash.
+It waits for the new input to own the window's field editor and inserts
+the first character. It then blurs and refocuses the mounted input while
+changing the window appearance, keeping the typed query.
+
 A supported list can include dialogs. The mail test opens a glass keyboard
 shortcuts panel, vetoes the first dismissal, allows the second without an
 edit, then reopens the panel and closes it by command. Both the native

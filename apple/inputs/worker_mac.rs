@@ -44,38 +44,50 @@ pub unsafe extern "C" fn exact_worker_window_focus(raw: *mut c_void, focused: bo
 }
 
 #[cfg(exact_native)]
-enum DialogUpdate {
-    Command(DialogCommand),
+pub(super) enum WindowUpdate {
+    Dialog(DialogCommand),
+    Host((u32, u32)),
     Decision(exact_scene::NativeDecision),
 }
 
 #[cfg(all(exact_native, exact_host_appkit))]
 impl WorkerCore {
-    pub(super) fn acknowledge_dialogs(&mut self, ack: Acknowledgement) -> Verdict {
+    pub(super) fn acknowledge_window(&mut self, ack: Acknowledgement) -> Verdict {
         let commands = match self.loaded.engine.acknowledge_dialogs(ack) {
             Ok(commands) => commands,
             Err(verdict) => return verdict,
         };
-        if !commands.is_empty() {
-            self.publish_dialogs(commands.into_iter().map(DialogUpdate::Command));
+        let host = self.loaded.engine.take_acknowledged_host_commands(ack);
+        if !commands.is_empty() || !host.is_empty() {
+            let dialogs = commands.into_iter().map(WindowUpdate::Dialog);
+            let effects = host.into_iter().map(exact_apple_session::host_command_wire);
+            self.publish_updates(dialogs.chain(effects.map(WindowUpdate::Host)));
         }
         Verdict::Accepted
+    }
+
+    pub(super) fn publish_command_turn(&mut self) {
+        let host = self.loaded.engine.take_host_commands();
+        if !host.is_empty() {
+            let effects = host.into_iter().map(exact_apple_session::host_command_wire);
+            self.publish_updates(effects.map(WindowUpdate::Host));
+        }
     }
 
     pub(super) fn publish_close_decision(&mut self) {
         let decision = self.loaded.engine.native_decision();
         if decision.request > self.last_close_request {
             self.last_close_request = decision.request;
-            self.publish_dialogs([DialogUpdate::Decision(decision)]);
+            self.publish_updates([WindowUpdate::Decision(decision)]);
         }
     }
 
     // Neither a successful acknowledgement nor a cancel decision needs a new frame.
-    fn publish_dialogs(&self, updates: impl IntoIterator<Item = DialogUpdate>) {
+    fn publish_updates(&self, updates: impl IntoIterator<Item = WindowUpdate>) {
         let wake = {
             let mut meta = self.meta.0.lock().unwrap();
-            let empty = meta.appkit.dialogs.is_empty();
-            meta.appkit.dialogs.extend(updates);
+            let empty = meta.appkit.updates.is_empty();
+            meta.appkit.updates.extend(updates);
             if !empty {
                 return;
             }
@@ -89,23 +101,25 @@ impl WorkerCore {
 
 /// # Safety
 /// Main owns the worker session. The receiver only copies updates during the call.
-/// Request zero denotes an acknowledged command. Close requests start at one.
+/// Kind zero carries a dialog command (request zero) or a close decision.
+/// Other kinds use the same kind and argument as the direct presenter.
 #[cfg(exact_native)]
 #[no_mangle]
-pub unsafe extern "C" fn exact_worker_take_dialogs(
+pub unsafe extern "C" fn exact_worker_take_window_updates(
     raw: *mut c_void,
     ctx: *mut c_void,
-    receive: extern "C" fn(*mut c_void, u32, bool, u64, u32),
+    receive: extern "C" fn(*mut c_void, u32, u32, bool, u64, u32),
 ) {
     let session = &*raw.cast::<WorkerSession>();
-    let updates = std::mem::take(&mut session.meta.0.lock().unwrap().appkit.dialogs);
+    let updates = std::mem::take(&mut session.meta.0.lock().unwrap().appkit.updates);
     for update in updates {
         match update {
-            DialogUpdate::Command(c) => {
-                receive(ctx, c.target, c.action == DialogAction::ShowModal, 0, 0)
+            WindowUpdate::Host((kind, arg)) => receive(ctx, kind, arg, false, 0, 0),
+            WindowUpdate::Dialog(c) => {
+                receive(ctx, 0, c.target, c.action == DialogAction::ShowModal, 0, 0)
             }
-            DialogUpdate::Decision(d) => {
-                receive(ctx, d.node, d.allowed != 0, d.request, d.generation)
+            WindowUpdate::Decision(d) => {
+                receive(ctx, 0, d.node, d.allowed != 0, d.request, d.generation)
             }
         }
     }
@@ -146,7 +160,7 @@ pub(super) struct Projection {
     #[cfg(exact_native)]
     bound: Option<fn(exact_scene::NativeEvent, usize) -> Result<(), &'static str>>,
     #[cfg(exact_native)]
-    dialogs: Vec<DialogUpdate>,
+    pub(super) updates: Vec<WindowUpdate>,
     #[cfg(exact_mac_calls)]
     calls: Vec<Call<<CoreEngine as Engine>::Capability>>,
 }

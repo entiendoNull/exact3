@@ -24,7 +24,7 @@ fn worker_mail_links_have_one_owner_and_no_direct_session_borrows() {
         "exact_worker_scrolled",
         "exact_worker_acknowledge",
         "exact_worker_image_sizes",
-        "exact_worker_take_dialogs",
+        "exact_worker_take_window_updates",
         "exact_worker_set_presented_dialogs",
         "WorkerSessionHost.attach",
     ] {
@@ -43,6 +43,7 @@ fn worker_mail_links_have_one_owner_and_no_direct_session_borrows() {
         let (_, swift) = emit_links(&other);
         assert!(!swift.contains("exact_worker_"));
         assert!(swift.contains("image_sizes"));
+        assert!(swift.contains("acknowledge_host_commands"));
         assert!(swift.contains("install_hover_receiver(session)"));
     }
     let mut script = opt.clone();
@@ -90,7 +91,28 @@ fn only_virtualized_local_lists_select_the_worker_without_a_store() {
     let (_, links) = emit_links(&selected);
     assert!(links.contains("exact_worker_scrolled"));
     assert!(!links.contains("exact_worker_mac_calls_pump"));
-    assert!(!links.contains("exact_worker_take_dialogs"));
+    assert!(!links.contains("exact_worker_take_window_updates"));
+    let focus = source
+        .replace(
+            "  view",
+            r#"  action edit
+    focus("search")
+  view"#,
+        )
+        .replace(
+            "      list virtualized",
+            r#"      input id="search" aria-label="Search"
+      button press=edit
+        text "Edit"
+      list virtualized"#,
+        );
+    let plan = contract::compile(&focus).unwrap();
+    let edit = select_for_plan(&plan, &opt, true);
+    assert!(edit.worker_engine && edit.host_commands && !edit.dialogs);
+    let (_, links) = emit_links(&edit);
+    assert!(links.contains("exact_worker_take_window_updates"));
+    assert!(!links.contains("exact_worker_set_presented_dialogs"));
+    assert!(!links.contains("exact_clock_shown_"));
     assert!(!links.contains("exact_worker_image_sizes"));
     let (_, args) = exact_macos::build::preview_recipe_args(&plan, &opt, true).unwrap();
     assert!(!args
