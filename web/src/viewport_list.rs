@@ -87,11 +87,14 @@ pub(crate) fn dom(plan: &Plan, mut source: String, retire: &str) -> Checked<Stri
         RUNTIME.to_owned()
     };
     let remove = if retire.is_empty() {
-        "node=>node.remove()".into()
+        "node=>node.remove()"
     } else {
-        format!("node=>{{{retire}node.remove();}}")
+        runtime.push_str(&format!(
+            "function viewportRetire(node){{if(node.nodeType===1){{{retire}}}}}"
+        ));
+        "node=>{viewportRetire(node);node.remove();}"
     };
-    runtime = hook(&runtime, "/*viewport.remove*/", &remove)?;
+    runtime = hook(&runtime, "/*viewport.remove*/", remove)?;
     for (from, to) in [
         ("/*viewport.copy*/", "$work.domScans+=parent._slots.size;"),
         ("/*viewport.foreign*/", "$work.domScans++;"),

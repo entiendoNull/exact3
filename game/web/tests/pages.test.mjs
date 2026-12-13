@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'bun:test';
 import { assertTierLinks, CEILING, EMBED, games, pageSeams, readPage } from '../pages.mjs';
-import { NIGHTLY, refusalSources, selectGame, selectToolchain } from '../build.mjs';
+import { NIGHTLY, countsTowardRuntimeBudget, refusalSources, selectGame, selectToolchain } from '../build.mjs';
 import { appended } from '../../dev/place.mjs';
 import { deviceSeams } from '../device-seams.mjs';
 import { BUILDS as IDENTITY_BUILDS, differences, main as identityMain } from './identity.mjs';
@@ -17,6 +17,15 @@ export function gamesNamed(source) {
 }
 
 describe('the build reads every game from its description', () => {
+  test('standalone examples own their source and shared runtime additions count by default', () => {
+    for (const file of ['examples/canvas2d/src/main.rs', 'examples/another/host.mjs', 'examples/canvas2d/offline.test.mjs']) {
+      assert.equal(countsTowardRuntimeBudget(file), false, file);
+    }
+    for (const file of ['src/devices.rs', 'device-seams.mjs', 'new-runtime/reader.mjs', 'src/examples/parser.rs']) {
+      assert.equal(countsTowardRuntimeBudget(file), true, file);
+    }
+  });
+
   test('build.mjs names no game, and a seeded branch for one is refused', async () => {
     const source = await readFile('game/web/build.mjs', 'utf8');
     assert.deepEqual(gamesNamed(source), []);

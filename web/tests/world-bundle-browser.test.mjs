@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {cdpBrowser} from '../../tools/browser/launch.mjs';
 import {fixtureReady, webPublisher} from './support/browser.mjs';
 
-test('a Contract canvas owns the startup, messages and retirement of its bundled game', async()=>{
+test.each(['plain', 'viewport', 'viewport list'])('a %s page owns the startup, messages and retirement of its bundled game', async kind=>{
   const tmp=mkdtempSync(join(tmpdir(),'exact-world-'));
   let browser, server;
   try {
@@ -39,6 +39,12 @@ test('a Contract canvas owns the startup, messages and retirement of its bundled
       }
     `);
     writeFileSync(join(tmp,'app.json'),JSON.stringify({name:'World',app:{id:'dev.exact.world',name:'World'},web_shortcuts:{},web_worlds:{world:{dir:'preview'}}}));
+    const canvas=`        canvas surface=world(seed=7, renderScale=scale) width=180 height=120 aria-label="Preview" message=message error=problem:
+          :focus-visible:
+            box-shadow="0 0 0 3px #336699"
+          button "Add" testId="post" press=post`;
+    const viewport=kind!=='plain', grouped=kind==='viewport list';
+    const world=grouped ? '        for slot in slots key=slot:\n'+canvas.replace(/^/gm,'  ') : canvas;
     writeFileSync(join(tmp,'app.contract'),`type Display = {
   devicePixelRatio: number,
 }
@@ -57,7 +63,8 @@ type Size = {
   pixelHeight: number?,
 }
 component App:
-  resource screen = exactViewport() as shape Display
+  ${viewport ? 'resource screen = exactViewport() as shape Display' : ''}
+  ${grouped ? 'state slots = [1]' : ''}
   resource pixels = exactCanvasPerformance("world") as shape Size
   state scale = 1
   state revision = 3
@@ -82,11 +89,8 @@ component App:
       button "Shrink" testId="shrink" aria-keyshortcuts="Space" press=shrink
       button "Toggle" testId="toggle" press=toggle
       if visible:
-        canvas surface=world(seed=7, renderScale=scale) width=180 height=120 aria-label="Preview" message=message error=problem:
-          :focus-visible:
-            box-shadow="0 0 0 3px #336699"
-          button "Add" testId="post" press=post
-      text screen.devicePixelRatio.toString() testId="ratio"
+${world}
+      ${viewport ? 'text screen.devicePixelRatio.toString() testId="ratio"' : ''}
       text hud.count.toString() testId="count"
       text (match pixels.pixelWidth { case some(w) => w, case none => 0 }).toString() testId="pixels"
       text event testId="event"
@@ -122,6 +126,7 @@ component App:
     await browser.cdp.send('Page.navigate',{url:server.url.href},sessionId);
     await wait('first mount','window.mounts?.length===1');
     expect(await evaluate("const id=n=>document.querySelector('[data-testid='+n+']'); mounts[0].options.seed")).toBe(7);
+    if(viewport)expect(await evaluate("Number(id('ratio').textContent)===devicePixelRatio")).toBe(true);
     expect(await evaluate("mounts[0].canvas.parentElement.inert")).toBe(true);
     await evaluate("id('toggle').click();id('toggle').click()");
     await wait('replacement mount','mounts.length===2');

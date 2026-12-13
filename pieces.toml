@@ -208,6 +208,7 @@ grow = [
   [23, "Select inline containment for split panes reading container units (LLP 1263.000 D4)."],
   [6, "Evaluate fixed Markdown with the same state and derive rules as other static bindings."],
   [6, "Locate Markdown whose value can change on hydration or after an asynchronous write."],
+  [7, "Retire surfaces and controls on the physical elements of removed viewport rows."],
 ]
 
 [[piece]]
@@ -1406,6 +1407,7 @@ grow = [
     [34, "Reject bridge names and payloads that the page cannot decode unambiguously or report in a packet (LLP 1183.011 B8)."],
     [290, "Run a typed game publication in an offline Canvas 2D page and replay the same inputs natively."],
   [15, "Select the canvas wheel listener and its Wasm entry point independently of pointer lock."],
+  [5, "Keep standalone example sources outside the shared web runtime budget."],
 ]
 
 [[piece]]
