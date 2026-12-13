@@ -25,6 +25,7 @@ class SceneBoxView: NSView {
   var isHoveringNode: Bool = false
   var listensHover: Bool = false
   var listensKey: Bool = false
+  var listensContextMenu = false
   var hitSlop: NSEdgeInsets = NSEdgeInsets()
 
   init(nodeId: UInt32, frame: NSRect = .zero) {
@@ -70,6 +71,7 @@ class SceneBoxView: NSView {
     isHoveringNode = false
     listensHover = false
     listensKey = false
+    listensContextMenu = false
     hitSlop = NSEdgeInsets()
     lastAxHash = 0
     axRole = .group
@@ -543,7 +545,7 @@ class SceneBoxView: NSView {
       }
     }
     guard !maskClipped, !pointerEventsNone, expandedHitBounds.contains(local),
-      isPressable || listensHover, !isDisabled
+      isPressable || listensHover || (listensContextMenu && appContextClick(self)), !isDisabled
     else { return nil }
     return self
   }

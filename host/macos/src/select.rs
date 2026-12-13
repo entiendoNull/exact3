@@ -340,8 +340,6 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         && !custom_fonts
         && !tier2
         && !video
-        && !context_menus
-        && !hrefs
         && !nav_chrome
         && config.workspace.is_none()
         && !archive_plan

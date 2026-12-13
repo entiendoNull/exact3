@@ -149,6 +149,8 @@ pub(super) fn native_flags<const SELECT: u32>(
         // focus/blur on buttons, controls, and containers (`LLP 1258.001` D3).
         for id in handlers.iter() {
             match sites.plan.handler(id).event {
+                #[cfg(exact_host_appkit)]
+                EventKind::Contextmenu => flags |= flag::NATIVECONTEXTMENU,
                 EventKind::Key => flags |= flag::FIELDKEY,
                 EventKind::Focus => flags |= flag::FIELDFOCUS,
                 EventKind::Blur => flags |= flag::FIELDBLUR,

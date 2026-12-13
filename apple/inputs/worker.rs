@@ -178,7 +178,7 @@ struct WorkerCore {
     pending_shown: Arc<Mutex<VecDeque<ShownIdentity>>>,
     pending_kept_seed: Arc<Mutex<Option<Vec<u8>>>>,
     #[cfg(all(exact_host_appkit, exact_native))]
-    last_close_request: u64,
+    requests: mac::WindowRequests,
     #[cfg(any(exact_host_appkit, test))]
     recovery: mac::Recovery,
     live_scroll_nodes: Vec<u32>,
@@ -337,9 +337,10 @@ impl Engine for WorkerCore {
     }
 
     fn post_worker(&mut self, event: Event, _arrival: Option<Arrival>) -> Result<Verdict, Event> {
-        let v = self.post_event(event);
-        self.refresh_meta();
-        Ok(v)
+        #[cfg(all(exact_host_appkit, exact_native))]
+        return Ok(self.post_window_input(event));
+        #[cfg(not(all(exact_host_appkit, exact_native)))]
+        Ok(self.post(event))
     }
 
     fn run(&mut self) -> Verdict {
@@ -347,7 +348,7 @@ impl Engine for WorkerCore {
         self.advance_loader_clock();
         let v = self.loaded.run();
         #[cfg(all(exact_host_appkit, exact_native))]
-        self.publish_close_decision();
+        self.finish_window_input(v);
         let now = self.loaded.now();
         self.loaded.settle(now);
         self.loaded.forget_turns(self.loaded.next_turn_index());
@@ -445,9 +446,7 @@ impl Engine for WorkerCore {
             self.prepare_frame(r);
         }
         #[cfg(all(exact_host_appkit, exact_native))]
-        if rev.is_none() {
-            self.publish_command_turn();
-        }
+        self.finish_window_projection(rev.is_some());
         self.refresh_meta();
         Ok(rev)
     }
@@ -631,7 +630,7 @@ impl WorkerSession {
                     pending_shown: shown_construct,
                     pending_kept_seed: kept_construct,
                     #[cfg(all(exact_host_appkit, exact_native))]
-                    last_close_request: 0,
+                    requests: mac::WindowRequests::default(),
                     #[cfg(any(exact_host_appkit, test))]
                     recovery: mac::Recovery::Ready,
                     live_scroll_nodes: Vec::new(),

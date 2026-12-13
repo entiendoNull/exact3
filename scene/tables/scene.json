@@ -70,7 +70,8 @@
     "layoutRtl",
     "fieldMultiline",
     "imageLazy",
-    "autofocus"
+    "autofocus",
+    "nativeContextMenu"
   ],
   "roles": [
     {

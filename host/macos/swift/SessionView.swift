@@ -31,6 +31,7 @@ final class SessionView: NSView {
   var popoverHostStorage: AnyObject?
   var dialogHostStorage: AnyObject?
   var windowUpdates = AppWindowUpdates()
+  var externalLinks = AppExternalLinks()
   var dragDropHostStorage: AnyObject?
   var workspaceStorage: AnyObject?
   var boxShadowHostStorage: AnyObject?

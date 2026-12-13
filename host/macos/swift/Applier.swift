@@ -639,6 +639,7 @@ extension SessionView {
       box.isFocusableNode = focusable || pressable
       box.listensHover = (node.flags & SceneFlag.nativeHover) != 0
       box.listensKey = (node.flags & SceneFlag.fieldKey) != 0
+      box.listensContextMenu = appContextTarget(snapshot, node)
       // When an authored control is disabled and sets no explicit opacity row, dim slightly to
       // match macOS native disabled affordance (`B11`).
       if disabled && opacity == 1 && (pressable || node.kind == SceneKind.button.rawValue) {

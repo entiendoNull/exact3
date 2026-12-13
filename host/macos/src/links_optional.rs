@@ -394,33 +394,55 @@ fn emit_router_and_href_links(selected: &SelectedPlan, swift: &mut String) {
 
     if selected.hrefs && selected.native_hints {
         swift.push_str(
-            &r#"func followAppHref(_ host: SessionView, _ id: UInt32, _ snapshot: Snapshot) -> Bool {
+            &r#"struct AppExternalLinks {
+  var open: (URL) -> Bool = { NSWorkspace.shared.open($0) }
+}
+private func appHrefValue(_ snapshot: Snapshot, _ id: UInt32) -> String {
+  stringBytes { exact_snapshot_side_text(snapshot.raw, SceneTable.href.rawValue, UInt64(id), $0) }
+}
+private func appExternalURL(_ snapshot: Snapshot, _ id: UInt32) -> URL? {
+  guard let url = URL(string: appHrefValue(snapshot, id)), let scheme = url.scheme?.lowercased(),
+    ["$schemes"].contains(scheme)
+  else { return nil }
+  return url
+}
+extension SceneControlView {
+  override func accessibilityURL() -> URL? {
+    guard axRole == .link, !axHidden, let host = enclosingSessionView(), !host.retired,
+      host.views[nodeId] === self, let snapshot = host.snapshot,
+      let row: ExactSceneHref = snapshot.row(nodeId, .href), row.external != 0
+    else { return nil }
+    return appExternalURL(snapshot, nodeId)
+  }
+}
+func followAppHref(_ host: SessionView, _ id: UInt32, _ snapshot: Snapshot) -> Bool {
   guard let row: ExactSceneHref = snapshot.row(id, .href), let session = host.session,
     let node = snapshot.node(id)
   else { return false }
-  let dest = stringBytes {
-    exact_snapshot_side_text(snapshot.raw, SceneTable.href.rawValue, UInt64(id), $0)
-  }
   if row.external == 0 {
     let target = ExactSceneTarget(
       revision: snapshot.header.revision, node: id, generation: node.generation)
     // Native event wire: navigate = 3.
-    if postAppNativeEvent(session, target, 3, dest, snapshot) {
+    if postAppNativeEvent(session, target, 3, appHrefValue(snapshot, id), snapshot) {
       host.take()
     }
     return true
   }
-  if let url = URL(string: dest), let scheme = url.scheme?.lowercased(),
-    ["$schemes"].contains(scheme) {
-    NSWorkspace.shared.open(url)
+  if let url = appExternalURL(snapshot, id) {
+    _ = host.externalLinks.open(url)
   }
   return true
 }
-"#.replace("$schemes", &allowed_schemes(UrlSink::Href, &[]).join(r#"", ""#)),
+"#
+            .replace(
+                "$schemes",
+                &allowed_schemes(UrlSink::Href, &[]).join(r#"", ""#),
+            ),
         );
     } else {
         swift.push_str(
-            "@inline(__always) func followAppHref(_ host: SessionView, _ id: UInt32, _ snapshot: Snapshot) -> Bool { false }\n",
+            "struct AppExternalLinks {}\n\
+             @inline(__always) func followAppHref(_ host: SessionView, _ id: UInt32, _ snapshot: Snapshot) -> Bool { false }\n",
         );
     }
 }

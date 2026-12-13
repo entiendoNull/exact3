@@ -148,6 +148,11 @@ Plans without viewport support and the size-only local origin archive retain the
 
 The builder takes the built-in `href` schemes from Contract (LLP 1191 D2.4). AppKit hands admitted URLs to `NSWorkspace` so the system chooses the handler. Internal links stay in the session.
 
+For an accessibility URL query, read the destination from the displayed
+snapshot and apply the same scheme check as a press. Only a mounted,
+accessible link in a live session can supply a URL. Keep no URL on the
+view between uses. An internal route has no external destination.
+
 #### Navigation scrolling
 
 Use the route’s published `navigationScroll` target as the primary scroll view. In a viewport session AppKit adjusts that view’s content insets automatically. Other scroll views keep their existing placement, including documents that pad a child explicitly. When the primary view itself pays part of an edge in document padding (LLP 1245.000 S3), use its current `safeAreaInsets` minus that part for content. Add the credited part to `scrollerInsets` so the scrollbar clears the entire band. Restore automatic adjustment when the credit disappears. Revoke the binding on reuse or a change of target.
@@ -501,6 +506,19 @@ worker input path (LLP 1258.001 D1). After the timing samples the hidden
 mail window turns on selection mode, checks rows at opposite ends of
 the list and switches mailboxes. It archives a checked row distinct from
 the cursor and checks the pop-up value, switch state and slider step.
+
+External links can share the list worker. AppKit resolves them from the
+displayed frame without borrowing Core. The mail test substitutes a
+window-local opener and checks mail and web destinations by accessibility,
+mouse and Return. It switches mailboxes during a press to check that
+releasing the mouse cannot activate a replacement link.
+
+Right-click menus can share the list worker. The mail window checks
+two different rows and a repeat click on the second. It activates
+the native menu item, rejects a superseded action and scrolls the
+target out of view before trying its old menu again. It also sends
+right clicks to a plain row and a button inside a listening row
+(LLP 1258.001 D2).
 
 A hover handler can run on the same worker as a virtualized list. From
 one AppKit hit, the nearest enabled ancestor or hit view with a hover

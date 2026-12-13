@@ -13,6 +13,7 @@ component Mail:
   state start = 0
   state cursor = 0
   state pointed = -1
+  state aimed = -1
   state checked: number[200] = []
   state selecting = false
   state includeRead = false
@@ -64,6 +65,9 @@ component Mail:
       pointed = id
     elif pointed == id:
       pointed = -1
+
+  action aimThread(id: number):
+    aimed = id
 
   action archiveThread(id: number):
     previous = done
@@ -159,6 +163,11 @@ component Mail:
         text(mode, testId="mode")
         button(press=openHelp, aria-keyshortcuts="Meta+/", testId="help"):
           text("Help")
+      column id="thread-menu" popover="auto" role="menu":
+        button press=archiveThread(aimed) popovertarget="thread-menu" popovertargetaction="hide" disabled=(aimed == 198) testId="menu-archive":
+          text(`Archive ${aimed}`)
+        button press=selectThread(aimed, true) popovertarget="thread-menu" popovertargetaction="hide" aria-checked=(aimed == 198) testId="menu-select":
+          text("Select thread")
       dialog(
         id="shortcuts", width=360, height=190, aria-label="Keyboard Shortcuts",
         backgroundMaterial="glass", border-radius=18, testId="shortcuts", cancel=cancelHelp, close=closedHelp
@@ -218,12 +227,19 @@ component Mail:
             option "Reference" value="saved"
           input type="checkbox" switch checked=includeRead change=setIncludeRead aria-label="Include read" testId="include" width=50 height=28
           input type="range" min=5 max=50 step=5 bind=batch aria-label="Batch size" testId="batch" width=120 height=28
-          text(`${folder} ${includeRead ? "all" : "unread"} ${batch}`, testId="batch-info")
+          row(contextmenu=aimThread(197), contextPopover="thread-menu", testId="batch-menu"):
+            text(`${folder} ${includeRead ? "all" : "unread"} ${batch}`, testId="batch-info")
+          link(href="mailto:team@example.test", testId="contact", aria-label="Contact team"):
+            text("Contact")
+          row(contextmenu=aimThread(196)):
+            button(press=openHelp, testId="secondary"):
+              text(`More ${aimed}`, testId="aim-result")
       list(virtualized=true, flex=1, min-height=0, width="100%", estimated-item-height=36, testId="rows"):
         for t in visible key=t.id:
           row(
             height=36, box-sizing="border-box", padding="0px 10px", gap=12, align-items="center",
             background-color=(t.id == active ? "-exact-fill" : checked.includes(t.id) ? "-exact-secondary-fill" : "-exact-background"),
+            contextmenu=aimThread(t.id), contextPopover="thread-menu",
             hover=pointThread(t.id), testId=`thread-${t.id}`
           ):
             if selecting:
@@ -238,7 +254,13 @@ component Mail:
               aria-label=t.sender, testId=`avatar-${t.id}`
             )
             text(t.sender, font-weight=(t.unread ? 700 : 400), width="7.25rem")
-            text(t.subject, font-weight=(t.unread ? 700 : 400), width="15rem")
+            if selecting:
+              text(
+                t.subject, href=`https://example.test/thread/${t.id}`, testId=`open-${t.id}`,
+                font-weight=(t.unread ? 700 : 400), width="15rem"
+              )
+            else:
+              text(t.subject, font-weight=(t.unread ? 700 : 400), width="15rem")
             text(t.snippet, flex=1, color="-exact-secondary-label")
             if pointed == t.id:
               button(press=archiveThread(t.id), testId=`archive-${t.id}`, width=76, height=28):
