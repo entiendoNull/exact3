@@ -117,25 +117,41 @@ fn seeded_mutable_markdown_refuses_before_publication() {
         dir.path().join("app.json"),
     )
     .unwrap();
-    std::fs::write(dir.path().join("app.contract"),"component Reader\n  state source = \"initial\"\n  action change\n    source = \"changed\"\n  view\n    column\n      text source markup=\"markdown\"\n      button press=change\n        text \"Change\"\n").unwrap();
-    for development in [false, true] {
-        let out = dir.path().join("site");
-        let result = exact_static_web::build(&exact_static_web::Build {
-            app: dir.path().into(),
-            out: out.clone(),
-            development,
-            fragment: None,
-        });
-        assert_eq!(result.exit_code, 1);
-        assert_eq!(result.findings.len(), 1);
-        let finding = &result.findings[0];
-        assert_eq!(finding.id, "web.static-required");
-        assert_eq!(
-            finding.message,
-            "`markup=\"markdown\"` on static web renders at build time from constant text or a static `data`/baked resource field; it cannot read mutable state"
+    for (name, state, write) in [
+        (
+            "button",
+            "state source = \"initial\"",
+            "source = \"changed\"",
+        ),
+        (
+            "persisted",
+            "state source = \"initial\" persist",
+            "n = n + 1",
+        ),
+    ] {
+        let source = format!(
+            "component Reader:\n  {state}\n  state n = 0\n  action change:\n    {write}\n  view:\n    column:\n      text source markup=\"markdown\"\n      button press=change:\n        text `Change ${{n}}`\n"
         );
-        assert_eq!(finding.range.as_ref().unwrap().line, 7);
-        assert!(!out.exists());
+        std::fs::write(dir.path().join("app.contract"), source).unwrap();
+        for development in [false, true] {
+            let out = dir.path().join(format!("{name}-{development}"));
+            let result = exact_static_web::build(&exact_static_web::Build {
+                app: dir.path().into(),
+                out: out.clone(),
+                development,
+                fragment: None,
+            });
+            assert_eq!(result.exit_code, 1);
+            assert_eq!(result.findings.len(), 1);
+            let finding = &result.findings[0];
+            assert_eq!(finding.id, "web.static-required");
+            assert_eq!(
+                finding.message,
+                "`markup=\"markdown\"` on static web renders at build time from constant text or a static `data`/baked resource field; it cannot read mutable state"
+            );
+            assert_eq!(finding.range.as_ref().unwrap().line, 8);
+            assert!(!out.exists());
+        }
     }
 }
 

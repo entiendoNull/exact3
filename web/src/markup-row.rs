@@ -86,10 +86,16 @@ impl Readers {
                     readers.insert(site, reader);
                 }
                 Err(reason) => {
-                    let mutable = crate::active::depends(plan, text.expr);
+                    let slots = crate::active::access(plan, text.expr, Opcode::LoadSlot);
+                    let mutable = !slots.is_disjoint(crate::active::writable(plan));
                     let in_each =
                         frames(plan, node.arm).any(|id| plan.region(id).kind == RegionKind::Each);
-                    let diag = if mutable && !in_each && reason == "text is not a row field path" {
+                    let diag = if !in_each
+                        && reason == "text is not a row field path"
+                        && slots
+                            .iter()
+                            .any(|&slot| !crate::bindings::fixed_slot(plan, slot))
+                    {
                         *mutable_markdown_refusal(site, map, app)
                     } else {
                         *refusal(site, &reason, map, app)
