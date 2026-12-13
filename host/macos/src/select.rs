@@ -14,6 +14,8 @@ pub struct SelectedPlan {
     pub archive_plan: CoreArchivePlan,
     pub typography: bool,
     pub custom_fonts: bool,
+    pub font_families: bool,
+    pub worker_font_weights: Vec<u32>,
     pub native_hints: bool,
     pub scene_admission: bool,
     pub appearance: bool,
@@ -87,6 +89,30 @@ pub fn swift_target_triple(minimum_os: &str) -> String {
         "arm64"
     };
     format!("{arch}-apple-macos{minimum_os}")
+}
+
+// An empty set requests the full range for computed weights. For literals
+// include body and heading defaults, and bound the amount of work at launch.
+fn worker_font_weights(plan: &Plan) -> Vec<u32> {
+    let mut weights = std::collections::BTreeSet::from([400, 700]);
+    for b in plan.bindings.iter().filter(|b| {
+        b.kind == exact_plan::BindingKind::Style && b.id == exact_schema::StyleId::FontWeight as u16
+    }) {
+        let [op, operand @ .., ret] = plan.read_code(plan.code(b.expr)).0 else {
+            return Vec::new();
+        };
+        if *op != Opcode::Number as u8 || *ret != Opcode::Return as u8 {
+            return Vec::new();
+        }
+        let Ok(bytes) = operand.try_into() else {
+            return Vec::new();
+        };
+        weights.insert((f64::from_le_bytes(bytes) as u32).clamp(100, 900));
+        if weights.len() > 9 {
+            return Vec::new();
+        }
+    }
+    weights.into_iter().collect()
 }
 
 fn plan_uses_form_controls(plan: &Plan) -> bool {
@@ -337,7 +363,6 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         && !transport
         && !router
         && !multi_window
-        && !custom_fonts
         && !tier2
         && !video
         && !nav_chrome
@@ -352,6 +377,12 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         archive_plan,
         typography,
         custom_fonts,
+        worker_font_weights: worker_font_weights(plan),
+        font_families: custom_fonts
+            || plan.bindings.iter().any(|b| {
+                b.kind == exact_plan::BindingKind::Style
+                    && b.id == exact_schema::StyleId::FontFamily as u16
+            }),
         native_hints,
         scene_admission,
         appearance,
@@ -437,6 +468,8 @@ pub(crate) fn dynamic_dev_selection(minimum_os: &str) -> SelectedPlan {
         },
         typography: true,
         custom_fonts: true,
+        font_families: true,
+        worker_font_weights: Vec::new(),
         native_hints: true,
         scene_admission: true,
         appearance: true,

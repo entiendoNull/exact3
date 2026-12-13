@@ -466,7 +466,20 @@ func setAppScrollInteractive(_ session: UnsafeMutableRawPointer, _ active: Bool)
     swift.push_str(
         "func appLinks(_ openAtCreation: Bool = true) -> UnsafeMutableRawPointer? { openAtCreation ? nil : UnsafeMutableRawPointer(bitPattern: 1) }\n",
     );
-    if selected.worker_engine {
+    if selected.worker_engine && selected.font_families {
+        header.push_str("void *exact_worker_create_mac_fonts(const uint8_t *, size_t, uint64_t, float, float, float, void *, ExactWorkerCtxDrop, ExactWorkerStyledMeasure, void *);\n");
+        swift.push_str(include_str!("../swift/WorkerFonts.swift"));
+        let custom = if selected.custom_fonts {
+            "MacCustomFontRegistry().resolve"
+        } else {
+            "nil"
+        };
+        swift.push_str(&format!(r#"func createAppSession(_ b: UnsafePointer<UInt8>?, _ n: Int, _ id: UInt64, _ w: Float, _ h: Float, _ font: Float, _ openAtCreation: Bool = true) -> UnsafeMutableRawPointer? {{
+  let seed = MacFontSeed(custom: {custom}, weights: {weights:?})
+  return exact_worker_create_mac_fonts(b, n, id, w, h, font, Unmanaged.passRetained(seed).toOpaque(), dropMacFontSeed, measureMacFontSeed, appLinks(openAtCreation))
+}}
+"#, weights = selected.worker_font_weights));
+    } else if selected.worker_engine {
         swift.push_str(r#"func createAppSession(_ b: UnsafePointer<UInt8>?, _ n: Int, _ id: UInt64, _ w: Float, _ h: Float, _ font: Float, _ openAtCreation: Bool = true) -> UnsafeMutableRawPointer? {
   exact_worker_create_styled_ctx_inputs(b, n, id, w, h, font, createWorkerCoreTextContext, dropWorkerCoreTextContext, measureWorkerCoreText, appLinks(openAtCreation))
 }
@@ -1433,28 +1446,9 @@ func stopMacControlServer(_ host: SessionView) {
 "#,
         );
     }
-    if selected.custom_fonts {
+    if !selected.custom_fonts {
         swift.push_str(
-            r#"func resolveMacCustomFont(_ host: SessionView?, _ familyIndex: UInt32, _ size: CGFloat, _ weight: UInt32, _ slant: UInt32) -> NSFont? {
-  guard familyIndex >= 8 else { return nil }
-  let reg: MacCustomFontRegistry
-  if let host {
-    if let existing = host.fontRegistryStorage as? MacCustomFontRegistry {
-      reg = existing
-    } else {
-      reg = MacCustomFontRegistry()
-      host.fontRegistryStorage = reg
-    }
-  } else {
-    reg = MacCustomFontRegistry.sharedReadOnly
-  }
-  return reg.resolve(familyIndex: familyIndex, size: size, weight: weight, slant: slant)
-}
-"#,
-        );
-    } else {
-        swift.push_str(
-            "@inline(__always) func resolveMacCustomFont(_ host: SessionView?, _ familyIndex: UInt32, _ size: CGFloat, _ weight: UInt32, _ slant: UInt32) -> NSFont? { nil }\n",
+            "@inline(__always) func resolveMacCustomFont(_ host: SessionView?, _ familyIndex: UInt32, _ size: CGFloat, _ weight: UInt32, _ slant: UInt32, _ numeric: UInt32) -> NSFont? { nil }\n",
         );
     }
 }

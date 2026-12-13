@@ -533,6 +533,7 @@ grow = [
   [41, "Release accepted menu requests once AppKit acknowledges the updated frame (LLP 1258.001 D2 and LLP 1252 section 8)."],
   [89, "Visit Table::Reorder rows through exact_snapshot_visit_reorders and its generated exact_images_snapshot_visit_reorders export so exact_gesture_reorder_sync_snapshot never casts opaque snapshot pointers across crate boundaries (LLP 1215.004, P9, P11, P12)."],
   [-28, "Use the compiler’s original collection declaration range during Apple product selection."],
+  [23, "Transfer the window font environment to the Apple worker (LLP 1250.001 D1 and LLP 1252 section 8)."],
 ]
 
 [[piece]]
@@ -1939,6 +1940,7 @@ grow = [
   [138, "Select Table::MenuCommand plans in host/macos/src/build.rs and project MenuCommand rows into MacMenuHost shortcutIndex and NSApp.mainMenu in links_optional.rs and Applier.swift (LLP 1253.001 D1)."],
   [9, "Include enclosing scroll containers in incremental placementSet in Applier.swift so dynamic child growth updates SceneScrollView document extent (LLP 1253.000)."],
   [2310, "Implement LLP 1258.000-1258.003 in host/macos: MacWorldView occlusion/focus-loss lifecycle and dev snapshot still layer, opt-in FormControls.swift (Select/Checkbox/Switch/Range), BoxShadow.swift multi-layer outer + inset presenter, Dialogs/Menus/Chrome/App/SessionView/Input/ControlServer popover/contextmenu/shortcut/ExactApp multi-window/host-command wiring, APFS CoW gen reload + pre-strip Swift+Rust dSYM + DMG packaging, pure admit_plan, and select.rs/links_desktop.rs splits."],
+  [9, "Keep AppKit pop-up choices distinct and route keyboard traversal through native form controls (LLP 1258.001 D1)."],
   [120, "Add opt-in NSView.displayLink(target:selector:) frame pacing with occlusion observation and background DispatchSourceTimer fallback in host/macos/swift/Wake.swift, SelectedPlan.frame_timers in select.rs/links.rs, and hostless P9 contract checks (LLP 1258.003 D3)."],
   [122, "LLP 1252 D3. Sample the AppKit content view safe area for cover windows and keep plain sessions size-only."],
   [1, "Place the first mounted descendants through layout-only boxes (LLP 1253.000 D1)."],
@@ -1983,6 +1985,7 @@ grow = [
   [42, "Resolve right clicks and validate context menu actions against live row owners (LLP 1258.001 D2 and LLP 1252 section 8)."],
   [22, "Read and open the current external link on demand in AppKit (LLP 1252 D3 and section 8)."],
   [0, "Check AppKit collection directory requirements and retain the compiler-produced envelope."],
+  [156, "Match worker font selection to AppKit drawing and cache window faces (LLP 1250.001 D1 and LLP 1252 section 8)."],
 ]
 
 [[piece]]

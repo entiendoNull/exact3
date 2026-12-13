@@ -1,7 +1,5 @@
-//! Real macOS hardware qualification & AppKit floor measurement suite (`LLP 1252` D4/D5, `P16`).
-//!
-//! The offscreen window check runs by default on macOS. Full bundle measurements are ignored.
-//! Run on macOS via:
+//! AppKit hardware checks and floor measurements (LLP 1252 D4/D5, P16).
+//! The offscreen check runs by default on macOS. For full bundle measurements run
 //! `cargo test --locked -p exact-macos --test appkit_hardware -- --ignored --nocapture --test-threads=1`
 #![cfg(target_os = "macos")]
 
@@ -1427,6 +1425,7 @@ fn build_window_fixture(
         (chrome, "Chrome"),
         (selected.archive_plan.images, "Images"),
         (selected.vectors, "Vectors"),
+        (selected.custom_fonts, "Fonts"),
         (selected.clock, "Wake"),
     ] {
         if enabled {
@@ -1495,3 +1494,6 @@ mod menus;
 
 #[path = "tabs/mod.rs"]
 mod tabs;
+
+#[path = "select/mod.rs"]
+mod select;

@@ -141,6 +141,8 @@ pub(crate) fn script(
             .is_some_and(|cold| cold.module_url);
     let remove = if module_url {
         "regionScript.remove();"
+    } else if census.fragment.is_some() {
+        "document.currentScript?.remove();"
     } else {
         "document.currentScript.remove();"
     };
@@ -148,11 +150,14 @@ pub(crate) fn script(
         page.region_edits
             .push(Edit::at(js.len(), ROOT, Some(String::new())));
     }
-    js.push_str(if module_url {
-        "const r=regionScript.parentElement;"
+    if module_url {
+        js.push_str("const r=regionScript.parentElement;");
+    } else if let Some(id) = &census.fragment {
+        let host = quote(id);
+        js.push_str(&format!("const r=document.currentScript?.parentElement??document.getElementById({host}).shadowRoot;"));
     } else {
-        ROOT
-    });
+        js.push_str(ROOT);
+    }
     if let Some(drag) = crate::height_drag::selected(plan) {
         page.drag_style = drag.style()?;
         drag.script(&mut js);

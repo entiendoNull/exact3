@@ -118,6 +118,10 @@ extension SessionView {
         while at >= 0 {
           let aid = UInt32(at)
           if let pn = snapshot.node(aid) {
+            // An option can change its title or availability without changing the select's value.
+            if isFormControlSceneKind(pn.kind) && pn.kind == SceneKind.select.rawValue {
+              set.insert(aid)
+            }
             if !foundButton && pn.kind == SceneKind.button.rawValue {
               set.insert(aid)
               foundButton = true
@@ -523,7 +527,7 @@ extension SessionView {
       let fontSizePt = headingRow.map { CGFloat($0.size) } ?? fontSize
       let font =
         resolveMacCustomFont(
-          self, clampInfo.family, fontSizePt, weight, clampInfo.slant)
+          self, clampInfo.family, fontSizePt, weight, clampInfo.slant, clampInfo.numeric)
         ?? resolveMacFont(
           size: fontSizePt, weight: weight, slant: clampInfo.slant, numeric: clampInfo.numeric,
           family: clampInfo.family)
@@ -582,7 +586,7 @@ extension SessionView {
       let fontSizePt = headingRow.map { CGFloat($0.size) } ?? fontSize
       let font =
         resolveMacCustomFont(
-          self, clampInfo.family, fontSizePt, weight, clampInfo.slant)
+          self, clampInfo.family, fontSizePt, weight, clampInfo.slant, clampInfo.numeric)
         ?? resolveMacFont(
           size: fontSizePt, weight: weight, slant: clampInfo.slant, numeric: clampInfo.numeric,
           family: clampInfo.family)
@@ -870,7 +874,7 @@ extension SessionView {
         let font =
           resolveMacCustomFont(
             self, clampInfo.family, fontSizePt, ts?.weight ?? headingRow?.weight ?? 0,
-            clampInfo.slant)
+            clampInfo.slant, clampInfo.numeric)
           ?? resolveMacFont(
             size: fontSizePt,
             weight: ts?.weight ?? headingRow?.weight ?? 0,

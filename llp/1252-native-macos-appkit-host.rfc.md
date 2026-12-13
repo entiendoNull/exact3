@@ -493,8 +493,20 @@ by Ibex3, a native store or both. Set `host.macos.workerEngine` to `false`
 in `app.json` to keep Core on main. Setting it to `true` preserves the
 capability checks in `host/macos/src/select.rs`. Development builds,
 prebuilt hosts, signed update plans and plans requiring direct session
-access keep Core on main. Examples include network transport, routing,
-custom fonts and scroll or reach handlers.
+access keep Core on main. Examples include network transport, routing
+and scroll or reach handlers.
+
+A list can use a bundled face, an installed family or a stack that falls
+back to a system design. The window and worker resolve the same face,
+glyph fallback order and digit spacing. Cache up to 64 resolved custom
+fonts per window. Plans without a font family omit the worker font
+adapter (LLP 1250.001 D1).
+
+The AppKit tests `mail::list_fonts_on_appkit` and `mail::list_fonts_on_main`
+compare the published width to the rounded-up CoreText advance of the
+drawn label at both ends of an 80-row list. They check the face, a
+missing family, a missing glyph, an intermediate weight, italic serif
+text and equal widths for tabular digits.
 
 A virtualized inbox can display local HTML messages in a WebKit reader.
 The worker selects the document for the displayed frame and receives

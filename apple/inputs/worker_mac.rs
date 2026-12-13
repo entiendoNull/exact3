@@ -2,6 +2,55 @@
 use super::*;
 use exact_apple_session::identifiers;
 
+// The caller transfers an unmeasured context with immutable font descriptors.
+// Only the engine thread may create or access the lazy measurement caches.
+struct MacFontSeed(ContextStyledMeasure);
+
+// SAFETY: The entry point requires a unique transferable seed. Its drop callback
+// also handles a rejected plan or a worker that never started.
+unsafe impl Send for MacFontSeed {}
+
+impl MacFontSeed {
+    fn into_platform(self) -> Box<dyn StyledPlatform> {
+        Box::new(self.0)
+    }
+}
+
+/// # Safety
+/// Supply readable plan bytes and transfer one retained, thread-safe font seed.
+/// The callbacks must measure on the owner thread and release the seed exactly once.
+#[no_mangle]
+pub unsafe extern "C" fn exact_worker_create_mac_fonts(
+    bytes: *const u8,
+    len: usize,
+    id: u64,
+    width: f32,
+    height: f32,
+    font: f32,
+    ctx: *mut c_void,
+    drop_fn: WorkerCtxDrop,
+    measure: WorkerStyledMeasure,
+    links: *mut c_void,
+) -> *mut c_void {
+    let seed = MacFontSeed(ContextStyledMeasure {
+        ctx,
+        measure,
+        drop_fn,
+    });
+    start_styled(
+        bytes,
+        len,
+        id,
+        Viewport {
+            width,
+            height,
+            font,
+        },
+        links,
+        move || seed.into_platform(),
+    )
+}
+
 #[cfg(exact_host_appkit)]
 pub(super) fn apply_window(
     core: &mut WorkerCore,
