@@ -726,6 +726,81 @@ extension ExactMacAppDelegate {
       key("undo_click", "z", 6)
       until("restore clicked row") { text("done") == "0 done" && find("thread-199") != nil }
       print("Checked row hover, nested click, undo and leave across recycling")
+
+      window.resignKey()
+      host.updatePointerTarget(windowPoint: NSPoint(x: -1, y: -1))
+      key("select_mode", "s", 1)
+      until("selection controls") { find("folder") != nil && find("check-199") != nil }
+      expect("batch-info", "later unread 10")
+      func checkbox(_ index: Int) -> SceneCheckboxView {
+        let name = "check-\(index)"
+        guard let id = find(name), let box = host.views[id] as? SceneCheckboxView,
+          box.nodeId == id, box.button.accessibilityIdentifier() == name
+        else { fatalError("missing or stale checkbox \(index)") }
+        return box
+      }
+      let probe = SceneCheckboxView(nodeId: 0, frame: .zero)
+      for mixed in [true, false] {
+        probe.configure(
+          checked: false, indeterminate: mixed, disabled: false, label: "Select", testId: nil)
+        precondition(probe.button.state == (mixed ? .mixed : .off))
+        probe.button.performClick(nil)
+        precondition(probe.button.state == .on)
+      }
+      let last = checkbox(199)
+      precondition(last.button.state == .off)
+      last.button.performClick(nil)
+      precondition(last.button.state == .on, "first click should check the row")
+      until("select last thread") { text("checked") == "1 selected" }
+      precondition(last.button.state == .on && checkbox(198).button.state == .off)
+      moveList(to: 0)
+      settle()
+      until("top checkboxes") { find("check-0") != nil && find("check-199") == nil }
+      let top = checkbox(0)
+      precondition(top.button.state == .off)
+      top.button.performClick(nil)
+      until("select first thread") { text("checked") == "2 selected" }
+      top.button.performClick(nil)
+      until("deselect first thread") { text("checked") == "1 selected" }
+      precondition(top.button.state == .off)
+      let previousBoxes = host.views.values.compactMap { $0 as? SceneCheckboxView }
+      key("switch_selection", "\t", 48, awaitRow: 50_000)
+      until("new selection") { find("check-50000") != nil }
+      let replacement = checkbox(50_001)
+      if host.rowRecycleAllowed {
+        precondition(previousBoxes.contains { $0 === replacement }, "expected checkbox reuse")
+      }
+      precondition(replacement.button.state == .off)
+      expect("checked", "0 selected")
+      replacement.button.performClick(nil)
+      until("select a recycled row") { text("checked") == "1 selected" }
+      key("archive_selected", "e", 14)
+      until("archive only the recycled thread") {
+        find("thread-50000") != nil && find("thread-50001") == nil && text("done") == "1 done"
+      }
+      let folder = (host.views[find("folder")!] as! SceneSelectView).popup
+      precondition(folder.itemTitles == ["Read later", "Reference"], "unexpected folder titles")
+      folder.selectItem(at: 1)
+      precondition(folder.sendAction(folder.action, to: folder.target))
+      until("menu option value") { text("batch-info") == "saved unread 10" }
+      let include = (host.views[find("include")!] as! SceneSwitchView).toggle
+      include.state = .on
+      precondition(include.sendAction(include.action, to: include.target))
+      until("switch value") { text("batch-info") == "saved all 10" }
+      let slider = (host.views[find("batch")!] as! SceneRangeView).slider
+      slider.doubleValue = 24
+      precondition(slider.sendAction(slider.action, to: slider.target))
+      until("slider step") { text("batch-info") == "saved all 25" }
+      precondition(
+        slider.doubleValue == 25 && folder.indexOfSelectedItem == 1 && include.state == .on)
+      key("leave_selection", "s", 1)
+      until("remove controls") { find("folder") == nil && find("check-50000") == nil }
+      key("return_inbox", "\t", 48, awaitRow: 0)
+      until("original inbox") { find("thread-0") != nil && text("checked") == "0 selected" }
+      moveList(to: scroll.mainAxis().maximum)
+      settle()
+      window.becomeKey()
+      print("Checked native controls, selection after scrolling and archive after row reuse")
     }
 
     // Exercise cache invalidation after collecting timing and memory samples.

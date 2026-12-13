@@ -14,6 +14,10 @@ component Mail:
   state cursor = 0
   state pointed = -1
   state checked: number[200] = []
+  state selecting = false
+  state includeRead = false
+  state folder = "later"
+  state batch = 10
   state done: number[200] = []
   state previous: number[200] = []
   state mode = "list"
@@ -66,6 +70,18 @@ component Mail:
     done = done.concat([id])
     pointed = -1
 
+  action selectThread(id: number, enabled: bool):
+    if enabled && !checked.includes(id):
+      checked = checked.concat([id])
+    elif !enabled:
+      checked = checked.filter(item => item != id)
+
+  action setFolder(value: string):
+    folder = value
+
+  action setIncludeRead(value: bool):
+    includeRead = value
+
   action switchBox:
     box = 1 - box
     start = 0
@@ -96,6 +112,8 @@ component Mail:
         cursor = cursor + 1
       elif keyName == "k" && cursor > 0:
         cursor = cursor - 1
+      elif keyName == "s":
+        selecting = !selecting
       elif keyName == "x":
         checked = checked.includes(active) ? checked.filter(id => id != active) : checked.concat([active])
       elif keyName == "e":
@@ -193,6 +211,14 @@ component Mail:
         column(height=112, padding=12):
           text(subject, testId="subject", font-weight=700)
           text("The meeting agenda and follow-up notes are ready to review.")
+      if selecting:
+        row(height=36, gap=12, align-items="center"):
+          select value=folder change=setFolder testId="folder" aria-label="Move to" width=130 height=28:
+            option "Read later" value="later"
+            option "Reference" value="saved"
+          input type="checkbox" switch checked=includeRead change=setIncludeRead aria-label="Include read" testId="include" width=50 height=28
+          input type="range" min=5 max=50 step=5 bind=batch aria-label="Batch size" testId="batch" width=120 height=28
+          text(`${folder} ${includeRead ? "all" : "unread"} ${batch}`, testId="batch-info")
       list(virtualized=true, flex=1, min-height=0, width="100%", estimated-item-height=36, testId="rows"):
         for t in visible key=t.id:
           row(
@@ -200,7 +226,13 @@ component Mail:
             background-color=(t.id == active ? "-exact-fill" : checked.includes(t.id) ? "-exact-secondary-fill" : "-exact-background"),
             hover=pointThread(t.id), testId=`thread-${t.id}`
           ):
-            text(checked.includes(t.id) ? "✓" : "□", width="1rem")
+            if selecting:
+              input(
+                type="checkbox", checked=checked.includes(t.id), change=selectThread(t.id),
+                width=22, height=22, aria-label=`Select ${t.id}`, testId=`check-${t.id}`
+              )
+            else:
+              text(checked.includes(t.id) ? "✓" : "□", width="1rem")
             image(
               "assets/sender.png", width=24, height=24, border-radius=12, object-fit="cover",
               aria-label=t.sender, testId=`avatar-${t.id}`

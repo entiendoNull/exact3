@@ -341,7 +341,6 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         && !tier2
         && !video
         && !context_menus
-        && !form_controls
         && !hrefs
         && !nav_chrome
         && config.workspace.is_none()

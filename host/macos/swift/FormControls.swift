@@ -124,7 +124,6 @@ final class SceneCheckboxView: NSView {
     wantsLayer = true
     button.target = self
     button.action = #selector(toggled(_:))
-    button.allowsMixedState = true
     addSubview(button)
   }
 
@@ -154,6 +153,8 @@ final class SceneCheckboxView: NSView {
     syncing = true
     defer { syncing = false }
     button.title = ""
+    // AppKit otherwise cycles from off to mixed on the first click.
+    button.allowsMixedState = indeterminate
     button.state = indeterminate ? .mixed : (checked ? .on : .off)
     button.isEnabled = !disabled
     alphaValue = disabled ? 0.45 : 1.0

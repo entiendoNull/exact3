@@ -206,6 +206,10 @@ func prepareMacVideoSnapshot(_ view: NSView) {
 
 fn emit_form_control_links(selected: &SelectedPlan, swift: &mut String) {
     if selected.form_controls && selected.native_hints {
+        swift.push_str(&format!(
+            "let macFormCheckedMask: UInt32 = {}\n",
+            exact_scene::state::CHECKED
+        ));
         swift.push_str(
             r#"@inline(__always) func isFormControlSceneKind(_ kind: UInt32) -> Bool {
   kind == SceneKind.select.rawValue
@@ -303,20 +307,16 @@ fn emit_form_control_links(selected: &SelectedPlan, swift: &mut String) {
     sel.configure(options: options, selectedValue: selectedVal, disabled: off, label: label, testId: testId)
     return true
   }
+  let flags = fc?.flags ?? 0
+  let checked = (flags & 1) != 0 || ((authored?.state ?? 0) & macFormCheckedMask) != 0
   if let cb = view as? SceneCheckboxView {
     cb.host = host
-    let state = authored?.state ?? 0
-    let flags = fc?.flags ?? 0
-    let checked = (flags & 1) != 0 || (state & 1) != 0
-    let mixed = (flags & (1 << 1)) != 0 || (state & (1 << 1)) != 0
+    let mixed = (flags & (1 << 1)) != 0
     cb.configure(checked: checked, indeterminate: mixed, disabled: off, label: label, testId: testId)
     return true
   }
   if let sw = view as? SceneSwitchView {
     sw.host = host
-    let state = authored?.state ?? 0
-    let flags = fc?.flags ?? 0
-    let checked = (flags & 1) != 0 || (state & 1) != 0
     sw.configure(checked: checked, disabled: off, label: label, testId: testId)
     return true
   }
