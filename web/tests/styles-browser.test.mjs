@@ -214,7 +214,7 @@ test('every printed style row matches a literal reference rule in Chrome', async
   console.info(`styles: ${data.cases.length} cases over ${new Set(data.cases.map(c => c.style)).size} rows; ${compared.length} compared, ` +
     `${Object.keys(differs).length} differ, ${refused.length} refused, ${data.cases.length - compared.length - refused.length} unauthorable, ` +
     `${data.unprinted.length} rows not printed; ${version}`);
-  const uncovered = [...new Set(data.cases.map(c => c.style))].filter(style => compared.filter(c => c.style === style && !c.absent).length < (style === 'outline_style' ? 1 : 2));
+  const uncovered = [...new Set(data.cases.map(c => c.style))].filter(style => compared.filter(c => c.style === style && !c.absent).length < 2);
   const failures = [...uncovered.map(r => `${r}: fewer than two accepted values`), ...refused.map(c => `${c.key}: refused: ${c.refused}`), ...Object.entries(differs).map(([k, d]) => `${k}: ${d.join('; ')}`)];
   expect(failures, failures.join('\n')).toEqual([]);
   if (process.env.EXACT_STYLES_RECORD === '1') {

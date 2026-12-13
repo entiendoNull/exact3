@@ -431,7 +431,7 @@ fn every_printed_row_holds_to_the_browsers_recorded_verdict() {
         .zip(&outcomes)
         .filter_map(|(c, o)| verdict(&c.key(), o, &recorded))
         .collect();
-    for &(id, _, printer) in &STYLES {
+    for &(id, _, _) in &STYLES {
         let accepted = cases
             .iter()
             .zip(&outcomes)
@@ -439,15 +439,9 @@ fn every_printed_row_holds_to_the_browsers_recorded_verdict() {
                 c.style == id && !c.authored.is_empty() && matches!(o, Outcome::Generated(_))
             })
             .count();
-        // outline-style admits only `none`; all other rows need two set values.
-        let floor = if printer == Printer::Keyword && id.enum_names().len() == 1 {
-            1
-        } else {
-            2
-        };
-        if accepted < floor {
+        if accepted < 2 {
             failures.push(format!(
-                "{}: {accepted} accepted values, floor {floor}",
+                "{}: {accepted} accepted values, expected at least two",
                 id.name()
             ));
         }

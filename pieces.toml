@@ -216,6 +216,7 @@ grow = [
   [7, "Retire surfaces and controls on the physical elements of removed viewport rows."],
   [10, "Respect tooltip content, wrapping and the authored width when placing live hints"],
   [21, "Resume a pending game scale when its canvas regains its size"],
+  [45, "Publish independent keyboard outlines and track the pressed cursor on opted-in world canvases"],
 ]
 
 [[piece]]
@@ -1354,6 +1355,12 @@ grow = [
     [6, "Verify and display each shot's render workload alongside its freshly captured PNG in game inspect (LLP 1232.007 D2)."],
     [8, "Reject shot names that would share output files before inspection starts (LLP 1232.007 D2)."],
     [5, "Report conflicting Cargo settings together before standalone game creation or an engine move seeds the lock."],
+    [6, "Resolve the standalone checker through the engine link and validate page content directories (LLP 1183.009 O4)."],
+    [23, "Hold the linked engine to its line and exclude overlapping builds until the page consumes its content (LLP 1183.009 O2, O4)."],
+    [20, "Refuse file handles when a page has no asset source for its look rows (LLP 1183.006 B2)."],
+    [57, "Share the locked description, checker and look constants across game builds (LLP 1183.009 O4)."],
+    [25, "Compile a standalone proof with the author package’s checked rows under the page lock (LLP 1183.009 O4)."],
+    [-5, "Use the page’s checked engine pin for the content lock, description and picture cache (LLP 1183.009 O4)."],
   [40, "Bind wheel displacement through the existing relative input axis and replay journal"],
 ]
 
@@ -1463,6 +1470,7 @@ ceiling = 6663
 grow = [
   [48, "Decode EXAR v2 animated models via AnimatedModel::read in baked_model_facts instead of reading v1 header offsets."],
   [515, "Convert layered Aseprite exports into named atlas rectangles and shared simulation clips at the game tick rate."],
+  [11, "Publish the current bake's sorted file list alongside its memo so old records stay in the cache (LLP 1183.006 B6)."],
 ]
 
 [[piece]]
@@ -1486,6 +1494,17 @@ grow = [
     [290, "Run a typed game publication in an offline Canvas 2D page and replay the same inputs natively."],
   [15, "Select the canvas wheel listener and its Wasm entry point independently of pointer lock."],
   [5, "Keep standalone example sources outside the shared web runtime budget."],
+    [3, "Check assets and looks together with the game's locked description and the linked engine's checker (LLP 1183.009 O4)."],
+    [14, "Copy only the files named by the bake and account for their bytes outside the page tier (LLP 1183 D12)."],
+    [5, "Hold the page content lock through publication (LLP 1183.009 O4)."],
+    [10, "Verify the bake list, separate asset byte rows and total against disk (LLP 1183.006 B6)."],
+    [10, "Refuse missing content, picture and development look exports before page startup (LLP 1183.009 O4)."],
+    [3, "Build with Cargo in the game directory whose configuration the engine line checks (LLP 1183.009 O2)."],
+    [3, "Refuse a pictured game with no configured asset directory before startup (LLP 1183.006 B6)."],
+    [2, "Reject development look exports without their authored rows (LLP 1183.009 O4)."],
+    [5, "Check supplied-content framing and require the same content exports from check modules (LLP 1183.006 B6)."],
+    [-36, "Move the content check and Cargo runner to the shared game build code (LLP 1183.009 O4)."],
+    [-1, "Reuse the pinned Cargo environment for the native and Wasm page builds (LLP 1183.009 O4)."],
 ]
 
 [[piece]]

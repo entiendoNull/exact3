@@ -143,6 +143,9 @@ pub const STYLE_NAMES: &[(&str, &str, AttrTarget)] = &[
     ("appearance", "css CSS UI 4", AttrTarget::Styles(&[StyleId::Appearance])),
     // @ref LLP 1104 D6 — the focus ring off, on any element that takes
     // the focus: `outline: none`, the one value either name takes.
+    ("outline-width", "css CSS UI 4", AttrTarget::Styles(&[StyleId::OutlineWidth])),
+    ("outline-color", "css CSS UI 4", AttrTarget::Styles(&[StyleId::OutlineColor])),
+    ("outline-offset", "css CSS UI 4", AttrTarget::Styles(&[StyleId::OutlineOffset])),
     ("outline-style", "css CSS UI 4", AttrTarget::Styles(&[StyleId::OutlineStyle])),
     ("outline", "css CSS UI 4", AttrTarget::Styles(&[StyleId::OutlineStyle])),
     ("-exact-tint-color", "exact LLP 1011", AttrTarget::Styles(&[StyleId::TintColor])),
