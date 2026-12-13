@@ -121,6 +121,21 @@ pub fn run(request: &Request) -> Outcome {
                             }
                         }
                     }
+                    contract::PortCompiled::Collection(coll) if host == "macos" => {
+                        match exact_macos::admit::admit_collection(&coll) {
+                            Ok(()) => Some((host, coll.plan.into_plan(), coll.map, true)),
+                            Err(message) => {
+                                let mut finding = Diagnostic::new(ids::CHECK_FINDING, message);
+                                if let Some(range) =
+                                    exact_apple_tool::build::collection_declaration_range(&coll.map)
+                                {
+                                    finding = finding.range(range);
+                                }
+                                target_findings.push(finding);
+                                None
+                            }
+                        }
+                    }
                     contract::PortCompiled::Collection(coll) => {
                         Some((host, coll.plan.into_plan(), coll.map, true))
                     }

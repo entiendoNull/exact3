@@ -483,7 +483,7 @@ fn mac_host_packs_require_one_pinned_release_operation() {
 }
 
 #[test]
-fn ios_collection_preflight_selects_the_standalone_product() {
+fn apple_collection_preflight_selects_the_standalone_product() {
     let source = include_bytes!("../../apps/notebook-auth/app.contract").as_slice();
     let manifest = include_bytes!("../../apps/notebook-auth/app.json").as_slice();
     let unsigned = include_bytes!("../../apps/notebook/app.json").as_slice();
@@ -511,6 +511,26 @@ fn ios_collection_preflight_selects_the_standalone_product() {
     }
     let (supported, _) = run("exact check ios", &account);
     assert_eq!(supported.verdict, Verdict::Pass, "{supported:?}");
+
+    let (supported, local_scratch) = run("exact check macos", &local_app);
+    assert_eq!(supported.verdict, Verdict::Pass, "{supported:?}");
+    let (_, _, envelope) = exact_macos::build::compile_app_or_origin(&local_scratch.0).unwrap();
+    let compiled =
+        contract::compile_path_collection_mapped(&local_scratch.0.join("app.contract")).unwrap();
+    assert_eq!(envelope.as_ref(), Some(&compiled.envelope));
+
+    let (refused, account_scratch) = run("exact check macos", &account);
+    assert_eq!(refused.verdict, Verdict::Findings, "{refused:?}");
+    let finding = refused
+        .findings
+        .iter()
+        .find(|f| f.message.contains("requires an account-capable directory"))
+        .unwrap();
+    let range = finding.range.as_ref().unwrap();
+    assert_eq!(range.file, "app.contract");
+    assert!(source[range.start..].starts_with(b"collection notes"));
+    let build = exact_macos::build::compile_app_or_origin(&account_scratch.0).unwrap_err();
+    assert_eq!(build, finding.message);
 }
 
 #[test]

@@ -47,14 +47,10 @@ pub fn compile_app_or_origin(app_dir: &Path) -> Result<(Plan, Vec<u8>, Option<Ve
             Ok((plan, bytes, None))
         }
         contract::PortCompiled::Collection(coll) => {
-            let envelope = exact_plan::collection::CollectionPlan::encode(
-                coll.plan.plan(),
-                std::slice::from_ref(coll.plan.declaration()),
-            )
-            .map_err(|e| format!("encode origin envelope: {e}"))?;
+            crate::admit::admit_collection(&coll)?;
             let plan = coll.plan.into_plan();
             let bytes = plan.encode();
-            Ok((plan, bytes, Some(envelope)))
+            Ok((plan, bytes, Some(coll.envelope)))
         }
     }
 }

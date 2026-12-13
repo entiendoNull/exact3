@@ -36,6 +36,7 @@ pub struct SourceMap {
     snapshot_input: Option<std::sync::Arc<(std::path::PathBuf, contract_syntax::File)>>,
     graph_base: std::sync::Arc<crate::sources::GraphBase>,
     wrote_notfound: bool,
+    collection: Option<Span>,
 }
 
 /// The declarations and combined data plan for a publication build.
@@ -187,6 +188,10 @@ impl SourceMap {
             sites: sites.into(),
             sources: sources.into(),
             wrote_notfound: contract_syntax::implicit_notfound(&file),
+            collection: file
+                .collections()
+                .first()
+                .map(|declaration| declaration.span),
             graph_base: std::sync::Arc::new(graph_base),
             snapshot_input: has_entries.then(|| std::sync::Arc::new((root.to_path_buf(), file))),
         }
@@ -253,6 +258,16 @@ impl SourceMap {
     /// over the app's files merged.
     pub fn wrote_notfound(&self) -> bool {
         self.wrote_notfound
+    }
+
+    /// The declaration that selected the collection port, in its original source.
+    pub fn collection_source(&self) -> Option<(&std::path::Path, &str, Span)> {
+        let span = self.collection?;
+        Some((
+            self.sources.path(span),
+            self.sources.texts.get(span.source_id as usize)?.as_ref(),
+            span,
+        ))
     }
 
     /// The source files and their bytes as the compiler read them, in load order.
