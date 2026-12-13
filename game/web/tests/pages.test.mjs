@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'bun:test';
 import { assertTierLinks, CEILING, EMBED, games, pageSeams, readPage } from '../pages.mjs';
-import { NIGHTLY, refusalSources, selectGame, selectToolchain } from '../build.mjs';
+import { NIGHTLY, countsTowardRuntimeBudget, refusalSources, selectGame, selectToolchain } from '../build.mjs';
 import { appended } from '../../dev/place.mjs';
 import { deviceSeams } from '../device-seams.mjs';
 import { BUILDS as IDENTITY_BUILDS, differences, main as identityMain } from './identity.mjs';
@@ -40,6 +40,15 @@ describe('the build reads every game from its description', () => {
       const lines = (await readFile(`${game.dir}/page.mjs`, 'utf8')).trimEnd().split('\n').length;
       assert(lines <= 60, `${game.dir}/page.mjs is ${lines} lines`);
       assert.equal((await readPage(game.dir)).name, game.name);
+    }
+  });
+
+  test('standalone examples own their source and shared runtime additions count by default', () => {
+    for (const file of ['examples/canvas2d/src/main.rs', 'examples/another/host.mjs', 'examples/canvas2d/offline.test.mjs']) {
+      assert.equal(countsTowardRuntimeBudget(file), false, file);
+    }
+    for (const file of ['src/devices.rs', 'device-seams.mjs', 'new-runtime/reader.mjs', 'src/examples/parser.rs']) {
+      assert.equal(countsTowardRuntimeBudget(file), true, file);
     }
   });
 });

@@ -354,7 +354,6 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         && !no_std
         && exact_core_plan::lists::uses_window(plan)
         && !tier2
-        && !video
         && config.workspace.is_none()
         && !archive_plan
             .mac_store_sources

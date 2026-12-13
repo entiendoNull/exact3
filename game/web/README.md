@@ -5,7 +5,7 @@ Acceptance: `bun game/web/check.mjs`. Each name in `tests/browser.mjs` is a
 retained mutation, run with `--seed NAME`; that command must fail its behaviour.
 [The build](build.mjs) checks separate source ceilings for Rust, shipped
 JavaScript and the build script. A failure reports the count and limit in
-lines for each.
+lines for each. Standalone games and tests under `game/web/examples/` have their own source and do not count toward these shared limits.
 
 The delivery build compiles the wasm with the pinned nightly named once in
 `build.mjs` (`NIGHTLY`; a test holds the Miri unit and the root web build to it):

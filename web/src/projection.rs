@@ -522,7 +522,7 @@ pub(crate) fn project_plan<'p>(
         props::literal(plan, site, PropId::AccessibilityRole).as_deref() == Some("tooltip")
             && props::literal(plan, site, PropId::Popover).as_deref() == Some("manual")
     }) {
-        plan.facts.part_rules.borrow_mut().insert("[role=tooltip][popover=manual]:popover-open{position:fixed;inset:auto;margin:0;pointer-events:none;max-width:100vw;max-height:100vh;box-sizing:border-box}".into());
+        plan.facts.part_rules.borrow_mut().insert("[role=tooltip][popover=manual]:popover-open{position:fixed;inset:auto;margin:0;pointer-events:none;max-height:100vh;box-sizing:border-box}:where([role=tooltip][popover=manual]:popover-open){max-width:100vw;white-space:normal;overflow-wrap:anywhere}".into());
         page.html.push_str("<script>");
         page.html.push_str(include_str!("tooltip.js"));
         page.html.push_str("</script>");

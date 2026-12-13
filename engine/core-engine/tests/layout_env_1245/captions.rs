@@ -109,3 +109,64 @@ component App:
         }
     }
 }
+
+#[test]
+fn a_native_button_owns_its_only_conditional_region() {
+    let plan = compile(
+        r#"component App:
+  state visible = true
+  action toggle:
+    visible = !visible
+  view:
+    row:
+      button press=toggle testId="park":
+        if visible:
+          image "symbol:star-fill" testId="star"
+        text "Park" font-size=14 testId="title"
+      text "Next" testId="next"
+"#,
+    );
+    let mut engine = CoreEngine::new(&plan, 1, host(sample_at(402., 874.).viewport())).unwrap();
+    engine.set_native_button_sizing(true);
+    engine.open("/").unwrap();
+    let mut scene = Snapshot::default();
+    sync_snapshot(&mut engine, &mut scene);
+    let node = node_id(&mut engine, "park");
+    let generation = scene.item(node).unwrap().node.generation;
+    let title = node_id(&mut engine, "title");
+    let plain = node_frame(&mut engine, &scene, "park").2;
+    for _ in 0..2 {
+        let star = node_id(&mut engine, "star");
+        let item = scene.item(node).unwrap();
+        assert_eq!(item.node.generation, generation);
+        assert_eq!(&item.children[..], &[star, title]);
+        assert_eq!(node_frame(&mut engine, &scene, "star").2, 0.);
+        let report = exact_image_api::ImageSize {
+            session: scene.header.session,
+            revision: scene.header.revision,
+            node: star,
+            generation: scene.item(star).unwrap().node.generation,
+            source: "star.fill".into(),
+            width: 112.,
+            height: 40.,
+        };
+        assert_eq!(engine.image_sizes(&[report.clone()]), Verdict::Accepted);
+        sync_snapshot(&mut engine, &mut scene);
+        assert_eq!(node_frame(&mut engine, &scene, "next").0, 112.);
+        for hidden in [true, false] {
+            assert_eq!(
+                engine.post(exact_engine_api::Event::Press { node }),
+                Verdict::Queued
+            );
+            assert_eq!(engine.run(), Verdict::Accepted);
+            sync_snapshot(&mut engine, &mut scene);
+            assert_eq!(node_id(&mut engine, "park"), node);
+            assert_eq!(node_frame(&mut engine, &scene, "next").0, plain);
+            if hidden {
+                assert_eq!(&scene.item(node).unwrap().children[..], &[title]);
+                assert!(scene.item(star).is_none());
+            }
+            assert_eq!(engine.image_sizes(&[report.clone()]), Verdict::Dropped);
+        }
+    }
+}

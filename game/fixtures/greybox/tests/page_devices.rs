@@ -513,6 +513,7 @@ fn local_wheel_accumulates_fractional_travel_without_a_lock() {
     let steps = wheel_steps(|p| {
         assert!(p.shared().wants_canvas_wheel());
         assert_eq!(devices::lock(p, false), 0);
+        assert_eq!(devices::focus(p, false), 0);
         assert_eq!(devices::wheel_scaled(p, [0., 8.], [1., 1.]), 0);
         assert_eq!(devices::canvas_wheel(p, [0., 4.], [1. / 16., 1. / 16.]), 0);
         assert_eq!(devices::canvas_wheel(p, [0., 0.75], [1., 1.]), 0);

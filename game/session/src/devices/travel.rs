@@ -233,7 +233,7 @@ impl<V: crate::ViewStorage> Session<V> {
 
     /// A canvas accepts local wheel travel while its player has a wheel binding.
     pub fn canvas_wheel(&mut self, delta: [f64; 2], factors: [f64; 2]) -> Result<(), Refusal> {
-        self.admit_scaled_wheel(delta, factors, |rules| rules.focused && rules.wants_wheel)
+        self.admit_scaled_wheel(delta, factors, |rules| rules.wants_wheel)
     }
 
     fn admit_scaled_wheel(

@@ -51,6 +51,30 @@ fn nested_buttons_survive_row_background_changes() {
 #[test]
 #[ignore = "builds a signed AppKit window and renders its native symbol captions"]
 fn appkit_symbol_captions_follow_state_and_appearance() {
+    caption_window(
+        "macos-button-window",
+        r#"routes nav:
+  map "/"
+"#,
+        r#"main navigationKey=`${top(nav).id}` navigationBack="back":
+      for e in stack(nav) key=e.id:
+        column navigationKey=`${e.id}` width="100%" padding=24 gap=12:"#,
+    );
+}
+
+#[test]
+#[ignore = "drives a button-owned conditional in a signed AppKit window"]
+fn appkit_symbol_captions_without_navigation() {
+    caption_window(
+        "macos-button-plain",
+        "",
+        r#"main:
+      column width="100%":
+        column width="100%" padding=24 gap=12:"#,
+    );
+}
+
+fn caption_window(output: &str, routes: &str, root: &str) {
     let app = tempfile::tempdir().unwrap();
     fs::write(
         app.path().join("app.json"),
@@ -59,16 +83,12 @@ fn appkit_symbol_captions_follow_state_and_appearance() {
     .unwrap();
     fs::write(
         app.path().join("app.contract"),
-        r#"routes nav:
-  map "/"
-component App:
+        format!(r#"{routes}component App:
   state open = false
   action toggle:
     open = !open
   view:
-    main navigationKey=`${top(nav).id}` navigationBack="back":
-      for e in stack(nav) key=e.id:
-        column navigationKey=`${e.id}` width="100%" padding=24 gap=12:
+    {root}
           button press=toggle testId="badge" aria-label=(open ? "Close" : "Badges") width=64 height=46:
             image (open ? "symbol:close" : "symbol:sf/hexagon.fill") font-size=19 font-weight=500
           button press=toggle testId="trail" width=180 height=48:
@@ -83,7 +103,7 @@ component App:
               image "symbol:sf/map.fill" font-size=18
               text (open ? "Clear trail" : "Trail") font-size=14
             button press=toggle testId="computed":
-              image `symbol:sf/${open ? "" : "map.fill"}` font-size=18
+              image `symbol:sf/${{open ? "" : "map.fill"}}` font-size=18
               text "Trail" font-size=14
             button press=toggle testId="title":
               text "Trail" font-size=14
@@ -96,11 +116,15 @@ component App:
               text "Trail" font-size=14
           row:
             button press=toggle testId="large":
-              text "Export High-Resolution Archive" font-size=22
-"#,
+              text "Export High-Resolution Archive" font-size=22 font-weight=800
+          row:
+            button press=toggle testId="largeMissing":
+              image "symbol:sf/exact.unavailable" font-size=14
+              text "Export High-Resolution Archive" font-size=22 font-weight=800
+"#),
     )
     .unwrap();
-    let out = workspace_root().join("target/macos-button-window");
+    let out = workspace_root().join("target").join(output);
     let home = exercise_window(
         app.path(),
         &out,
