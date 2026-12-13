@@ -65,7 +65,7 @@ pub(super) fn lift(
         ctx.refuse(
             "syntax-child-request-place",
             format!(
-                "`{name}` is a route's screen and owns mutation `{}`; a screen is unmounted when its route leaves the stack, while a send may be out: declare the mutation in the root and pass `{name}` the action that sends it",
+                "`{name}` is mounted per route visit and owns mutation `{}`; a screen is unmounted when its route leaves the stack, while a send may be out: declare the mutation in the root and pass `{name}` the action that sends it",
                 m.name
             ),
             span,

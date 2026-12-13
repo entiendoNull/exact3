@@ -75,9 +75,6 @@ pub(super) fn inline_use(
     };
     let outer_fill = std::mem::replace(&mut ctx.fill, prepared.fill);
     let outer_instance = std::mem::replace(&mut ctx.instance, prepared.instance);
-    // Only the direct route component owns `ctx.route_entry`; nested child
-    // components inside its view are ordinary uses and must not inherit it.
-    let outer_route = ctx.route_entry.take();
     // The child's `provide` section covers its whole view, after
     // the fill took the use site's (LLP 1035.005.000 D9).
     let outer_provides = ctx.provides.len();
@@ -92,11 +89,14 @@ pub(super) fn inline_use(
     ctx.path.pop();
     ctx.depth -= 1;
     ctx.provides.truncate(outer_provides);
-    ctx.route_entry = outer_route;
     ctx.fill = outer_fill;
     ctx.instance = outer_instance;
     let mut body = body?;
-    if let Some((_, entry_var)) = &ctx.route_entry {
+    if let Some(visit) = ctx
+        .route_entry
+        .as_ref()
+        .filter(|visit| visit.parent_instance == ctx.instance && visit.depth == ctx.gates.len())
+    {
         let root_has_nav_key = matches!(
             ctx.file.components.first().and_then(|c| c.view.first()),
             Some(Node::Element { attrs, .. }) if attrs.iter().any(|a| a.name == "navigationKey")
@@ -111,7 +111,7 @@ pub(super) fn inline_use(
                             name: "navigationKey".into(),
                             value: Expr::Template(
                                 vec![crate::ast::TemplatePart::Expr(Expr::Member(
-                                    Box::new(Expr::Ident(entry_var.clone(), sp)),
+                                    Box::new(Expr::Ident(visit.entry.clone(), sp)),
                                     "id".into(),
                                     sp,
                                 ))],
@@ -472,9 +472,19 @@ fn prepare_use(node: &Node, subst: &mut Subst<'_, Expr>, ctx: &mut Ctx<'_>) -> O
         .iter()
         .filter(|r| !super::reads_device(r))
         .collect();
-    let routed = ctx.route_entry.as_ref().is_some_and(|(route, _)| {
-        (ctx.file.routes.as_ref()).is_some_and(|d| d.rows.iter().any(|r| &r.name == route))
-    });
+    let route = ctx
+        .route_entry
+        .as_ref()
+        .filter(|visit| visit.depth == ctx.gates.len())
+        .and_then(|visit| {
+            let routes = ctx.file.routes.as_ref()?;
+            routes
+                .rows
+                .iter()
+                .any(|r| r.name == visit.route)
+                .then_some((routes, visit))
+        });
+    let routed = route.is_some();
     // Every other request the child declares is its instance's own
     // (`owned`): read by its root name at this use.
     let mut owned = super::owned::names(c, n);
@@ -491,131 +501,143 @@ fn prepare_use(node: &Node, subst: &mut Subst<'_, Expr>, ctx: &mut Ctx<'_>) -> O
             lifted_resources.insert(child.clone(), root.clone());
         }
     }
-    if !data_resources.is_empty() && routed {
-        let bound_route = ctx.route_entry.clone().and_then(|(route_name, entry_var)| {
-            let routes_decl = ctx.file.routes.as_ref()?;
-            let row = routes_decl.rows.iter().find(|r| r.name == route_name)?;
-            Some((routes_decl, row, route_name, entry_var))
-        });
-        if let Some((routes_decl, row, route_name, entry_var)) = bound_route {
-            let visits_expr =
-                super::routes::route_visits_expr(ctx.file, routes_decl, &route_name, *span);
-            let mut visit_subst: BTreeMap<String, Expr> = BTreeMap::new();
-            for attr in super::routes::route_component_args_for_var(ctx.file, row, &c.name, "@rv") {
-                visit_subst.insert(attr.name, attr.value);
-            }
-            for p in &c.injects {
-                if !p.ty.as_ref().is_some_and(is_action) {
-                    if let Some(expr) = child_subst.get(&p.name) {
-                        visit_subst.insert(p.name.clone(), expr.clone());
-                    }
-                }
-            }
-            for r in c.resources.iter().filter(|r| super::reads_device(r)) {
-                visit_subst.insert(
-                    r.name.clone(),
-                    Expr::Ident(super::hoisted(&c.name, &r.name), *span),
-                );
-            }
-            let own_blocked: BTreeSet<&str> = c
-                .states
-                .iter()
-                .map(|s| s.name.as_str())
-                .chain(data_resources.iter().map(|r| r.name.as_str()))
-                .collect();
-            for (d, dexpr) in derives.iter() {
-                if !expr_mentions_any(dexpr, &own_blocked) {
-                    let mut vs = Subst::new(&visit_subst, records).with_value_only(&value_names);
-                    let resolved_d = subst_expr(dexpr, &mut vs);
-                    visit_subst.insert(d.name.clone(), resolved_d);
-                }
-            }
-            let visit_capture = format!("@capture:{n}:visit");
-            captures.push((
-                Param {
-                    name: visit_capture.clone(),
-                    ty: Some(TypeExpr::Named("number".into(), *span)),
-                    span: *span,
-                },
-                Expr::Member(
-                    Box::new(Expr::Ident(entry_var.clone(), *span)),
-                    "id".into(),
+    if let Some((routes_decl, visit)) = route.filter(|_| !data_resources.is_empty()) {
+        let entry_var = visit.entry.clone();
+        let visits_expr =
+            super::routes::route_visits_expr(ctx.file, routes_decl, &visit.route, *span);
+        // Actual arguments have already passed through every enclosing
+        // component. Evaluate them with the resource family's visit as the binder.
+        let visit_row = BTreeMap::from([(entry_var.clone(), "@rv".to_owned())]);
+        let mut rename = Subst::values(&visit_row, records);
+        let mut visit_subst: BTreeMap<_, _> = child_subst
+            .iter()
+            .filter(|(name, _)| value_names.contains(*name))
+            .map(|(name, value)| (name.clone(), subst_expr(value, &mut rename)))
+            .collect();
+        for r in &data_resources {
+            visit_subst.insert(r.name.clone(), Expr::Ident(lifted(&r.name, n), r.span));
+        }
+        for (d, dexpr) in derives.iter() {
+            let mut vs = Subst::new(&visit_subst, records).with_value_only(&value_names);
+            let resolved = subst_expr(dexpr, &mut vs);
+            visit_subst.insert(d.name.clone(), resolved);
+        }
+        let visit_capture = format!("@capture:{n}:visit");
+        captures.push((
+            Param {
+                name: visit_capture.clone(),
+                ty: Some(TypeExpr::Named("number".into(), *span)),
+                span: *span,
+            },
+            Expr::Member(
+                Box::new(Expr::Ident(entry_var.clone(), *span)),
+                "id".into(),
+                *span,
+            ),
+            String::new(),
+        ));
+        for action in &c.actions {
+            child_subst.insert(
+                action.name.clone(),
+                Expr::Call(
+                    names[&action.name].clone(),
+                    captures.iter().map(|(_, value, _)| value.clone()).collect(),
                     *span,
                 ),
-                String::new(),
-            ));
-            for action in &c.actions {
-                child_subst.insert(
-                    action.name.clone(),
-                    Expr::Call(
-                        names[&action.name].clone(),
-                        captures.iter().map(|(_, value, _)| value.clone()).collect(),
-                        *span,
-                    ),
-                );
+            );
+        }
+        let local: BTreeSet<_> = c
+            .states
+            .iter()
+            .map(|s| lifted(&s.name, n))
+            .chain(data_resources.iter().map(|r| lifted(&r.name, n)))
+            .collect();
+        for r in &data_resources {
+            let lifted_name = lifted(&r.name, n);
+            let mut vs = Subst::new(&visit_subst, records).with_value_only(&value_names);
+            let r_args: Vec<_> = r.args.iter().map(|a| subst_expr(a, &mut vs)).collect();
+            let r_gate = r.gate.as_ref().map(|g| subst_expr(g, &mut vs));
+            if r.keep || r.each.is_some() {
+                ctx.refuse("syntax-child-request-place", format!(
+                    "route resource `{}` owns one request per visit: declare it without `keep` or a second `for`", r.name
+                ), r.span);
+                continue;
             }
-            for r in &data_resources {
-                let lifted_name = lifted(&r.name, n);
-                let mut vs = Subst::new(&visit_subst, records).with_value_only(&value_names);
-                let r_args = r.args.iter().map(|a| subst_expr(a, &mut vs)).collect();
-                let r_gate = r.gate.as_ref().map(|g| subst_expr(g, &mut vs));
-                ctx.extra_resources.push(ResourceDecl {
-                    name: lifted_name.clone(),
-                    source: r.source.clone(),
-                    args: r_args,
-                    identity: r.identity,
-                    each: Some(crate::ast::ResourceEach {
-                        item: "@rv".into(),
-                        list: visits_expr.clone(),
-                        key: Some(Expr::Member(
-                            Box::new(Expr::Ident("@rv".into(), r.span)),
-                            "id".into(),
-                            r.span,
-                        )),
-                        span: r.span,
-                    }),
-                    gate: r_gate,
-                    shape: r.shape.clone(),
-                    placeholder: None,
-                    transient: r.transient,
-                    keep: false,
-                    span: r.span,
-                });
-                let fallback = super::routes::zero_expr_for_type(
-                    &r.shape,
-                    r.placeholder.as_ref(),
-                    ctx.file,
+            let mut reads = BTreeSet::new();
+            for e in r_args.iter().chain(&r_gate) {
+                subst::SubstitutionValue::free_names(e, &mut reads);
+            }
+            if let Some(name) = reads.iter().find(|name| {
+                local.contains(*name)
+                    || (name.contains('#')
+                        && ctx.extra_states.iter().any(|(s, owner, _)| {
+                            matches!(owner, Owner::Arm { .. }) && &s.name == *name
+                        }))
+            }) {
+                let authored = name.split('#').next().unwrap_or(name);
+                ctx.refuse(
+                    "syntax-child-request-state",
+                    format!("route resource `{}` reads visit-local `{authored}`: pass a route parameter or a value available at the root", r.name),
                     r.span,
                 );
-                let view_lookup = super::routes::route_resource_lookup_expr(
-                    &visits_expr,
-                    &lifted_name,
-                    Expr::Member(
-                        Box::new(Expr::Ident(entry_var.clone(), r.span)),
+                continue;
+            }
+            ctx.extra_resources.push(ResourceDecl {
+                name: lifted_name.clone(),
+                source: r.source.clone(),
+                args: r_args,
+                identity: r.identity,
+                each: Some(crate::ast::ResourceEach {
+                    item: "@rv".into(),
+                    list: visits_expr.clone(),
+                    key: Some(Expr::Member(
+                        Box::new(Expr::Ident("@rv".into(), r.span)),
                         "id".into(),
                         r.span,
-                    ),
-                    fallback.clone(),
-                    r.span,
-                );
-                let action_lookup = super::routes::route_resource_lookup_expr(
-                    &visits_expr,
-                    &lifted_name,
-                    Expr::Ident(visit_capture.clone(), r.span),
-                    fallback,
-                    r.span,
-                );
-                ctx.thunks.push(Thunk {
-                    name: format!("@route_res:{}#{n}", r.name),
-                    expr: view_lookup.clone(),
-                    owner,
-                    instance,
+                    )),
                     span: r.span,
-                });
-                lifted_resources.insert(r.name.clone(), lifted_name);
-                child_subst.insert(r.name.clone(), view_lookup);
-                action_resource_lookups.push((r.name.clone(), action_lookup));
-            }
+                }),
+                gate: r_gate,
+                shape: r.shape.clone(),
+                placeholder: None,
+                transient: r.transient,
+                keep: false,
+                span: r.span,
+            });
+            let fallback = super::routes::zero_expr_for_type(
+                &r.shape,
+                r.placeholder.as_ref(),
+                ctx.file,
+                r.span,
+            );
+            let view_lookup = super::routes::route_resource_lookup_expr(
+                &visits_expr,
+                &lifted_name,
+                Expr::Member(
+                    Box::new(Expr::Ident(entry_var.clone(), r.span)),
+                    "id".into(),
+                    r.span,
+                ),
+                fallback.clone(),
+                r.span,
+            );
+            let action_lookup = super::routes::route_resource_lookup_expr(
+                &visits_expr,
+                &lifted_name,
+                Expr::Ident(visit_capture.clone(), r.span),
+                fallback,
+                r.span,
+            );
+            ctx.thunks.push(Thunk {
+                name: format!("@route_res:{}#{n}", r.name),
+                expr: view_lookup.clone(),
+                owner,
+                instance,
+                span: r.span,
+            });
+            lifted_resources.insert(r.name.clone(), lifted_name);
+            child_subst.insert(r.name.clone(), view_lookup);
+            action_resource_lookups.push((r.name.clone(), action_lookup));
         }
     }
     let resolve = |map: &BTreeMap<String, Expr>| {
@@ -785,15 +807,6 @@ fn expr_mentions_free(expr: &Expr, names: &BTreeSet<&str>) -> bool {
             } else {
                 expr_mentions_free(child, names)
             }
-        }),
-    }
-}
-
-fn expr_mentions_any(expr: &Expr, names: &BTreeSet<&str>) -> bool {
-    match expr {
-        Expr::Ident(n, _) => names.contains(n.as_str()),
-        _ => expr.scoped_operands().any(|(child, binds)| {
-            !binds.iter().any(|b| names.contains(b)) && expr_mentions_any(child, names)
         }),
     }
 }

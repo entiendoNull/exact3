@@ -678,9 +678,7 @@ struct Ctx<'a> {
     owned: Vec<OwnedRow>,
     /// `Expanded::requests`.
     requests: BTreeMap<String, (Owner, u32)>,
-    /// Active declarative route arm `(route_name, entry_var)` when inlining
-    /// inside an expanded `outlet` branch.
-    route_entry: Option<(String, String)>,
+    route_entry: Option<RouteVisit>,
     /// The instantiation whose view is being inlined: 0 at the root.
     instance: u32,
     capture_callers: bool,
@@ -694,6 +692,15 @@ struct Ctx<'a> {
     instances: Vec<Instance>,
     /// Uses that could not be expanded, in the order met.
     errors: Vec<SyntaxError>,
+}
+
+/// The outlet arm and the component that contains it. A subsection at the
+/// same region depth mounts once for the whole life of each matching visit.
+struct RouteVisit {
+    route: String,
+    entry: String,
+    parent_instance: u32,
+    depth: usize,
 }
 
 /// A `slot` component's fill: the nodes indented under its use, with what
@@ -809,7 +816,14 @@ fn inline_when(
     out: &mut Vec<Node>,
 ) -> Result<(), SyntaxError> {
     let tag = ctx.tag();
-    let prev_route = routes::route_arm_match(cond).map(|m| ctx.route_entry.replace(m));
+    let prev_route = routes::route_arm_match(cond).map(|(route, entry)| {
+        ctx.route_entry.replace(RouteVisit {
+            route,
+            entry,
+            parent_instance: ctx.instance,
+            depth: ctx.gates.len() + 1,
+        })
+    });
     let cond = subst_expr(cond, subst);
     let negated = Expr::Unary(crate::ast::UnOp::Not, Box::new(cond.clone()), span);
     ctx.push_arm(tag, 0, Some(cond.clone()));
