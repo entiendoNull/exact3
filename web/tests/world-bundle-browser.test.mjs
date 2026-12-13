@@ -39,7 +39,10 @@ test('a Contract canvas owns the startup, messages and retirement of its bundled
       }
     `);
     writeFileSync(join(tmp,'app.json'),JSON.stringify({name:'World',app:{id:'dev.exact.world',name:'World'},web_shortcuts:{},web_worlds:{world:{dir:'preview'}}}));
-    writeFileSync(join(tmp,'app.contract'),`type Hud = {
+    writeFileSync(join(tmp,'app.contract'),`type Display = {
+  devicePixelRatio: number,
+}
+type Hud = {
   count: number,
 }
 type Patch = {
@@ -54,6 +57,7 @@ type Size = {
   pixelHeight: number?,
 }
 component App:
+  resource screen = exactViewport() as shape Display
   resource pixels = exactCanvasPerformance("world") as shape Size
   state scale = 1
   state revision = 3
@@ -82,6 +86,7 @@ component App:
           :focus-visible:
             box-shadow="0 0 0 3px #336699"
           button "Add" testId="post" press=post
+      text screen.devicePixelRatio.toString() testId="ratio"
       text hud.count.toString() testId="count"
       text (match pixels.pixelWidth { case some(w) => w, case none => 0 }).toString() testId="pixels"
       text event testId="event"
