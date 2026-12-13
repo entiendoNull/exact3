@@ -238,7 +238,14 @@ final class SceneTextField: NSTextField, NSTextFieldDelegate {
 
 /// Multiline `textarea` backed by `NSScrollView` + `NSTextView` on TextKit 2 (never overrides
 /// `draw(_:)`) with its own per-editor `UndoManager` and explicit `undo:`/`redo:` (`Exact2 Trap 14`).
-final class SceneTextAreaView: NSTextView {
+class SceneTextAreaView: NSTextView {
+  func sourceForInsertion(at index: Int) -> (String, Int) { (string, index) }
+
+  var editSource: String {
+    get { string }
+    set { string = newValue }
+  }
+
   let nodeId: UInt32
   weak var host: SessionView?
   let editorUndo = UndoManager()
@@ -395,7 +402,7 @@ final class SceneTextAreaView: NSTextView {
     pendingValue = nil
     guard value != lastAuthoredValue else { return }
     lastAuthoredValue = value
-    if string == value {
+    if editSource == value {
       syncPlaceholderVisibility()
       return
     }
@@ -405,8 +412,8 @@ final class SceneTextAreaView: NSTextView {
     editorUndo.removeAllActions()
     editingStartValue = value
     writingValue = true
-    string = value
-    let len = (value as NSString).length
+    editSource = value
+    let len = string.utf16.count
     let loc = min(prev.location, len)
     setSelectedRange(NSRange(location: loc, length: min(prev.length, len - loc)))
     writingValue = false
@@ -424,9 +431,9 @@ final class SceneTextAreaView: NSTextView {
   private func publishEdit() {
     formatting?.refresh()
     pendingValue = nil
-    lastAuthoredValue = string
+    lastAuthoredValue = editSource
     if !changeOnly {
-      host?.deliverFieldText(nodeId: nodeId, value: string)
+      host?.deliverFieldText(nodeId: nodeId, value: lastAuthoredValue)
     }
   }
 
@@ -434,7 +441,7 @@ final class SceneTextAreaView: NSTextView {
     let ok = super.becomeFirstResponder()
     if ok {
       formatting?.refresh()
-      editingStartValue = string
+      editingStartValue = editSource
       host?.flushPendingFocusOut()
       host?.deliverFieldFocus(nodeId: nodeId, focused: true)
     }
@@ -454,9 +461,9 @@ final class SceneTextAreaView: NSTextView {
       if let pending = pendingValue {
         pendingValue = nil
         applyControlledValue(pending)
-      } else if changeOnly && string != editingStartValue {
-        lastAuthoredValue = string
-        host?.deliverFieldText(nodeId: nodeId, value: string)
+      } else if changeOnly && editSource != editingStartValue {
+        lastAuthoredValue = editSource
+        host?.deliverFieldText(nodeId: nodeId, value: lastAuthoredValue)
       }
       host?.noteFieldBlur(nodeId)
     }
@@ -473,7 +480,7 @@ final class SceneTextAreaScroll: NSScrollView {
   let textArea: SceneTextAreaView
 
   init(nodeId: UInt32, frame: NSRect = .zero) {
-    self.textArea = SceneTextAreaView(nodeId: nodeId, frame: frame)
+    self.textArea = MacAreaView(nodeId: nodeId, frame: frame)
     super.init(frame: frame)
     wantsLayer = true
     drawsBackground = true

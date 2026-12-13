@@ -137,7 +137,17 @@ final class FakeRootView: UIView {
 
 #if VIEWPORT
 struct ExactSceneAcknowledgement { let revision: UInt64 }
-enum SceneFlag { static let disabled = 1 }
+enum SceneFlag {
+  static let disabled = 1
+  static let autofocus = 2
+}
+enum SceneKind: UInt32 { case field }
+struct ExactSceneNode {
+  var node: UInt32 = 7
+  var flags = SceneFlag.autofocus
+  var kind = SceneKind.field.rawValue
+  var generation: UInt32 = 1
+}
 struct FocusScene {
   var flags = 0
   var blocked = false
@@ -278,7 +288,25 @@ struct KeyboardResizeMain {
       session.addSubview(editor)
       let owner = session.session!
       let accepted = ExactSceneAcknowledgement(revision: 9)
-      session.applyFieldCommands(owner, nil)
+      var candidates: [UInt32] = []
+      let first = ExactSceneNode()
+      session.collectAutofocus(first, replacing: first, into: &candidates)
+      session.collectAutofocus(ExactSceneNode(flags: 0), replacing: nil, into: &candidates)
+      check(candidates.isEmpty, "retained and unmarked fields cannot recapture focus")
+      session.collectAutofocus(first, replacing: nil, into: &candidates)
+      check(candidates == [7], "fresh editor requests focus")
+      session.applyAutofocus(candidates, owner: owner)
+      check(session.calls.isEmpty, "autofocus cannot displace the existing responder")
+      session.mockFocus = false
+      session.applyAutofocus(candidates, owner: UnsafeMutableRawPointer(bitPattern: 2)!)
+      check(session.calls.isEmpty, "stale owner cannot take focus")
+      candidates.removeAll()
+      session.collectAutofocus(ExactSceneNode(generation: 2), replacing: first, into: &candidates)
+      session.applyAutofocus([8] + candidates + candidates, owner: owner)
+      check(session.calls == ["focus"], "new generation focuses the first eligible field once")
+      session.mockFocus = true
+      session.calls.removeAll()
+      check(session.applyFieldCommands(owner, nil), "explicit requests override autofocus")
       check(session.calls == ["focus", "blur"], "command-only order and local dismissal")
       session.applyFieldCommands(owner, accepted)
       check(session.calls == ["focus", "blur", "focus"], "focus newly acknowledged editor")
@@ -640,7 +668,9 @@ fn ios_keyboard_notifications_resize_viewport_and_update_fold_host() {
         );
     let kb_src = fs::read_to_string(swift_dir.join("KeyboardHost.swift")).unwrap();
     let field_src = fs::read_to_string(swift_dir.join("FieldCommands.swift")).unwrap();
-    let kb_src = format!("{kb_src}\n{field_src}");
+    let focus = fs::read_to_string(swift_dir.join("FieldFocus.swift")).unwrap();
+    let autofocus = fs::read_to_string(swift_dir.join("FieldAutofocus.swift")).unwrap();
+    let kb_src = format!("{kb_src}\n{field_src}\n{focus}\n{autofocus}");
     let fold_src = fs::read_to_string(swift_dir.join("FoldHost.swift")).unwrap();
 
     let compile_full = |dir: &Path, kb: &str, name: &str| -> PathBuf {
@@ -795,6 +825,9 @@ fn ios_keyboard_notifications_resize_viewport_and_update_fold_host() {
     let no_blur = kb_src.replacen("endEditing(false)", "endEditing(true)", 1);
     assert_ne!(no_blur, kb_src);
     let forced_bin = compile_full(tmp.path(), &no_blur, "keyboard_forced_blur");
+    let refocus = kb_src.replacen("old?.generation != node.generation", "true", 1);
+    assert_ne!(refocus, kb_src);
+    let refocus_bin = compile_full(tmp.path(), &refocus, "keyboard_refocus");
     let sim = Simulator::fresh_named("keyboard-resize").expect("owned simulator");
     let res = run_on_sim(&sim, &bin);
     let stdout = String::from_utf8_lossy(&res.stdout);
@@ -803,6 +836,11 @@ fn ios_keyboard_notifications_resize_viewport_and_update_fold_host() {
         res.status.success() && stdout.contains("IOS_KEYBOARD_RESIZE_PASSED"),
         "ios keyboard resize test failed:\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
+
+    let refocused = run_on_sim(&sim, &refocus_bin);
+    assert!(!refocused.status.success());
+    assert!(String::from_utf8_lossy(&refocused.stderr)
+        .contains("retained and unmarked fields cannot recapture focus"));
 
     let forced = run_on_sim(&sim, &forced_bin);
     assert!(!forced.status.success());

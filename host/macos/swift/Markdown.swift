@@ -43,6 +43,7 @@ private struct MacMarkdownStyle: Sendable {
   private var pending = false
   private var generation = 0
   private var paragraph: NSRange?
+  private var presented: (String, MacMarkdownStyle)?
 
   private init(_ area: SceneTextAreaView, _ font: NSFont, _ color: NSColor) {
     self.area = area
@@ -58,11 +59,19 @@ private struct MacMarkdownStyle: Sendable {
       if current.font != font || current.color != color {
         current.font = font
         current.color = color
-        current.refresh()
+        // Appearance changes must repaint the same frame, even before the parser runs again.
+        if !area.hasMarkedText(), let (source, style) = current.presented,
+          source.utf8.elementsEqual(area.string.utf8)
+        {
+          current.apply(style, to: area)
+        } else {
+          current.refresh()
+        }
       }
       return
     }
     if current != nil {
+      (area as? MacMarkdownArea)?.expandImages()
       area.delegate = nil
       area.formatting = nil
       let base: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
@@ -76,13 +85,14 @@ private struct MacMarkdownStyle: Sendable {
     if enabled {
       let editor = MacMarkdownEditor(area, font, color)
       area.formatting = editor
+      (area as? MacMarkdownArea)?.collapseImages()
       area.delegate = editor
       editor.refresh()
     }
   }
 
   private func selection(_ area: SceneTextAreaView) -> NSRange? {
-    area.window?.firstResponder === area ? area.selectedRange() : nil
+    area.isEditable && area.window?.firstResponder === area ? area.selectedRange() : nil
   }
 
   func textViewDidChangeSelection(_ notification: Notification) {
@@ -109,6 +119,7 @@ private struct MacMarkdownStyle: Sendable {
         }.value
         guard area.formatting === self, !area.hasMarkedText(), let style = result else { return }
         if version != self.generation || !source.utf8.elementsEqual(area.string.utf8) { continue }
+        self.presented = (source, style)
         self.apply(style, to: area)
         return
       }
@@ -117,10 +128,28 @@ private struct MacMarkdownStyle: Sendable {
 
   private func apply(_ style: MacMarkdownStyle, to area: SceneTextAreaView) {
     guard let storage = area.textStorage else { return }
+    paint(style, storage)
+    area.typingAttributes = [.font: font, .foregroundColor: color]
+  }
+
+  func renderedSelection(_ range: NSRange) -> NSAttributedString? {
+    guard let storage = area?.textStorage,
+      let style = MacMarkdownStyle(storage.string, nil)
+    else { return nil }
+    let copy = NSMutableAttributedString(attributedString: storage)
+    paint(style, copy)
+    return copy.attributedSubstring(from: range)
+  }
+
+  private func paint(_ style: MacMarkdownStyle, _ storage: NSMutableAttributedString) {
     let base: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
     let mono = NSFont.monospacedSystemFont(ofSize: font.pointSize, weight: .regular)
     storage.beginEditing()
-    storage.setAttributes(base, range: NSRange(location: 0, length: storage.length))
+    // Clear the attributes we own without disturbing attachments or input services.
+    let whole = NSRange(location: 0, length: storage.length)
+    storage.removeAttribute(.link, range: whole)
+    storage.removeAttribute(.strikethroughStyle, range: whole)
+    storage.addAttributes(base, range: whole)
     for p in style.paragraphs where p.count == 6 && p[1] > p[0] {
       let range = NSRange(location: p[0], length: p[1] - p[0])
       if p[5] > 0 {
@@ -166,7 +195,6 @@ private struct MacMarkdownStyle: Sendable {
         [.font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear], range: range)
     }
     storage.endEditing()
-    area.typingAttributes = base
   }
 
   func handle(_ event: NSEvent) -> Bool {
@@ -218,17 +246,20 @@ private struct MacMarkdownStyle: Sendable {
     else { return false }
     if command == "newline", edits.count == 1, first[2] as? String == "\n" { return false }
     let range = NSRange(location: start, length: end - start)
-    let replacement = NSMutableString(string: (area.string as NSString).substring(with: range))
+    guard let storage = area.textStorage else { return false }
+    let replacement = NSMutableAttributedString(
+      attributedString: storage.attributedSubstring(from: range))
     for edit in edits.reversed() {
       guard let from = edit[0] as? Int, let to = edit[1] as? Int, let text = edit[2] as? String
       else {
         return false
       }
       replacement.replaceCharacters(
-        in: NSRange(location: from - start, length: to - from), with: text)
+        in: NSRange(location: from - start, length: to - from),
+        with: NSAttributedString(string: text))
     }
     area.breakUndoCoalescing()
-    area.insertText(replacement as String, replacementRange: range)
+    area.insertText(replacement, replacementRange: range)
     area.setSelectedRange(NSRange(location: selection[0], length: selection[1] - selection[0]))
     area.breakUndoCoalescing()
     return true

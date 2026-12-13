@@ -53,9 +53,44 @@ impl Note {
         })
     }
 
+    // Search the caption and surrounding prose without indexing the encoded picture.
+    fn prose(&self) -> std::borrow::Cow<'_, str> {
+        if !self.body.contains("](data:image/") {
+            return self.body.as_str().into();
+        }
+        let mut text = String::new();
+        let mut rest = self.body.as_str();
+        while let Some((prefix, image)) = rest.split_once("![") {
+            text.push_str(prefix);
+            rest = image;
+            let Some(end) = image.find(['[', ']', '\r', '\n']) else {
+                text.push_str("![");
+                break;
+            };
+            let (caption, suffix) = image.split_at(end);
+            let payload = suffix
+                .strip_prefix("](data:image/png;base64,")
+                .or_else(|| suffix.strip_prefix("](data:image/jpeg;base64,"));
+            if let Some((bytes, after)) = payload.and_then(|s| s.split_once(')')) {
+                if !bytes.is_empty()
+                    && bytes
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
+                {
+                    text.push_str(caption);
+                    rest = after;
+                    continue;
+                }
+            }
+            text.push_str("![");
+        }
+        text.push_str(rest);
+        text.into()
+    }
+
     fn entry(&self, summary: bool) -> Value {
         let body = if summary {
-            self.body.trim().chars().take(85).collect::<String>()
+            self.prose().trim().chars().take(85).collect::<String>()
         } else {
             self.body.clone()
         };
@@ -400,9 +435,9 @@ impl Store {
             }
             if note.matches(folder)
                 && (needle.is_empty()
-                    || [&note.title, &note.tags, &note.body]
-                        .iter()
-                        .any(|s| s.to_lowercase().contains(&needle)))
+                    || note.title.to_lowercase().contains(&needle)
+                    || note.tags.to_lowercase().contains(&needle)
+                    || note.prose().to_lowercase().contains(&needle))
             {
                 visible.push(note);
             }

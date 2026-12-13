@@ -498,6 +498,8 @@ grow = [
   [33, "Expose the shared UTF-16 Markdown style and edit wire to AppKit (LLP 1253.000 D5)."],
   [184, "Bind keyboard completion to the active window and subscribed session (LLP 1263.002 D2)."],
   [104, "Deliver ordered focus and blur to mounted UIKit fields (LLP 1263.002 D1)."],
+  [82, "Request UIKit autofocus once per editor mount and preserve an active responder (LLP 1263.002 D1)."],
+  [35, "Deliver subscribed UIKit editor transitions through the native input channel (LLP 1263.002 D1)."],
 ]
 
 [[piece]]
@@ -1916,6 +1918,7 @@ grow = [
   [230, "Select and configure the native recipient field with window-local completion (LLP 1253.000 D4)."],
   [16, "Prepare the key-view cycle when the field editor requests traversal (LLP 1252 D3)."],
   [281, "Style committed Markdown source in TextKit and apply formatting commands through native undo (LLP 1253.000 D5)."],
+  [333, "Keep inline images in the native editor and preserve Markdown through drops, saves and rich clipboard transfers (LLP 1253.000 D6)."],
 ]
 
 [[piece]]

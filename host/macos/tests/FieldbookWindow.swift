@@ -173,6 +173,8 @@ extension ExactMacAppDelegate {
     precondition(host.views[id] === scroll && window.firstResponder === editor, "lost focus")
     precondition(host.window?.isDocumentEdited == false, "dirty after save")
     precondition(menuHost.shortcutIndex[chord] == nil, "disabled shortcut remained live")
+    // Exercise explicit saves without racing the next periodic autosave.
+    cancelAppClock(host)
     let saved = editor.string
     precondition(saved.hasPrefix(phrase), "the apostrophe changed during save")
     precondition(
@@ -245,7 +247,124 @@ extension ExactMacAppDelegate {
     editor.setSelectedRange(NSRange(location: 0, length: 5))
     precondition(host.performKeyEquivalent(with: key("b", 11)), "bold routing")
     until { host.snapshot?.text(id) == bold && menuHost.shortcutIndex[chord] != nil }
-    precondition(host.performKeyEquivalent(with: key("s", 1)), "save Markdown")
+    let bitmap = NSBitmapImageRep(
+      bitmapDataPlanes: nil, pixelsWide: 60, pixelsHigh: 36, bitsPerSample: 8,
+      samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+      bytesPerRow: 0, bitsPerPixel: 0)!
+    for y in 0..<36 {
+      for x in 0..<60 {
+        bitmap.setColor(
+          NSColor(deviceRed: x < 30 ? 1 : 0, green: 0.45, blue: x < 30 ? 0 : 1, alpha: 1), atX: x,
+          y: y)
+      }
+    }
+    let bytes = bitmap.representation(using: .png, properties: [:])!
+    let picture = "![Shore](data:image/png;base64," + bytes.base64EncodedString() + ")"
+    let scratch = MacMarkdownArea(nodeId: id, frame: editor.frame)
+    MacMarkdownEditor.configure(scratch, NSFont.systemFont(ofSize: 14), .labelColor, enabled: true)
+    for literal in [
+      "`" + picture + "`", "![bad](data:image/png;base64,AA==)",
+      "![local](file:///example.png)", "![remote](https://example.org/picture.png)",
+    ] {
+      scratch.applyControlledValue(literal)
+      precondition(scratch.string == literal && scratch.editSource == literal)
+    }
+    let fence = "```\n\n```"
+    scratch.applyControlledValue(fence)
+    scratch.insertText(picture, replacementRange: NSRange(location: 4, length: 0))
+    precondition(scratch.string == "```\n" + picture + "\n```", "image expanded in code")
+    let pair = picture + "🌊" + picture
+    scratch.applyControlledValue(pair)
+    precondition(scratch.string == "\u{FFFC}🌊\u{FFFC}" && scratch.editSource == pair)
+    scratch.setSelectedRange(NSRange(location: 3, length: 1))
+    MacMarkdownEditor.configure(scratch, NSFont.systemFont(ofSize: 14), .labelColor, enabled: false)
+    precondition(scratch.string == pair && scratch.selectedRange().length == picture.utf16.count)
+    MacMarkdownEditor.configure(scratch, NSFont.systemFont(ofSize: 14), .labelColor, enabled: true)
+    precondition(scratch.selectedRange() == NSRange(location: 3, length: 1))
+    let start = bold + "\n🌊 "
+    let annotated = start + picture + " Cove"
+    let compact = start + "\u{FFFC} Cove"
+    let index = start.utf16.count
+    func attachment(_ area: SceneTextAreaView) -> NSTextAttachment? {
+      guard area.string.utf16.count > index else { return nil }
+      return area.textStorage!.attribute(.attachment, at: index, effectiveRange: nil)
+        as? NSTextAttachment
+    }
+    editor.setSelectedRange(NSRange(location: bold.utf16.count, length: 0))
+    editor.insertText("\n🌊 " + picture + " Cove", replacementRange: editor.selectedRange())
+    precondition(editor.string == compact && editor.editSource == annotated, "image projection")
+    until { host.snapshot?.text(id) == annotated }
+    precondition(attachment(editor)?.image?.accessibilityDescription == "Shore", "caption")
+    // The native undo manager groups calls made in the same event.
+    RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+    editor.setSelectedRange(NSRange(location: index, length: 1))
+    editor.deleteBackward(nil)
+    until { host.snapshot?.text(id) == start + " Cove" }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+    editor.undo(nil)
+    until { host.snapshot?.text(id) == annotated }
+    precondition(attachment(editor) != nil, "undo lost the picture")
+    editor.redo(nil)
+    until { host.snapshot?.text(id) == start + " Cove" }
+    editor.undo(nil)
+    until { host.snapshot?.text(id) == annotated }
+    editor.setSelectedRange(NSRange(location: index, length: 6))
+    precondition(editor.performKeyEquivalent(with: key("b", 11)))
+    until { host.snapshot?.text(id) == start + "**" + picture + " Cove**" }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+    editor.undo(nil)
+    until { host.snapshot?.text(id) == annotated }
+    let (source, offset) = editor.sourceForInsertion(at: index + 1)
+    precondition(MacDrop.inserting("!", into: source, at: offset) == start + picture + "! Cove")
+    func checkPicture(_ view: SceneTextAreaView) {
+      window.layoutIfNeeded()
+      let rect = host.convert(view.visibleRect, from: view)
+      let bitmap = host.bitmapImageRepForCachingDisplay(in: rect)!
+      host.cacheDisplay(in: rect, to: bitmap)
+      var orange = 0
+      var blue = 0
+      for y in stride(from: 0, to: bitmap.pixelsHigh, by: 4) {
+        for x in stride(from: 0, to: bitmap.pixelsWide, by: 4) {
+          guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+            c.alphaComponent > 0.95, c.greenComponent > 0.3, c.greenComponent < 0.6
+          else { continue }
+          if c.redComponent - c.blueComponent > 0.55 { orange += 1 }
+          if c.blueComponent - c.redComponent > 0.55 { blue += 1 }
+        }
+      }
+      precondition(orange > 20 && blue > 20, "missing picture pixels \(orange), \(blue)")
+    }
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    if board.clearContents() > 0 {
+      editor.setSelectedRange(NSRange(location: index, length: 1))
+      precondition(editor.writeSelection(to: board, types: editor.writablePasteboardTypes))
+      precondition(board.data(forType: .png) == bytes && board.string(forType: .string) == picture)
+      editor.setSelectedRange(NSRange(location: 0, length: compact.utf16.count))
+      board.clearContents()
+      precondition(editor.writeSelection(to: board, types: editor.writablePasteboardTypes))
+      let html = board.string(forType: .html)!
+      precondition(
+        html.contains("<strong>Bring</strong>")
+          && html.contains("<img alt=\"Shore\" src=\"data:image/png;base64,"))
+      precondition(!html.contains("**") && board.string(forType: .string) == annotated)
+      board.clearContents()
+      precondition(board.setData(bytes, forType: .png))
+      editor.setSelectedRange(NSRange(location: compact.utf16.count, length: 0))
+      precondition(editor.readSelection(from: board), "image paste")
+      precondition(editor.string == compact + "\u{FFFC}", "paste left image data in text")
+      until { host.snapshot?.text(id) == editor.editSource }
+      RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+      editor.undo(nil)
+      until { host.snapshot?.text(id) == annotated }
+      print("image transfer passed")
+    }
+    until {
+      macDraftReady(host) && (!window.isDocumentEdited || menuHost.shortcutIndex[chord] != nil)
+    }
+    if window.isDocumentEdited {
+      precondition(host.performKeyEquivalent(with: key("s", 1)), "save Markdown")
+    }
     until { macDraftReady(host) && !window.isDocumentEdited }
     guard let workspace = host.workspaceStorage as? MacWorkspace else { preconditionFailure() }
     if !workspace.showingTable { workspace.toggleTable() }
@@ -268,6 +387,7 @@ extension ExactMacAppDelegate {
     window.layoutIfNeeded()
     RunLoop.main.run(until: Date().addingTimeInterval(0.15))
     capture("narrow")
+    checkPicture(editor)
     for name in ["save-note", "delete-btn", "editor-body"] {
       let view = host.views[find(name)!]!
       let frame = host.convert(view.bounds, from: view)
@@ -277,6 +397,10 @@ extension ExactMacAppDelegate {
     host.appearance = window.appearance
     host.refreshAllAppearances()
     capture("dark")
+    checkPicture(editor)
+    let ink =
+      editor.textStorage!.attribute(.foregroundColor, at: 2, effectiveRange: nil) as! NSColor
+    precondition(ink.usingColorSpace(.deviceRGB)!.redComponent > 0.75, "stale editor appearance")
     precondition(range.slider.doubleValue < 252, "pane failed to shrink")
     window.setContentSize(NSSize(width: 1160, height: 760))
     window.layoutIfNeeded()
@@ -287,12 +411,12 @@ extension ExactMacAppDelegate {
     workspace.toggleTable()
     let restored = window.firstResponder as! NSTableView
     precondition(restored.tableColumns[0].identifier.rawValue == "Details", "lost column order")
-    func until(_ condition: () -> Bool) {
+    func until(_ line: UInt = #line, _ condition: () -> Bool) {
       let deadline = Date().addingTimeInterval(5)
       while !condition() && Date() < deadline {
         RunLoop.main.run(until: Date().addingTimeInterval(0.01))
       }
-      precondition(condition(), "worker never settled")
+      precondition(condition(), "worker never settled at \(line)")
     }
     until { macDraftReady(host) && !window.isDocumentEdited }
     let initial = workspace.tableWork
@@ -322,7 +446,8 @@ extension ExactMacAppDelegate {
       let reopened = host.views[returned] as? SceneTextAreaScroll
     else { fatalError("body missing on return") }
     precondition(
-      host.snapshot?.text(returned) == bold && reopened.textArea.string == bold,
+      host.snapshot?.text(returned) == annotated && reopened.textArea.string == compact
+        && attachment(reopened.textArea) != nil,
       "lost Markdown on return")
     let after = workspace.tableWork
     precondition(
@@ -330,8 +455,16 @@ extension ExactMacAppDelegate {
     precondition(
       after.reloads == before.reloads && after.pageReads == before.pageReads
         && after.rowReads == before.rowReads, "selection rebuilt the note list")
+    press("preview-btn")
+    until { find("markdown-preview") != nil }
+    let preview = (host.views[find("markdown-preview")!] as! SceneTextAreaScroll).textArea
+    precondition(
+      !preview.isEditable && preview.editSource == annotated && attachment(preview) != nil)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    checkPicture(preview)
+    press("preview-btn")
+    until { find("editor-body") != nil }
     // Exercise the destructive acknowledgement with an isolated, real recovery file.
-    cancelAppClock(host)
     until { macDraftReady(host) }
     host.deliverFieldText(nodeId: find("editor-body")!, value: "A draft to discard")
     precondition(!macDraftReady(host), "close review while a write is pending")

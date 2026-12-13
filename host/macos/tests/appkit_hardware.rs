@@ -261,7 +261,7 @@ precondition(collapseWhitespace("\r\n🍰\t\tcafé\r\n") == "🍰 café")
 #[ignore = "runs the native AppKit editor with the Swift toolchain"]
 fn seeded_text_area_undo_cannot_escape_the_edited_note() {
     let source = include_str!("../swift/Field.swift");
-    let start = source.find("final class SceneTextAreaView:").unwrap();
+    let start = source.find("class SceneTextAreaView:").unwrap();
     let end = source.find("final class SceneTextAreaScroll:").unwrap();
     let program = format!(
         r#"import AppKit

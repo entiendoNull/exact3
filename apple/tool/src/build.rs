@@ -736,7 +736,7 @@ fn build_at(
         let padded_fields = field && (all_fields || crate::selection::field_insets(&plan));
         let textarea = field && (all_fields || crate::selection::textarea(&plan));
         captured_inputs::add_editor_sources(&mut sources, keyboard_host, padded_fields, textarea);
-        field_policy = resident.is_some() || crate::selection::field_policy(&plan);
+        field_policy = all_fields || crate::selection::field_policy(&plan);
         let resident_submit = resident.is_some() && !canvas;
         let field_submit = resident_submit
             || canvas_product.map_or_else(
@@ -766,24 +766,20 @@ fn build_at(
                     .iter()
                     .any(|handler| handler.event == exact_plan::EventKind::Hover);
         }
-        field_input = resident.is_some()
-            || dynamic_core
+        field_input = all_fields
             || field_change
             || crate::selection::field_handles(&plan, exact_plan::EventKind::Input);
         gestures = swift_hooks::plan_uses_gestures(&plan) || swift_hooks::plan_uses_reorder(&plan);
         own.set_gestures(gestures);
         let gesture_commits = swift_hooks::plan_uses_gesture_commits(&plan);
-        if alerts
-            || hrefs
-            || canvas_field_events
-            || field_keys
-            || hover
-            || gesture_commits
-            || native_views
-            || image_load
-        {
-            sources.push(root().join("apple/swift/NativeInput.swift"));
-        }
+        let native_interactions = alerts || hrefs || field_keys || hover || gesture_commits;
+        captured_inputs::add_event_sources(
+            &mut sources,
+            &plan,
+            field && origin.is_none(),
+            all_fields || canvas_field_events,
+            native_interactions || canvas_field_events || native_views || image_load,
+        );
         native_hints |= crate::selection::native_hints(&plan)
             || padded_fields
             || scene_admission
@@ -1083,6 +1079,7 @@ fn build_at(
                     image_queue_probe: simulator
                         && matches!(action, BuildAction::LinkImageFieldProbe),
                     commands: all_fields || exact_core_link::plan_uses_field_commands(&plan),
+                    autofocus: all_fields || crate::selection::autofocus(&plan),
                     secure: canvas_product.map_or_else(
                         || resident.is_some() || crate::selection::secure_field_text(&plan),
                         |product| product.secure_field,

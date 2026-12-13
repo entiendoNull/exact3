@@ -81,7 +81,8 @@ final class MacDragDropHost {
     else { return false }
     let point = editor.convert(sender.draggingLocation, from: nil)
     let index = editor.characterIndexForInsertion(at: point)
-    let merged = MacDrop.inserting(text, into: editor.string, at: index)
+    let (source, offset) = area?.sourceForInsertion(at: index) ?? (editor.string, index)
+    let merged = MacDrop.inserting(text, into: source, at: offset)
     return MacDrop.commit(currentTarget(), text: merged) { target, value in
       guard let snapshot = view.snapshot, let session = view.session,
         postAppText(session, target, value, snapshot)
@@ -97,9 +98,10 @@ final class MacDragDropHost {
       field?.writingValue = false
       area?.writingValue = false
       field?.lastAuthoredValue = editor.string
-      area?.lastAuthoredValue = editor.string
+      area?.lastAuthoredValue = value
+      area?.formatting?.refresh()
       field?.editingStartValue = editor.string
-      area?.editingStartValue = editor.string
+      area?.editingStartValue = value
       dropCount += 1
       view.take()
       return true

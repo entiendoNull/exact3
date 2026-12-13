@@ -34,9 +34,13 @@ read, after a gap or when the hint is missing. A writer checks the actual
 note on disk before every update or deletion.
 
 The selected note feeds the TypeScript `writingStats` resource. It counts
-whitespace-delimited words in the full body and estimates reading time at
-200 words per minute, rounded up to a minute. A stats failure leaves the
-editor and native storage available.
+characters and whitespace-delimited words in the full body and estimates
+reading time at 200 words per minute, rounded up to a minute. Search, row
+summaries and writing counts use the caption for inline PNG and JPEG data
+URLs. The saved note keeps the original Markdown. Preview uses the same
+text area read-only, so it can display the entire note with its pictures
+(LLP 1253.000 D6). A stats failure leaves the editor and native storage
+available.
 
 New Note creates a saved note. Each edit checkpoints the draft on the
 window's worker. Once per second the existing timer saves dirty notes or

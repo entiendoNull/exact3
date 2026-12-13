@@ -624,6 +624,39 @@ fn an_open_delete_alert_cannot_follow_a_siblings_change_of_selection() {
 }
 
 #[test]
+fn embedded_pictures_keep_their_source_out_of_search_summaries_and_writing_counts() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/fieldbook");
+    let (plan, _) = exact_macos::build::compile_app_plan(&path).unwrap();
+    let app = ExactApp::new(plan);
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path().to_owned()).unwrap();
+    let Record(entry) = draft("Album") else {
+        panic!()
+    };
+    let mut note = entry.to_vec();
+    let source = format!(
+        "A ![rock pool](data:image/png;base64,{}) today",
+        "aGVs".repeat(3000)
+    );
+    note[3] = source.clone().into();
+    save(&mut store, Value::record(note)).unwrap();
+    let listing = page(&mut store, "today", 0, 0.);
+    let Value::List(rows) = &listing[0] else {
+        panic!()
+    };
+    let Record(first) = &rows[0] else { panic!() };
+    assert_eq!(first[3].as_str(), Some("A rock pool today"));
+    assert_eq!(page(&mut store, "aGVs", 0, 0.)[2], Number(0.));
+    drop(store);
+    let mut win = Window::open(&app, dir.path(), 1);
+    assert_eq!(win.body(), source);
+    assert_eq!(win.label("char-count"), "17 chars");
+    assert_eq!(win.label("word-count"), "4 words");
+    win.event("preview-btn", None);
+    assert_eq!(win.label("markdown-preview"), source);
+}
+
+#[test]
 fn writing_stats_follow_edits_and_reopen_at_the_reading_time_boundary() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/fieldbook");
     let (plan, _) = exact_macos::build::compile_app_plan(&path).unwrap();
@@ -652,7 +685,7 @@ fn writing_stats_follow_edits_and_reopen_at_the_reading_time_boundary() {
     let bytes = win.ibex.invoke_bytes("writingStats", &args).unwrap().0;
     assert_eq!(
         Value::from_bytes(&bytes).unwrap(),
-        Value::record(vec![Number(10_000.), Number(50.)])
+        Value::record(vec![Number(10_000.), Number(50.), Number(80_000.)])
     );
 }
 
@@ -771,6 +804,8 @@ fn markdown_editor_selects_only_editable_markdown_plans() {
             expected,
             "{view}"
         );
+        assert_eq!(links.contains("class MacMarkdownArea:"), expected, "{view}");
+        assert_eq!(links.contains("class MacInlineImage:"), expected, "{view}");
         if expected {
             assert!(selected.native_hints && !selected.no_std);
             assert!(links.contains(r#"["http", "https", "mailto", "tel"].contains(scheme)"#));

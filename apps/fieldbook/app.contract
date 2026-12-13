@@ -54,6 +54,7 @@ fn snippet(body: string) -> string:
 type WritingStats = {
   words: number,
   minutes: number,
+  characters: number,
 }
 
 fn formatTimer(secs: number) -> string:
@@ -65,41 +66,6 @@ fn formatTimer(secs: number) -> string:
 
 fn formatProgress(secs: number, total: number) -> string:
   total <= 0 ? "0" : `${(total - secs) / total}`
-
-type PreviewLine = {
-  idx: number,
-  kind: string,
-  marker: string,
-  text: string,
-}
-
-fn parsePreviewLine(raw: string, i: number) -> PreviewLine:
-  let s = raw.trim()
-  if s == "":
-    PreviewLine(idx=i, kind="blank", marker="", text="")
-  elif s.startsWith("### "):
-    PreviewLine(idx=i, kind="h3", marker="", text=s.slice(4))
-  elif s.startsWith("## "):
-    PreviewLine(idx=i, kind="h2", marker="", text=s.slice(3))
-  elif s.startsWith("# "):
-    PreviewLine(idx=i, kind="h1", marker="", text=s.slice(2))
-  elif s.startsWith("- ") || s.startsWith("* "):
-    PreviewLine(idx=i, kind="bullet", marker="•", text=s.slice(2))
-  elif s.startsWith("1. ") ||
-    s.startsWith("2. ") ||
-    s.startsWith("3. ") ||
-    s.startsWith("4. ") ||
-    s.startsWith("5. ") ||
-    s.startsWith("6. ") ||
-    s.startsWith("7. ") ||
-    s.startsWith("8. ") ||
-    s.startsWith("9. "):
-    PreviewLine(idx=i, kind="numbered", marker=s.slice(0, 2), text=s.slice(3))
-  else:
-    PreviewLine(idx=i, kind="p", marker="", text=s)
-
-fn previewLines(body: string) -> PreviewLine[]:
-  body.trim() == "" ? [] : body.slice(0, 8192).split("\n").slice(0, 256).map((line, i) => parsePreviewLine(line, i))
 
 component Fieldbook:
   state sidebarWidth = 216
@@ -154,9 +120,7 @@ component Fieldbook:
   derive readError = match failure(library) { case some(f) => f.message, case none => "" }
   derive saveError = match failure(saved) { case some(f) => f.message, case none => "" }
   derive deleteError = match failure(deleted) { case some(f) => f.message, case none => "" }
-  derive chars = currentBody.length
   resource stats = writingStats(currentBody) when hasSelection as shape WritingStats else empty()
-  derive partialPreview = previewMode && (chars > 8192 || currentBody.slice(0, 8192).split("\n").length > 256)
 
   task clockTick mount:
     every(1000, tickTimer)
@@ -827,72 +791,16 @@ component Fieldbook:
 
           hr(color="light-dark(#ECEAE2, #252830)", margin="0px 28px")
 
-          // Body: Edit vs Markdown Preview
           if previewMode:
-            scroll(flex=1, width="100%", testId="preview-scroll"):
-              column(padding="20px 28px 32px 28px", gap=6, testId="markdown-preview"):
-                if currentBody.trim() == "":
-                  text(
-                    "Nothing written yet. Switch off Preview to start writing.",
-                    font-size=14, font-style="italic",
-                    color="light-dark(#7A756D, #8A8E99)"
-                  )
-                else:
-                  if partialPreview:
-                    text("Partial preview. Switch to the editor for the full note.", font-size=12, role="status")
-                  for line in previewLines(currentBody) key=line.idx:
-                    if line.kind == "blank":
-                      view(height=8)
-                    elif line.kind == "h1":
-                      text(
-                        line.text,
-                        font-size=20, font-weight=700, line-height="28px", margin-top=6,
-                        color="light-dark(#151412, #F5F6F8)"
-                      )
-                    elif line.kind == "h2":
-                      text(
-                        line.text,
-                        font-size=17, font-weight=700, line-height="24px", margin-top=6,
-                        color="light-dark(#181715, #F0F2F6)"
-                      )
-                    elif line.kind == "h3":
-                      text(
-                        line.text,
-                        font-size=15, font-weight=700, line-height="22px", margin-top=4,
-                        color="light-dark(#1F1E1B, #E6E8EE)"
-                      )
-                    elif line.kind == "bullet":
-                      row(gap=10, padding="0px 0px 0px 8px", align-items="flex-start"):
-                        text(
-                          line.marker,
-                          font-size=14, font-weight=700, line-height="22px",
-                          color="light-dark(#1F6FEB, #58A6FF)",
-                          flex-shrink=0
-                        )
-                        text(
-                          line.text,
-                          font-size=14, line-height="22px", flex=1,
-                          color="light-dark(#23211E, #E2E4EA)"
-                        )
-                    elif line.kind == "numbered":
-                      row(gap=8, padding="0px 0px 0px 8px", align-items="flex-start"):
-                        text(
-                          line.marker,
-                          font-size=13, font-weight=600, line-height="22px",
-                          color="light-dark(#1F6FEB, #58A6FF)",
-                          flex-shrink=0
-                        )
-                        text(
-                          line.text,
-                          font-size=14, line-height="22px", flex=1,
-                          color="light-dark(#23211E, #E2E4EA)"
-                        )
-                    else:
-                      text(
-                        line.text,
-                        font-size=14, line-height="22px",
-                        color="light-dark(#23211E, #E2E4EA)"
-                      )
+            column(flex=1, padding="14px 24px 16px 24px"):
+              textarea(
+                value=currentBody, readonly=true, markup="markdown", spellcheck=false,
+                aria-label="Note preview", testId="markdown-preview",
+                placeholder="Nothing written yet. Switch off Preview to start writing.",
+                width="100%", flex=1, border-width=0, background-color="transparent",
+                font-size=14, line-height="22px",
+                color="light-dark(#23211E, #E2E4EA)"
+              )
           else:
             column(flex=1, padding="14px 24px 16px 24px"):
               for noteId in [activeId] key=noteId:
@@ -921,9 +829,9 @@ component Fieldbook:
                 text(`${stats.words} ${stats.words == 1 ? "word" : "words"}`, font-size=11, color="light-dark(#7A756D, #8A8E99)", testId="word-count")
                 if stats.minutes > 0:
                   text(`${stats.minutes} min read`, font-size=11, color="light-dark(#7A756D, #8A8E99)", testId="reading-time")
+                text(`${stats.characters} ${stats.characters == 1 ? "char" : "chars"}`, font-size=11, color="light-dark(#7A756D, #8A8E99)", testId="char-count")
               else:
                 text("Stats unavailable", font-size=11, role="status")
-              text(`${chars} ${chars == 1 ? "char" : "chars"}`, font-size=11, color="light-dark(#7A756D, #8A8E99)")
             if previewMode:
               text("Preview", font-size=11, font-weight=600, color="light-dark(#1D4ED8, #79B8FF)")
             elif !editing && !busy:

@@ -131,7 +131,7 @@ final class KeyboardHost: NSObject {
     return false
   }
 
-  private static func firstResponder(in view: UIView) -> UIView? {
+  static func firstResponder(in view: UIView) -> UIView? {
     if view.isFirstResponder { return view }
     for child in view.subviews {
       if let input = firstResponder(in: child) { return input }

@@ -1225,6 +1225,10 @@ fn native_property(plan: &exact_plan::Plan, props: &[PropId]) -> bool {
         b.kind == exact_plan::BindingKind::Prop && props.iter().any(|&prop| b.id == prop as u16)
     })
 }
+pub fn autofocus(plan: &exact_plan::Plan) -> bool {
+    native_property(plan, &[PropId::Autofocus])
+}
+
 pub fn navigation_chrome(plan: &exact_plan::Plan) -> bool {
     plan.router.is_some()
         && (native_property(

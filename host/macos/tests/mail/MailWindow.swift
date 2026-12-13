@@ -341,6 +341,28 @@ extension ExactMacAppDelegate {
         precondition(window.makeFirstResponder(editor))
         editor.undo(nil)
         until("undo markup") { text("body-value") == "a海🌊" }
+        let tile = NSBitmapImageRep(
+          bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 1, bitsPerSample: 8,
+          samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB,
+          bytesPerRow: 0, bitsPerPixel: 0)!
+        tile.setColor(
+          NSColor(deviceWhite: 0.2, alpha: 1).usingColorSpace(.deviceRGB)!, atX: 0, y: 0)
+        tile.setColor(
+          NSColor(deviceWhite: 0.8, alpha: 1).usingColorSpace(.deviceRGB)!, atX: 1, y: 0)
+        let jpeg = tile.representation(using: .jpeg, properties: [:])!
+        let image = "![](data:image/jpeg;base64," + jpeg.base64EncodedString() + ")"
+        editor.setSelectedRange(NSRange(location: 4, length: 0))
+        editor.insertText(image, replacementRange: editor.selectedRange())
+        precondition(editor.string == "a海🌊\u{fffc}", "inline JPEG")
+        until("image source") { text("body-value") == "a海🌊" + image }
+        editor.setSelectedRange(NSRange(location: 4, length: 1))
+        precondition(host.performAccessiblePress(find("format")!))
+        until("plain source") { editor.formatting == nil && editor.string == "a海🌊" + image }
+        precondition(editor.selectedRange().length == image.utf16.count)
+        precondition(host.performAccessiblePress(find("format")!))
+        until("inline again") { editor.string == "a海🌊\u{fffc}" }
+        precondition(editor.selectedRange() == NSRange(location: 4, length: 1))
+        precondition(editor.editSource == text("body-value"))
       }
       escape()
     }

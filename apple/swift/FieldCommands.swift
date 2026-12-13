@@ -1,8 +1,11 @@
 import UIKit
 
 extension SessionView {
-  func applyFieldCommands(_ owner: UnsafeMutableRawPointer, _ ack: ExactSceneAcknowledgement?) {
-    guard session == owner else { return }
+  @discardableResult
+  func applyFieldCommands(_ owner: UnsafeMutableRawPointer, _ ack: ExactSceneAcknowledgement?)
+    -> Bool
+  {
+    guard session == owner else { return false }
     // Responder changes may reenter the host. Finish borrowing Core first.
     var commands: [(UInt32, UInt32)] = []
     let receive: @convention(c) (UnsafeMutableRawPointer?, UInt32, UInt32) -> Void = {
@@ -15,25 +18,20 @@ extension SessionView {
       }
       return takeFieldCommands(owner, buffer, receive)
     }
+    var explicit = false
     for (kind, argument) in commands {
-      guard session == owner else { return }
+      guard session == owner else { return true }
       switch kind {
       case 2:
-        guard window?.isKeyWindow == true, let snapshot, let node = snapshot.node(argument),
-          node.flags & SceneFlag.disabled == 0, !snapshot.inert(argument),
-          let field = views[argument] as? any TextInputView, field.textInputHost === self,
-          field.textInputIsEnabled, field.isDescendant(of: self), field.canBecomeFirstResponder
-        else { continue }
-        var ancestor: UIView? = field
-        while let view = ancestor, !view.isHidden, view.isUserInteractionEnabled {
-          ancestor = view.superview
-        }
-        if ancestor == nil { field.becomeFirstResponder() }
+        explicit = true
+        focusEditor(argument)
       case 3:
+        explicit = true
         endEditing(false)
       default:
         break
       }
     }
+    return explicit
   }
 }
