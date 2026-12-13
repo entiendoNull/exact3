@@ -56,7 +56,7 @@ struct Probe {
     slow: bool,
     retry_due: bool,
     queued: Option<Event>,
-    revision: Option<Revision>,
+    revisions: Receiver<Revision>,
     // An engine need not be Send.
     _local: std::rc::Rc<()>,
 }
@@ -112,7 +112,7 @@ impl Engine for Probe {
         Ok(u.into())
     }
     fn take_revision(&mut self) -> Result<Option<Revision>, String> {
-        Ok(self.revision.take())
+        Ok(self.revisions.try_recv().ok())
     }
     fn take_work(&mut self) -> Vec<Work<u64>> {
         vec![]
@@ -134,12 +134,20 @@ struct Harness {
     entered: Receiver<()>,
     release: mpsc::Sender<()>,
     previous: Revision,
+    sibling: mpsc::Sender<Revision>,
 }
 fn harness(capacity: usize, slow: bool, seed: Seed) -> Harness {
     let (wake, wakes) = channel();
     let (log_tx, log) = channel();
     let (enter, entered) = channel();
     let (release, released) = channel();
+    let (sibling, revisions) = channel();
+    sibling
+        .send(Revision {
+            utf8: b"previous".to_vec(),
+            ..Revision::default()
+        })
+        .unwrap();
     let worker = Worker::start_with_window_events(
         capacity,
         move || Probe {
@@ -150,10 +158,7 @@ fn harness(capacity: usize, slow: bool, seed: Seed) -> Harness {
             slow,
             retry_due: true,
             queued: None,
-            revision: Some(Revision {
-                utf8: b"previous".to_vec(),
-                ..Revision::default()
-            }),
+            revisions,
             _local: std::rc::Rc::new(()),
         },
         move || {
@@ -179,8 +184,31 @@ fn harness(capacity: usize, slow: bool, seed: Seed) -> Harness {
         entered,
         release,
         previous,
+        sibling,
     }
 }
+
+#[test]
+fn sibling_wakes_an_idle_owner_without_overwriting_an_unread_frame() {
+    let h = harness(1, false, Seed::None);
+    for value in [1, 2] {
+        h.sibling
+            .send(Revision {
+                utf8: vec![value],
+                ..Revision::default()
+            })
+            .unwrap();
+        h.worker.mailbox().request_revision();
+        if value == 1 {
+            h.wakes.recv_timeout(Duration::from_secs(2)).unwrap();
+        }
+    }
+    assert_eq!(h.worker.drain().revision.unwrap().unwrap().utf8, [1]);
+    h.wakes.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert_eq!(h.worker.drain().revision.unwrap().unwrap().utf8, [2]);
+    assert!(h.log.try_recv().is_err());
+}
+
 fn barrier(w: &Worker<Probe>) {
     w.turns(0).unwrap();
 }
@@ -570,7 +598,7 @@ fn drain_race(seed: Seed) -> bool {
                 slow: false,
                 retry_due: true,
                 queued: None,
-                revision: None,
+                revisions: channel().1,
                 _local: std::rc::Rc::new(()),
             }
         },

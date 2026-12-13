@@ -239,6 +239,14 @@ impl<const SELECT: u32> Sites<SELECT> {
             .is_some_and(|(_, site)| site.press)
     }
     #[cfg(any(exact_canvas_images, not(exact_core_no_std)))]
+    pub(super) fn button_caption(&self, core: &exact_core::CoreSession, row: &TextNode) -> bool {
+        row.layout
+            .and_then(|l| l.parent)
+            .and_then(|p| self.site(core, p))
+            .is_some_and(|(k, _)| k == Kind::Button)
+    }
+
+    #[cfg(any(exact_canvas_images, not(exact_core_no_std)))]
     pub(super) fn image_paint(
         &self,
         core: &exact_core::CoreSession,
@@ -251,11 +259,7 @@ impl<const SELECT: u32> Sites<SELECT> {
         if kind != 2 {
             return (false, tint);
         }
-        let caption = row
-            .layout
-            .and_then(|l| l.parent)
-            .and_then(|p| self.site(core, p))
-            .is_some_and(|(k, _)| k == Kind::Button);
+        let caption = self.button_caption(core, row);
         // Only a native button face accepts a symbol tint. With no tint,
         // leave the template image to the control, including its pressed state.
         if caption && tint != Some(Tint::Current) {

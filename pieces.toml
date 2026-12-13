@@ -589,6 +589,7 @@ grow = [
   [41, "Retire a recycled native gesture node’s motion state and undelivered feedback."],
   [88, "Post safe area changes and publish toolbar clearances on the AppKit worker (LLP 1250.001 D2 and LLP 1252 section 8)."],
   [49, "Keep HTTP and application replies until the worker can accept them (LLP 1250.001 D2 and LLP 1252 section 8)."],
+  [131, "Share the app across window owners and transfer committed window requests (LLP 1250.001 D2 and LLP 1252 section 8)."],
 ]
 
 [[piece]]
@@ -877,6 +878,8 @@ grow = [
   [24, "Resolve native button symbol tint consistently in both image paths (LLP 1245.000 S3)."],
   [33, "Queue inset samples and route links past virtual list wrappers (LLP 1250.001 D2 and LLP 1252 section 8)."],
   [47, "Transfer ready replies in order and wake the presenter when space returns (LLP 1250.001 D2 and LLP 1252 section 8)."],
+  [79, "Account for the intrinsic size of a native button face (LLP 1258.003 D1)."],
+  [9, "Wake idle window owners without overwriting an unread frame (LLP 1250.001 D2 and LLP 1252 section 8)."],
 ]
 
 [[piece]]
@@ -1340,6 +1343,13 @@ grow = [
     [479, "Show live sprite-sheet replacement, cached layers and window resize on the direct Metal executor."],
     [-27, "Use the native schema builder for the counter HUD and its two message directions (LLP 1183.011 B8)."],
     [25, "Identify failed WGSL modules on native draws and uploads and keep shader errors out of device recovery."],
+    [42, "Frame both stops of the 2D starter in portrait and landscape and show the marker's path with a track, arrows and rings."],
+    [4, "Remember the attempted replay tick when a boundary hook panics after the clock advances (LLP 1183.008.000 W3)."],
+    [3, "Retain changed frames when the first differing save section is input (LLP 1226.003 D1)."],
+    [12, "Compare a tick's recorded frames in ordinal order with one comparison per shared ordinal (LLP 1183.008.000)."],
+    [91, "Count the final held frame's render passes, draws and instanced inputs for native reports and test mixed direct and indirect commands (LLP 1232.007 D2)."],
+    [6, "Verify and display each shot's render workload alongside its freshly captured PNG in game inspect (LLP 1232.007 D2)."],
+    [8, "Reject shot names that would share output files before inspection starts (LLP 1232.007 D2)."],
 ]
 
 [[piece]]
@@ -1352,6 +1362,9 @@ grow = [
   [83, "Resolve Cargo 1.100 fine-grained build/<pkg>/<hash>/{out,fingerprint} rlib and dependency paths in development_items_have_no_release_exports."],
   [15, "Propagate storage read refusals in autosave recovery without rolling back committed generations, and expose Sim::pages_copied in release."],
   [115, "Harden autosave baseline verification, missing-delta compaction refusal, checked span decoding, wire-size preallocation bounds, and latched BackgroundSaver write errors."],
+  [12, "Clip both saved values around the first change so a long common prefix cannot hide it (LLP 1183.001 A18)."],
+  [20, "Report the first differing held pointer move or press anchor in saved input (LLP 1183.001 A18)."],
+  [9, "Name a capability missing on either side and locate the first changed byte of saved capability state (LLP 1183.001 A18)."],
 ]
 
 [[piece]]
@@ -1558,6 +1571,13 @@ grow = [
     [-8, "LLP 1229: delegate verify_held_save classification to canonical Sim::adopt_save (P11)"],
     [48, "Account for mod/use submodule headers from splitting game/playtest/src/{session,json}.rs strictly below 1,100 lines (LLP 1233.000 D3.1)."],
     [1, "Include the world hash in each export_save reply for native frame verification (LLP 1226.003 D1)."],
+    [62, "Replay two playtest capsules and report the earliest differing state or input frames in Drift (LLP 1226.003 D1)."],
+    [47, "Show the first changed input event within 4 KiB and compare replay digests only at matching tick boundaries (LLP 1183.001 A18)."],
+    [-18, "Share the core's bounded value comparison between saved fields and input events (LLP 1183.001 A18)."],
+    [2, "Restore the recorded inputs of each playtest checkpoint across sibling branches (LLP 1183.027)."],
+    [-1, "Propagate recording refusals during capsule export without restamping inputs (LLP 1226.003 D1)."],
+    [1, "Show the changed event alongside a saved input difference when both fit (LLP 1226.003 D1)."],
+    [23, "Share immutable input history across playtest checkpoints and append new batches without copying recorded payloads (LLP 1183.027)."],
 ]
 
 [[piece]]
@@ -2085,6 +2105,8 @@ grow = [
   [210, "Read HTML and RTF as Markdown in the selected AppKit editor (LLP 1253.000 D6)."],
   [48, "Keep routed lists on the worker and mount transparent route roots (LLP 1250.001 D2 and LLP 1252 section 8)."],
   [10, "Connect network lists to the worker and save kept answers on publication (LLP 1250.001 D2 and LLP 1252 section 8)."],
+  [99, "Let AppKit draw and measure symbol captions in the native control (LLP 1258.003 D1)."],
+  [48, "Route multi-window lists through the worker and follow the current destination (LLP 1250.001 D2 and LLP 1252 section 8)."],
 ]
 
 [[piece]]

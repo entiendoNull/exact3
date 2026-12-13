@@ -234,33 +234,57 @@ fn list_navigation_on_main() {
     exercise_list_navigation(false);
 }
 
+#[test]
+#[ignore = "exercises AppKit list windows and sibling wakeups on the worker"]
+fn list_windows_on_appkit() {
+    exercise_routed_list(
+        true,
+        "Windows",
+        include_str!("windows.contract"),
+        include_str!("WindowsWindow.swift"),
+    );
+}
+
+#[test]
+#[ignore = "checks list windows with the worker disabled"]
+fn list_windows_on_main() {
+    exercise_routed_list(
+        false,
+        "Windows",
+        include_str!("windows.contract"),
+        include_str!("WindowsWindow.swift"),
+    );
+}
+
 fn exercise_list_navigation(worker: bool) {
+    exercise_routed_list(
+        worker,
+        "Navigation",
+        include_str!("navigation.contract"),
+        include_str!("NavigationWindow.swift"),
+    );
+}
+
+fn exercise_routed_list(worker: bool, case: &str, contract: &str, fixture: &str) {
+    let name = format!("List{case}");
     let app = tempfile::tempdir().unwrap();
     let dir = app.path();
-    fs::write(
-        dir.join("app.contract"),
-        include_str!("navigation.contract"),
-    )
-    .unwrap();
+    fs::write(dir.join("app.contract"), contract).unwrap();
     fs::write(
         dir.join("app.json"),
         serde_json::json!({
-            "app":{"name":"ListNavigation","id":"org.example.listnavigation"},
+            "app":{"name":name,"id":format!("org.example.{}",name.to_lowercase())},
             "host":{"macos":{"workerEngine":worker}}
         })
         .to_string(),
     )
     .unwrap();
-    let out = if worker {
-        "target/macos-navigation"
-    } else {
-        "target/macos-navigation-direct"
-    };
-    let fixture = include_str!("NavigationWindow.swift");
+    let suffix = if worker { "" } else { "-direct" };
+    let out = format!("target/macos-{}{suffix}", case.to_lowercase());
     let _home = exercise_window(
         dir,
         &workspace_root().join(out),
-        "ListNavigation",
+        &name,
         &format!("private let expectsWorker = {worker}\n{fixture}"),
         false,
     );

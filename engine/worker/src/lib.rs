@@ -110,6 +110,16 @@ impl<C> Clone for Mailbox<C> {
     }
 }
 impl<C> Mailbox<C> {
+    /// A sibling window changed shared app state. Schedule a take on the owner
+    /// even when there are no input slots left. An unread frame keeps its turn.
+    pub fn request_revision(&self) {
+        let mut state = self.shared.state.lock().unwrap();
+        if !state.stopping {
+            state.pending_revision = true;
+            self.shared.ready.notify_one();
+        }
+    }
+
     /// Drain all availability and rearm the coalesced wake atomically.
     pub fn drain(&self) -> Published<C> {
         let mut s = self.shared.state.lock().unwrap();
@@ -187,14 +197,14 @@ where
         wake: impl Fn() + Send + Sync + 'static,
         window: Option<fn(&mut E, WindowEvent) -> Verdict>,
     ) -> std::io::Result<Self> {
-        Self::start_with_host(capacity, construct, wake, window, |_| false)
+        Self::start_with_host(capacity, move |_| construct(), wake, window, |_| false)
     }
 
     /// Publish additional host output on the engine thread before each mailbox handover.
     /// Return true when the output needs a host turn. It shares the mailbox's coalesced wake.
     pub fn start_with_host(
         capacity: usize,
-        construct: impl FnOnce() -> E + Send + 'static,
+        construct: impl FnOnce(Mailbox<E::Capability>) -> E + Send + 'static,
         wake: impl Fn() + Send + Sync + 'static,
         window: Option<fn(&mut E, WindowEvent) -> Verdict>,
         output: impl Fn(&mut E) -> bool + Send + 'static,
@@ -214,7 +224,7 @@ where
     ) -> std::io::Result<Self> {
         Self::start_worker(
             capacity,
-            construct,
+            move |_| construct(),
             wake,
             Some(Box::new(sample)),
             Some(post_at),
@@ -225,7 +235,7 @@ where
 
     fn start_worker(
         capacity: usize,
-        construct: impl FnOnce() -> E + Send + 'static,
+        construct: impl FnOnce(Mailbox<E::Capability>) -> E + Send + 'static,
         wake: impl Fn() + Send + Sync + 'static,
         sample: Option<Box<dyn Fn() -> f64 + Send + Sync>>,
         post_at: Option<PostAt<E>>,
@@ -260,7 +270,9 @@ where
             .name("exact.engine".into())
             .spawn(move || {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    let mut e = construct();
+                    let mut e = construct(Mailbox {
+                        shared: thread.clone(),
+                    });
                     let publish =
                         |e: &mut E, notification| publish(&thread, e, notification, &wake, &output);
                     publish(&mut e, None);

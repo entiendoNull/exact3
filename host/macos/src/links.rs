@@ -278,7 +278,7 @@ func publishAppDialogStack(_ session: UnsafeMutableRawPointer, _ open: [UInt32])
                 companion: false,
                 accessible: false,
                 navigation: !selected.worker_engine && (selected.router || selected.multi_window),
-                core_in_app: selected.multi_window,
+                core_in_app: !selected.worker_engine && selected.multi_window,
                 styled: selected.styled_measure,
                 worker: selected.worker_engine,
             },
@@ -1324,7 +1324,9 @@ func configureMacImageView(
         ));
     } else {
         swift.push_str(
-            r#"@inline(__always) func isImageSceneKind(_ kind: UInt32) -> Bool { false }
+            r#"@inline(__always) func flushMacButtonSizes(_ host: SessionView) {}
+@inline(__always) func configureMacButtonSymbol(_ face: MacButtonFace, _ id: UInt32?, leading: Bool, _ snapshot: Snapshot, _ host: SessionView) {}
+@inline(__always) func isImageSceneKind(_ kind: UInt32) -> Bool { false }
 @inline(__always) func makeMacImageView(_ id: UInt32) -> NSView { SceneBoxView(nodeId: id, frame: .zero) }
 @inline(__always) func isMacImageView(_ view: NSView) -> Bool { false }
 @inline(__always) func macImagesPending(_ host: SessionView) -> Bool { false }

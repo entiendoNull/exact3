@@ -551,13 +551,30 @@ class SceneBoxView: NSView {
   }
 }
 
+/// AppKit owns caption layout and highlighting. The enclosing control stays
+/// the only hit target, responder and accessibility element.
+final class MacButtonFace: NSView {
+  let cell = NSButtonCell(textCell: "")
+  var reported: (UInt32, UInt32, String, NSSize)?
+  var selectedBezel = false
+
+  override func draw(_ dirtyRect: NSRect) { cell.draw(withFrame: bounds, in: self) }
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  override func isAccessibilityElement() -> Bool { false }
+}
+
+func macCaptionColor(_ light: UInt32, _ dark: UInt32) -> NSColor {
+  NSColor(name: nil) { appearance in
+    packedNSColor(appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light)
+  }
+}
+
 /// Interactive pressable control (`Kind::Pressable` / `Kind::Button`). Never installs per-node
 /// tracking areas or cursor rects; hover/cursor come from `SessionView`'s single root tracker.
 class SceneControlView: SceneBoxView {
   var onPress: (() -> Void)?
   private var pressed = false
-  private var nativeTitleLabel: SceneTextView?
-  private var drawsNativeBezel = false
+  private var face: MacButtonFace?
 
   override init(nodeId: UInt32, frame: NSRect = .zero) {
     super.init(nodeId: nodeId, frame: frame)
@@ -576,58 +593,49 @@ class SceneControlView: SceneBoxView {
     preconditionFailure("create SceneControlView programmatically")
   }
 
-  func applyNativeButtonTitle(
-    title: String, font: NSFont, lightInk: UInt32, darkInk: UInt32, hasInk: Bool, drawBezel: Bool
-  ) {
-    drawsNativeBezel = drawBezel
-    let label = nativeTitleLabel ?? SceneTextView(frame: bounds)
-    if label.superview !== self {
-      addSubview(label)
-      nativeTitleLabel = label
+  func applyNativeButton(
+    title: String, font: NSFont, ink: ExactSceneTextColour?, drawBezel: Bool
+  ) -> MacButtonFace {
+    let view = face ?? MacButtonFace(frame: bounds)
+    if face == nil {
+      view.autoresizingMask = [.width, .height]
+      addSubview(view)
+      face = view
     }
-    label.configure(
-      text: title, font: font, lightInk: lightInk, darkInk: darkInk, hasInk: hasInk,
-      alignment: .center, decoration: 0, spacing: 0, lineHeight: nil, clamp: 1, ellipsis: true,
-      whitespace: 0, paint: nil)
-    layoutNativeTitleLabel()
-    needsDisplay = true
+    let cell = view.cell
+    cell.bezelStyle = .push
+    view.selectedBezel = drawBezel && isAccessibilitySelected()
+    cell.isBordered = drawBezel && !view.selectedBezel
+    cell.lineBreakMode = .byTruncatingTail
+    cell.font = font
+    if let ink {
+      cell.attributedTitle = NSAttributedString(
+        string: title,
+        attributes: [.font: font, .foregroundColor: macCaptionColor(ink.light, ink.dark)])
+    } else {
+      cell.title = title
+    }
+    cell.isHighlighted = pressed
+    view.needsDisplay = true
+    return view
   }
 
-  func clearNativeButtonTitle() {
-    drawsNativeBezel = false
-    nativeTitleLabel?.removeFromSuperview()
-    nativeTitleLabel = nil
-  }
-
-  private func layoutNativeTitleLabel() {
-    guard let label = nativeTitleLabel else { return }
-    let insetX: CGFloat = drawsNativeBezel ? 10 : 0
-    let w = max(0, bounds.width - insetX * 2)
-    let h = min(bounds.height, max(16, ceil(label.intrinsicLineHeight)))
-    let y = floor((bounds.height - h) * 0.5)
-    let target = NSRect(x: insetX, y: max(0, y), width: w, height: h)
-    if label.frame != target { label.frame = target }
-  }
-
-  override func layout() {
-    super.layout()
-    layoutNativeTitleLabel()
+  func clearNativeButton() {
+    face?.removeFromSuperview()
+    face = nil
   }
 
   override func updateLayer() {
     super.updateLayer()
-    guard drawsNativeBezel, !hasAuthoredPaint, let layer else { return }
-    let dark = macViewIsDark(self)
-    layer.backgroundColor =
-      (dark
-      ? NSColor(white: pressed ? 0.34 : 0.26, alpha: 1)
-      : NSColor(white: pressed ? 0.88 : 0.96, alpha: 1)).cgColor
-    layer.cornerRadius = min(6, min(bounds.width, bounds.height) * 0.5)
-    layer.cornerCurve = .continuous
-    layer.borderWidth = 1
-    layer.borderColor =
-      (dark ? NSColor(white: 0.42, alpha: 1) : NSColor(white: 0.78, alpha: 1)).cgColor
-    paintMacChoice(self, layer, pressed)
+    guard let face else { return }
+    if face.cell.isHighlighted != pressed {
+      face.cell.isHighlighted = pressed
+      face.needsDisplay = true
+    }
+    if face.selectedBezel, !hasAuthoredPaint, let layer {
+      layer.cornerRadius = min(6, min(bounds.width, bounds.height) * 0.5)
+      paintMacChoice(self, layer, pressed)
+    }
   }
 
   override func mouseDown(with event: NSEvent) {
@@ -673,7 +681,7 @@ class SceneControlView: SceneBoxView {
     super.resetForRecycle(newId: newId)
     onPress = nil
     pressed = false
-    clearNativeButtonTitle()
+    clearNativeButton()
     isPressable = true
     isFocusableNode = true
   }

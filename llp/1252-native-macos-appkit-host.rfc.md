@@ -488,12 +488,29 @@ from launch and action timings.
 ## 8. Off-main Core for list windows
 
 Release builds select the Apple engine worker by default for compatible
-single-window plans with a virtualized list. Rows can be local or supplied
+plans with a virtualized list. Rows can be local or supplied
 by HTTP, Ibex3 or a native store in the same window. Set `host.macos.workerEngine` to `false`
 in `app.json` to keep Core on main. Setting it to `true` preserves the
 capability checks in `host/macos/src/select.rs`. Development builds,
 prebuilt hosts, signed update plans and plans requiring direct session
-access keep Core on main. Examples include multiple windows and video.
+access keep Core on main. Examples include video and the workspace host.
+
+A multi-window list has one worker per window and one shared application
+(LLP 1212.003 D1). AppKit can open or reuse a destination even when the
+source window has no new frame. Until its first frame, a window reserves
+its requested destination and checks the opening epoch. From then on Core
+supplies the current destination. A link may request reuse on a route
+without that policy. Check its requested URL against the live session
+before reusing such a window.
+On sign-out the application wakes the other owners, including idle ones.
+AppKit checks each request against the current sign-out epoch before acting
+and stops draining a session when its window retires.
+
+The AppKit tests `mail::list_windows_on_appkit` and
+`mail::list_windows_on_main` pop out a scrolled row, edit and reuse its
+window, and open an independent copy. They check that the inbox keeps its
+position, that closing a copy releases its session, and that signing out
+closes both guarded windows.
 
 In a network list, the window starts requests through the shared Apple
 URL carrier. A worker wake drains the session, releases new requests and

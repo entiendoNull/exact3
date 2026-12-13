@@ -1,20 +1,11 @@
-//! Off-main `CoreEngine` worker adapter for Apple (`LLP 1250.001` D2/D3, `P2`, `P9`, `P12`).
-//!
-//! Owns the `!Send` `CoreEngine` and `SessionLoader` exclusively on its dedicated high-QoS
-//! `exact.engine` thread. Transport exchanges stay on the worker thread keyed by `Ticket` so
-//! the cross-thread capability type is `Send + 'static` (`WorkerCapability`).
-//!
-//! Main thread never runs engine turns or blocks waiting on the worker during scrolling:
-//! - Scroll observations post non-blockingly and coalesce contiguous tail entries.
-//! - The worker proactively refreshes every mounted scroll container's quiet interval and
-//!   cached `ShownIdentity` into a lock-protected snapshot on each revision publication.
-//! - Main reads `take_revision()`, `scroll_quiet()` and `shown_identity()` without waiting on the worker.
+//! The Apple worker owns Core, the loader and each transport exchange (LLP 1250.001 D2/D3).
+//! Only ticket identities cross to main. Main reads the published frame without waiting on Core.
 use exact_apple_session::{
     core_engine, core_styled_engine, CoreEngine, Measure, PlatformMeasure, PlatformStyledMeasure,
     SessionLoader, StyledMeasure, BODY_CEILING,
 };
 use exact_engine_api::*;
-use exact_engine_worker::{Notification, Worker};
+use exact_engine_worker::{Mailbox, Notification, Worker};
 use exact_loader::{faults::Faults, Exchange, Loaded};
 use exact_scene::{Observation, Observed, Phase, Revision, Target};
 use std::collections::{BTreeMap, VecDeque};
@@ -437,6 +428,8 @@ impl Engine for WorkerCore {
     }
 
     fn take_revision(&mut self) -> Result<Option<Revision>, String> {
+        #[cfg(all(exact_host_appkit, exact_core_product))]
+        self.loaded.engine.sync_auth_fence();
         #[cfg(any(exact_host_appkit, test))]
         if matches!(self.recovery, mac::Recovery::Waiting) {
             return Ok(None);
@@ -562,7 +555,7 @@ impl WorkerSession {
     }
 
     fn start(
-        construct: impl FnOnce() -> Result<CoreEngine, String> + Send + 'static,
+        construct: impl FnOnce(Mailbox<WorkerCapability>) -> Result<CoreEngine, String> + Send + 'static,
         open_at_creation: bool,
         viewport_height: f64,
     ) -> Self {
@@ -585,7 +578,7 @@ impl WorkerSession {
 
         let started = Worker::start_with_host(
             WORKER_QUEUE_CAPACITY,
-            move || {
+            move |mailbox| {
                 // Run the dedicated engine thread at QOS_CLASS_USER_INTERACTIVE (0x21)
                 // on Apple silicon so scroll layout executes on P-cores immediately.
                 #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -595,7 +588,7 @@ impl WorkerSession {
                     }
                     let _ = pthread_set_qos_class_self_np(0x21, 0);
                 }
-                let engine = construct();
+                let engine = construct(mailbox);
                 #[cfg(all(exact_host_appkit, exact_native))]
                 let engine = engine.and_then(|e| mac::install_inputs(e, &meta_construct));
                 let engine = match engine {
@@ -672,10 +665,15 @@ impl WorkerSession {
             Some(mac::apply_window),
             #[cfg(not(exact_host_appkit))]
             None,
-            #[cfg(any(test, feature = "worker-haptics"))]
-            WorkerCore::publish_haptics,
-            #[cfg(not(any(test, feature = "worker-haptics")))]
-            |_| false,
+            |_core| {
+                #[cfg(any(test, feature = "worker-haptics"))]
+                let cues = _core.publish_haptics();
+                #[cfg(not(any(test, feature = "worker-haptics")))]
+                let cues = false;
+                #[cfg(all(exact_host_appkit, exact_core_product))]
+                let cues = _core.publish_window_intents() || cues;
+                cues
+            },
         );
 
         match started {
@@ -1004,7 +1002,7 @@ unsafe fn start_styled(
     }
     let plan_bytes = slice::from_raw_parts(bytes, len).to_vec();
     let session = WorkerSession::start(
-        move || core_styled_engine(&plan_bytes, id, platform(), viewport),
+        move |_| core_styled_engine(&plan_bytes, id, platform(), viewport),
         links.is_null(),
         f64::from(viewport.height).max(200.0),
     );
@@ -1050,7 +1048,7 @@ pub unsafe extern "C" fn exact_worker_create_inputs(
     let open = links.is_null();
     let m = SendMeasure(measure);
     let session = WorkerSession::start(
-        move || core_engine(&plan_bytes, id, Box::new(PlatformMeasure(m.0)), viewport),
+        move |_| core_engine(&plan_bytes, id, Box::new(PlatformMeasure(m.0)), viewport),
         open,
         f64::from(height).max(200.0),
     );

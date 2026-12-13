@@ -524,16 +524,37 @@ func findAppWindowByTarget(_ app: UnsafeMutableRawPointer?, _ targetId: String) 
     exact_app_find_window_by_target(app, $0.baseAddress, $0.count)
   }
 }
-func openAuxiliaryAppWindow(
-  _ app: ExactMacAppDelegate, url: String, title: String, size: NSSize,
-  targetId: String?, reuse: Bool
-) -> ExactWindow? {
-  guard let reg = app.windowRegistryStorage as? MacWindowRegistry else { return nil }
-  reg.appHandle = app.appHandle
-  return reg.openAuxiliaryWindow(
-    planData: app.planData, url: url, title: title, size: size, targetId: targetId, reuse: reuse)
+"#,
+        );
+        let intent = if selected.worker_engine {
+            header.push_str("void *exact_worker_create_mac_window(void *, uint64_t, bool, bool, float, float, float, void *, ExactWorkerCtxCreate, ExactWorkerCtxDrop, ExactWorkerStyledMeasure);\n");
+            header.push_str("uint32_t exact_worker_take_window_intent(void *, const uint8_t **, size_t *, const uint8_t **, size_t *, bool *, uint64_t *);\n");
+            swift.push_str(
+                r#"func createAppSessionInApp(
+  _ host: SessionView, _ app: UnsafeMutableRawPointer, _ id: UInt64,
+  _ primary: Bool, _ rooted: Bool, _ w: Float, _ h: Float, _ font: Float, _ url: String
+) -> UnsafeMutableRawPointer? {
+"#,
+            );
+            if selected.font_families {
+                let custom = if selected.custom_fonts {
+                    "MacCustomFontRegistry().resolve"
+                } else {
+                    "nil"
+                };
+                swift.push_str(&format!(r#"  let seed = MacFontSeed(custom: {custom}, weights: {weights:?})
+  return exact_worker_create_mac_window(app, id, primary, rooted, w, h, font, Unmanaged.passRetained(seed).toOpaque(), nil, dropMacFontSeed, measureMacFontSeed)
+}}
+"#, weights = selected.worker_font_weights));
+            } else {
+                swift.push_str(r#"  return exact_worker_create_mac_window(app, id, primary, rooted, w, h, font, nil, createWorkerCoreTextContext, dropWorkerCoreTextContext, measureWorkerCoreText)
 }
-private final class MacWindowWakeBox {
+"#);
+            }
+            "exact_worker_take_window_intent"
+        } else {
+            swift.push_str(
+                r#"private final class MacWindowWakeBox {
   weak var view: SessionView?
   init(_ view: SessionView) { self.view = view }
 }
@@ -560,8 +581,16 @@ func createAppSessionInApp(
       buf.baseAddress, buf.count, wakeBox, wakeFn, wakeDrop)
   }
 }
-func drainAppWindowIntents(_ host: SessionView) {
-  guard let session = host.session else { return }
+"#,
+            );
+            "exact_session_take_window_intent"
+        };
+        swift.push_str(
+            r#"func drainAppWindowIntents(_ host: SessionView) {
+  guard let session = host.session, let app = NSApp.delegate as? ExactMacAppDelegate,
+    let registry = app.windowRegistryStorage as? MacWindowRegistry,
+    registry.checkOpening(host, epoch: exact_app_auth_epoch(host.appHandle))
+  else { return }
   while true {
     var urlPtr: UnsafePointer<UInt8>?
     var urlLen = 0
@@ -569,21 +598,25 @@ func drainAppWindowIntents(_ host: SessionView) {
     var tgtLen = 0
     var flag = false
     var epoch: UInt64 = 0
-    let kind = exact_session_take_window_intent(
+    let kind = "#,
+        );
+        swift.push_str(intent);
+        swift.push_str(r#"(
       session, &urlPtr, &urlLen, &tgtPtr, &tgtLen, &flag, &epoch)
     if kind == 0 { break }
+    guard epoch == exact_app_auth_epoch(host.appHandle) else { continue }
     if kind == 1 {
       let url = urlPtr.map { String(decoding: UnsafeBufferPointer(start: $0, count: urlLen), as: UTF8.self) } ?? "/"
       let target = tgtPtr.map { String(decoding: UnsafeBufferPointer(start: $0, count: tgtLen), as: UTF8.self) }
-      if let appDel = NSApp.delegate as? ExactMacAppDelegate {
-        _ = openAuxiliaryAppWindow(
-          appDel, url: url, title: host.window?.title ?? "Exact",
-          size: host.bounds.size.width > 100 ? host.bounds.size : NSSize(width: 680, height: 500),
-          targetId: target?.isEmpty == true ? nil : target, reuse: flag)
-      }
+      registry.appHandle = app.appHandle
+      _ = registry.openAuxiliaryWindow(
+        planData: app.planData, url: url, title: host.window?.title ?? "Exact",
+        size: host.bounds.size.width > 100 ? host.bounds.size : NSSize(width: 680, height: 500),
+        targetId: target?.isEmpty == true ? nil : target, reuse: flag, epoch: epoch)
     } else if kind == 2 {
       if !host.isPrimaryWindow {
-        host.window?.performClose(nil)
+        if flag { host.window?.close() } else { host.window?.performClose(nil) }
+        return
       }
     }
   }
@@ -595,7 +628,6 @@ func drainAppWindowIntents(_ host: SessionView) {
             r#"@inline(__always) func createMacExactApp(_ planData: Data) -> UnsafeMutableRawPointer? { nil }
 @inline(__always) func destroyMacExactApp(_ app: UnsafeMutableRawPointer) {}
 @inline(__always) func findAppWindowByTarget(_ app: UnsafeMutableRawPointer?, _ targetId: String) -> UInt64 { 0 }
-@inline(__always) func openAuxiliaryAppWindow(_ app: ExactMacAppDelegate, url: String, title: String, size: NSSize, targetId: String?, reuse: Bool) -> ExactWindow? { nil }
 @inline(__always) func createAppSessionInApp(_ host: SessionView, _ app: UnsafeMutableRawPointer, _ id: UInt64, _ primary: Bool, _ rooted: Bool, _ w: Float, _ h: Float, _ font: Float, _ url: String) -> UnsafeMutableRawPointer? { nil }
 @inline(__always) func drainAppWindowIntents(_ host: SessionView) {}
 "#,

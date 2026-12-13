@@ -353,7 +353,6 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         && scroll
         && !no_std
         && exact_core_plan::lists::uses_window(plan)
-        && !multi_window
         && !tier2
         && !video
         && config.workspace.is_none()
