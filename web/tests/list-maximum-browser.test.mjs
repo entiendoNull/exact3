@@ -152,9 +152,9 @@ for (const engine of ['chromium', 'firefox']) {
     }
   });
 }
-for (const engine of ['chromium', 'firefox']) {
-  test(`a keyed native range paints the shared value in ${engine}`, async () => {
-    const html = publish(`slider-${engine}`, `component App:
+for (const engine of ['chromium', 'firefox']) for (const dev of [false,true]) {
+  test(`a keyed native range paints the shared value in ${engine} (${dev ? 'development' : 'release'})`, async () => {
+    const html = publish(`slider-${engine}-${dev}`, `component App:
   state gain = 4.25
   action edit(value: number):
     gain = value
@@ -174,14 +174,20 @@ for (const engine of ['chromium', 'firefox']) {
           ::slider-thumb:
             width=12
             background-color="#3344ff"
+            box-shadow="0 0 0 2px #00ff00"
+          :hover::slider-thumb:
+            box-shadow="0 0 0 4px #ff00ff"
+          :active::slider-thumb:
+            box-shadow="0 0 0 6px #0000ff"
       input type="number" value=gain.toString() input=amount aria-label="Amount"
       button "Reset" press=reset
       text gain.toString()
-`, false);
+`, dev);
     const host = await suiteBrowser(engine);
+    const server = Bun.serve({hostname:'127.0.0.1',port:0,fetch:()=>new Response(html,{headers:{'content-type':'text/html'}})});
     try {
-      const page = await host.newPage({ deviceScaleFactor: 1 });
-      await page.setContent(html);
+      const page = await host.newPage({ deviceScaleFactor: 1, hasTouch: true });
+      await page.goto(server.url.href);
       const range = page.getByLabel('Gain');
       const amount = page.getByLabel('Amount');
       async function check(value) {
@@ -195,27 +201,53 @@ for (const engine of ['chromium', 'firefox']) {
           return Array.from(data.subarray(offset, offset + 3));
         };
         expect(color(center)).toEqual([51, 68, 255]);
-        if (center > 10) expect(color(center - 8)).toEqual([238, 34, 0]);
-        if (center < width - 10) expect(color(center + 8)).toEqual([17, 34, 51]);
+        if (center > 15) expect(color(center - 14)).toEqual([238, 34, 0]);
+        if (center < width - 15) expect(color(center + 14)).toEqual([17, 34, 51]);
+      }
+      async function halo(value, radius, rgb) {
+        const {width,height,data} = decodePng(await range.screenshot());
+        const x = Math.round(6 + (width - 12) * value / 10), y = Math.floor(height / 2) - radius;
+        const offset = (y * width + x) * 4;
+        expect(Array.from(data.subarray(offset,offset+3))).toEqual(rgb);
       }
       await check(4.25);
+      await halo(4.25,7,[0,255,0]);
       await range.press('ArrowRight');
       await check(4.5);
       await range.press('End');
       await check(10);
+      await halo(10,7,[0,255,0]);
       await range.press('Home');
       await check(0);
       const box = await range.boundingBox();
       await page.mouse.move(box.x + 6, box.y + box.height / 2);
+      await halo(0,9,[255,0,255]);
       await page.mouse.down();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await halo(5,11,[0,0,255]);
       await page.mouse.up();
+      await halo(5,9,[255,0,255]);
+      await range.evaluate(n=>n.disabled=true);
+      await halo(5,7,[0,255,0]);
+      await range.evaluate(n=>n.disabled=false);
+      await page.mouse.move(box.x + box.width + 5, box.y + box.height + 5);
       await check(5);
       await amount.fill('2.5');
       await check(2.5);
       await page.getByRole('button').click();
       await check(8);
+      await halo(8,7,[0,255,0]);
+      if (engine === 'chromium') {
+        const cdp = await page.context().newCDPSession(page);
+        const x = box.x + Math.round(6 + (box.width - 12) * 0.8), y = box.y + box.height / 2;
+        await range.evaluate(n=>{n.addEventListener('pointercancel',()=>n.dataset.cancelled='yes',{once:true});});
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+        expect(await range.evaluate(n=>[n.dataset.cancelled,n.matches(':active')])).toEqual(['yes',false]);
+        await cdp.detach();
+      }
     } finally {
+      server.stop(true);
       await host.close();
     }
   });
