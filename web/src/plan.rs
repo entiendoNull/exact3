@@ -186,6 +186,7 @@ pub(crate) struct Facts {
     pub(crate) height_drag: OnceCell<Option<crate::height_drag::Shape>>,
     pub(crate) transition_css: Cell<bool>,
     pub(crate) local_insets: Cell<bool>,
+    pub(crate) container_units: Cell<bool>,
     pub(crate) transactional: OnceCell<bool>,
     pub(crate) keyed_resources: OnceCell<bool>,
     pub(crate) joined: OnceCell<bool>,

@@ -205,6 +205,7 @@ grow = [
   [77, "Show referenced manual tooltip popovers against the current keyed control inside its modal."],
   [88, "Route declared browser shortcuts to the active modal or document before bundled game input."],
   [10, "Paint a world control’s focus state when its own backing canvas holds keyboard focus."],
+  [23, "Select inline containment for split panes reading container units (LLP 1263.000 D4)."],
 ]
 
 [[piece]]
@@ -771,6 +772,7 @@ grow = [
   [58, "Select the inherited direction check for a native button with one explicitly centred caption (LLP 1190)."],
   [35, "Select literal user-select and outline-style suppression only on plain text and keep both rows out of unused products."],
   [2, "Admit zero-percent vertical padding and margins in eager list rows (LLP 1190)."],
+  [7, "Check literal zero-percent vertical padding in virtualized rows against the theme (LLP 1190)."],
   [217, "Select setRootFontSize for plans that use it and commit the app's preference with layout and inherited scene fonts."],
   [-11, "Lower keyboard overlap directly and remove the local edge rewrite in the Core linker."],
   [23, "Carry resolved single-line field insets through the layout receipt and native scene."],
@@ -805,6 +807,7 @@ grow = [
   [157, "Keep the measured attachment of the active inspector and dismiss it with its detail (LLP 1263.001 D1)."],
   [2, "Identify Mac context listeners on layout boxes (LLP 1258.001 D2 and LLP 1252 section 8)."],
   [11, "Share installation-directory admission between collection startup and product checks."],
+  [161, "Evaluate CSS container dimensions from the fixed pane axes before layout (LLP 1263.000 D4)."],
 ]
 
 [[piece]]
@@ -1633,6 +1636,7 @@ grow = [
   [4, "LLP 1245.000 S3. Read resolved math padding from the active layout driver."],
   [6, "Keep the measured keyboard depth with the controller allocation (LLP 1263.001 D2)."],
   [6, "Track the active owner regions and sparse child declaration (LLP 1263.001 D2)."],
+  [7, "Carry fixed pane axes alongside the host allocation (LLP 1263.000 D4)."],
 ]
 
 [[piece]]

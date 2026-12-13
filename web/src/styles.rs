@@ -30,6 +30,7 @@ pub(crate) fn html_css(css: &str, context: HtmlCss) -> Cow<'_, str> {
 struct LengthReads {
     percent: bool,
     local_inset: bool,
+    container: bool,
     invalid: Option<String>,
 }
 
@@ -43,6 +44,11 @@ impl LengthReads {
     fn record(&mut self, parser: &mut Parser<'_, '_>) {
         while let Ok(token) = parser.next() {
             let var = match token {
+                Token::Dimension { unit, .. } => {
+                    self.container |=
+                        exact_kernel_style::style::calc::ContainerUnit::parse(unit).is_some();
+                    continue;
+                }
                 Token::Percentage { .. } => {
                     self.percent = true;
                     continue;
@@ -131,6 +137,9 @@ fn comparison_css(
     let reads = LengthReads::of(&css);
     if let Some(reason) = reads.invalid {
         return Err(format!("{property}: {reason}"));
+    }
+    if reads.container {
+        plan.facts.container_units.set(true);
     }
     if reads.local_inset {
         plan.facts.local_insets.set(true);

@@ -101,6 +101,7 @@ pub(crate) struct ActivationOutput {
     dynamic_setter_fact: bool,
     transition_css_fact: bool,
     local_insets_fact: bool,
+    container_units: bool,
     scoped_dialog_fact: bool,
     unscoped_dialog_fact: bool,
 }
@@ -275,6 +276,7 @@ fn capture_output(
         dynamic_setter_fact: plan.facts.dynamic_setter.get(),
         transition_css_fact: plan.facts.transition_css.get(),
         local_insets_fact: plan.facts.local_insets.get(),
+        container_units: plan.facts.container_units.get(),
         scoped_dialog_fact: plan.facts.scoped_dialog.get(),
         unscoped_dialog_fact: plan.facts.unscoped_dialog.get(),
     }
@@ -380,6 +382,9 @@ fn apply_output(plan: &Plan, page: &mut Page, census: &mut Census, out: &Activat
     plan.facts
         .local_insets
         .set(plan.facts.local_insets.get() || out.local_insets_fact);
+    if out.container_units {
+        plan.facts.container_units.set(true);
+    }
     plan.facts
         .scoped_dialog
         .set(plan.facts.scoped_dialog.get() || out.scoped_dialog_fact);
