@@ -28,6 +28,8 @@ test('a Contract canvas owns the startup, messages and retirement of its bundled
         return {ready,
           async renderScale({renderScale}){
             state.scales.push(renderScale);
+            const box=canvas.getBoundingClientRect();
+            if(!box.width||!box.height)throw Error('resize before the canvas has a size');
             canvas.width=renderScale*320;
             canvas.height=renderScale*180;
           },
@@ -124,10 +126,16 @@ component App:
     await evaluate("mounts[0].options.onRecord({count:99},8);mounts[0].options.onMessage('retired',99);mounts[0].settle(true)");
     expect(await evaluate("[id('count').textContent,id('event').textContent,mounts[1].canvas.parentElement.inert]")).toEqual(['0','',true]);
     expect(await evaluate("[mounts[1].options.renderScale,id('pixels').textContent]")).toEqual([1,'0']);
-    await evaluate("id('shrink').click()");
+    await evaluate(`const sheet=document.createElement('style');
+      sheet.textContent='html.hide-world :has(> canvas[data-exact-world]){display:none!important}';
+      document.head.append(sheet);
+      const hide=value=>document.documentElement.classList.toggle('hide-world',value);
+      hide(true);id('shrink').click()`);
     expect(await evaluate('mounts[1].scales')).toEqual([]);
     await evaluate("mounts[1].options.onRecord({count:3},1);mounts[1].options.onRecord({count:2},1);mounts[1].settle(true)");
     await wait('ready HUD',"!mounts[1].canvas.parentElement.inert && id('count').textContent==='3'");
+    expect(await evaluate("[mounts[1].canvas.getBoundingClientRect().width,mounts[1].scales,id('error').textContent]")).toEqual([0,[],'']);
+    await evaluate("hide(false)");
     await wait('scale changed during startup','mounts[1].scales.length===1');
     expect(await evaluate(`const backing=mounts[1].canvas, wrapper=backing.parentElement;
       backing.focus(); [backing.matches(':focus-visible'), getComputedStyle(wrapper).boxShadow.includes('rgb(51, 102, 153)')]`)).toEqual([true,true]);
@@ -137,6 +145,11 @@ component App:
     await wait('scale changed on the running worker','mounts[1].scales.length===2');
     await wait('Contract reads the backing width',"id('pixels').textContent==='80'");
     expect(await evaluate('[mounts.length,mounts[1].scales,mounts[1].closes]')).toEqual([2,[0.5,0.25],0]);
+    await evaluate("hide(true);id('shrink').click();id('shrink').click()");
+    expect(await evaluate("[mounts[1].scales,id('error').textContent]")).toEqual([[0.5,0.25],'']);
+    await evaluate('hide(false)');
+    await wait('latest scale after reveal','mounts[1].scales.length===3');
+    expect(await evaluate('[mounts.length,mounts[1].scales,mounts[1].canvas.width]')).toEqual([2,[0.5,0.25,0.0625],20]);
     await evaluate("id('post').click();mounts[1].options.onMessage('edit',{value:7})");
     expect(await evaluate("[mounts[1].posts,JSON.parse(id('event').textContent)]")).toEqual([
       ['add',['edit',{file:'table',patch:{value:3}}],['zoom',0.5]],{topic:'edit',payload:{value:7}}
@@ -151,11 +164,11 @@ component App:
     await wait('send refusal', "id('error').textContent.includes('zoom refused')");
     const liveError=await evaluate("id('error').textContent");
     await evaluate("id('post').click()");
-    await evaluate("id('toggle').click();id('toggle').click()");
+    await evaluate("hide(true);id('shrink').click();id('toggle').click();hide(false);id('toggle').click()");
     await wait('third mount','mounts.length===3');
     await evaluate("mounts[1].reject(Error('old rejection'))");
     expect(await evaluate("id('error').textContent")).toBe(liveError);
-    expect(await evaluate('mounts[2].options.renderScale')).toBe(0.25);
+    expect(await evaluate('[mounts[1].scales,mounts[2].options.renderScale]')).toEqual([[0.5,0.25,0.0625],0.03125]);
     await evaluate("mounts[2].fail(Error('device unavailable'))");
     await wait('startup error',"id('error').textContent.includes('device unavailable')");
     expect(await evaluate('[mounts[1].closes,mounts[2].canvas.parentElement.inert]')).toEqual([1,false]);
