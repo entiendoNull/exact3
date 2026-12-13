@@ -231,7 +231,7 @@ pub fn bind_scalar_style(
     })
 }
 
-fn parse_css_number_open(number: &str) -> Option<f64> {
+pub(crate) fn parse_css_number_open(number: &str) -> Option<f64> {
     let unsigned = number.strip_prefix(['+', '-']).unwrap_or(number);
     let (mantissa, exponent) = unsigned.find(['e', 'E']).map_or((unsigned, None), |i| {
         (&unsigned[..i], Some(&unsigned[i + 1..]))

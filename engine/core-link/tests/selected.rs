@@ -365,24 +365,11 @@ fn scroll_actions_and_hidden_text_select_independent_links() {
 fn only_a_virtualized_list_selects_the_window_runtime() {
     use exact_core_plan::{LISTS, WINDOWS};
     let positive = contract::compile(COLUMNS.last().unwrap().0).unwrap();
-    let eager = contract::compile(
-        r#"component App
-  state count = 4
-  action add
-    count = count + 1
-  view
-    list width=120 height=96
-      for n in range(count) key=n
-        view height=24 testId=`row-${n}`
-"#,
-    )
-    .unwrap();
     let apps = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps");
     for (app, expected) in [("hello", 0), ("notes", 0)] {
         let plan = contract::compile_path(&apps.join(app).join("app.contract")).unwrap();
         assert_eq!(generated_mask(&plan) & (LISTS | WINDOWS), expected, "{app}");
     }
-    assert_eq!(generated_mask(&eager) & (LISTS | WINDOWS), LISTS);
     assert_eq!(
         generated_mask(&positive) & (LISTS | WINDOWS),
         LISTS | WINDOWS
@@ -402,20 +389,44 @@ fn only_a_virtualized_list_selects_the_window_runtime() {
         reason.contains("Regenerate the product links with the virtual-window entry"),
         "{reason}"
     );
-    let mut session = exact_core_plan::boot_linked::<false, { EAGER.selection() }>(
-        &eager,
-        1,
-        Default::default(),
-        "/",
-        0.,
-        EAGER.in_column(exact_core_plan::StyleColumn::Web),
-    )
-    .unwrap();
-    let first = session.target("row-0").unwrap();
-    assert!(session.target("row-4").is_none());
-    session.action(exact_plan::ActionsId(0), &[]).unwrap();
-    assert_eq!(session.target("row-0"), Some(first));
-    assert!(session.target("row-4").is_some());
+    for source in [
+        r#"component App
+  state count = 4
+  action add
+    count = count + 1
+  view
+    list width=120 height=96
+      for n in range(count) key=n
+        view height=24 testId=`row-${n}`
+"#,
+        r#"component App
+  state count = 4
+  action add
+    count = count + 1
+  view
+    row
+      list height=96
+        for n in range(count) key=n
+          view min-width=120 height=24 testId=`row-${n}`
+"#,
+    ] {
+        let eager = contract::compile(source).unwrap();
+        assert_eq!(generated_mask(&eager) & (LISTS | WINDOWS), LISTS);
+        let mut session = exact_core_plan::boot_linked::<false, { EAGER.selection() }>(
+            &eager,
+            1,
+            Default::default(),
+            "/",
+            0.,
+            EAGER.in_column(exact_core_plan::StyleColumn::Web),
+        )
+        .unwrap();
+        let first = session.target("row-0").unwrap();
+        assert!(session.target("row-4").is_none());
+        session.action(exact_plan::ActionsId(0), &[]).unwrap();
+        assert_eq!(session.target("row-0"), Some(first));
+        assert!(session.target("row-4").is_some());
+    }
 }
 
 /// The links hold the navigation choices of the plan they are emitted for: the tabs' bit

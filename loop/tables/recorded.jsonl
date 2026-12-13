@@ -1436,3 +1436,4 @@
 {"command":"set -e\ncargo test -j 4 --manifest-path game/Cargo.toml -p exact-game-native --test live_atlas --target-dir game/target -- --ignored\ncargo run -j 4 --manifest-path game/Cargo.toml -p exact-game-native --no-default-features --example live-atlas --target-dir game/target -- --check-window\n","seconds":25.134,"build_seconds":0,"evidence":"measured"}
 {"command":"cargo run --offline --quiet -p exact-loop --bin exact-loop -- defects --platform web-safari","seconds":729.0,"build_seconds":0.0,"evidence":"apportioned"}
 {"command":"cargo run --offline --quiet -p exact-loop --bin exact-loop -- defects --platform web-safari","seconds":271.601681916,"build_seconds":0.175051792,"evidence":"measured"}
+{"command":"prepare: bun install --frozen-lockfile\ncheck: bun test web/game/build.test.mjs apps/plant-life/web/world-bridge.test.mjs","seconds":5.0,"build_seconds":0.0,"evidence":"apportioned"}

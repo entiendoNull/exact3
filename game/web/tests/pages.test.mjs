@@ -17,13 +17,13 @@ export function gamesNamed(source) {
 }
 
 describe('the build reads every game from its description', () => {
-  test('standalone examples own their source and shared runtime additions count by default', () => {
-    for (const file of ['examples/canvas2d/src/main.rs', 'examples/another/host.mjs', 'examples/canvas2d/offline.test.mjs']) {
-      assert.equal(countsTowardRuntimeBudget(file), false, file);
-    }
-    for (const file of ['src/devices.rs', 'device-seams.mjs', 'new-runtime/reader.mjs', 'src/examples/parser.rs']) {
-      assert.equal(countsTowardRuntimeBudget(file), true, file);
-    }
+  test('an app packaging its HUD outside the repository root sees the same workspace pages', () => {
+    const pages = JSON.stringify(join(import.meta.dir, '../pages.mjs'));
+    const result = Bun.spawnSync([process.execPath, '-e',
+      `import { games } from ${pages}; console.log(JSON.stringify(Object.keys(games)))`,
+    ], { cwd: tmpdir() });
+    assert.equal(result.exitCode, 0, result.stderr.toString());
+    assert.deepEqual(JSON.parse(result.stdout), Object.keys(games));
   });
 
   test('build.mjs names no game, and a seeded branch for one is refused', async () => {
@@ -40,6 +40,15 @@ describe('the build reads every game from its description', () => {
       const lines = (await readFile(`${game.dir}/page.mjs`, 'utf8')).trimEnd().split('\n').length;
       assert(lines <= 60, `${game.dir}/page.mjs is ${lines} lines`);
       assert.equal((await readPage(game.dir)).name, game.name);
+    }
+  });
+
+  test('standalone examples own their source and shared runtime additions count by default', () => {
+    for (const file of ['examples/canvas2d/src/main.rs', 'examples/another/host.mjs', 'examples/canvas2d/offline.test.mjs']) {
+      assert.equal(countsTowardRuntimeBudget(file), false, file);
+    }
+    for (const file of ['src/devices.rs', 'device-seams.mjs', 'new-runtime/reader.mjs', 'src/examples/parser.rs']) {
+      assert.equal(countsTowardRuntimeBudget(file), true, file);
     }
   });
 });
@@ -65,6 +74,8 @@ describe('a description is refused before anything compiles', () => {
     try {
       const seeds = [
         ['good', good, null],
+        ['read-only embed', good.replace('  keys:', "  embed: { html: 'web/embed.html' },\n  keys:"), null],
+        ['non-string command', good.replace('  keys:', "  embed: { html: 'web/embed.html', command: 3 },\n  keys:"), /embed is invalid/],
         ['no tier', good.replace(" tier: 'simple',", ''), /page\.mjs has no tier; fix: add tier: simple \| sound \| capabilities \| whole/],
         ['no start', good.replace(/ {2}start: .*\n/, ''), /page\.mjs has no start; fix: add start: options => \(\{ \.\.\.its arguments \}\)/],
         ['tier', good.replace("tier: 'simple'", "tier: 'huge'"), /names the tier "huge"; fix: name one of simple, sound, capabilities, whole/],
