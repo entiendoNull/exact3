@@ -19,9 +19,16 @@ extension ExactMacAppDelegate {
       fatalError("worker did not fit \(title) \(host.sessionError())")
     }
     let first = check("Trail")
+    let id = host.testIds.first(where: { $0.value == "rows" })!.key
+    let list = host.views[id] as! SceneScrollView
+    precondition(list.verticalScroller?.controlSize == .small)
     precondition(first.accessibilityPerformPress())
     precondition(check("Clear trail") === first)
+    precondition(
+      host.views[id] === list && !list.hasVerticalScroller && !list.hasHorizontalScroller)
     precondition(first.accessibilityPerformPress())
     precondition(check("Trail") === first)
+    precondition(host.views[id] === list && list.hasVerticalScroller && list.hasHorizontalScroller)
+    precondition(list.verticalScroller?.controlSize == .small)
   }
 }

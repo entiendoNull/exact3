@@ -189,6 +189,7 @@ pub fn open_style_supported(p: exact_core::style_ir::StylePropId) -> bool {
                 | P::TEXT_ALIGN
                 | P::DIRECTION
                 | P::POINTER_EVENTS
+                | P::SCROLLBAR_WIDTH
                 | P::SCROLL_SNAP_TYPE
                 | P::SCROLL_SNAP_ALIGN
                 | P::ASPECT_RATIO

@@ -155,7 +155,7 @@ fn appkit_symbol_captions_on_worker() {
     open = !open
   view:
     column width="100%":
-      list virtualized=true width="100%" height=180 testId="rows":
+      list virtualized=true width="100%" height=180 testId="rows" scrollbar-width=(open ? "none" : "thin"):
         for i in rows key=`r${i}`:
           row width="100%" height=40:
             button press=toggle testId=`button-${i}`:

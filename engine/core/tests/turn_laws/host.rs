@@ -52,6 +52,7 @@ pub struct Frame {
     pub paint: Paint,
     pub typography: TypographyRows,
     pub interactive: Option<bool>,
+    pub scrollbar_width: u8,
     /// The scroll bounds, where the record carries them.
     pub bounds: Option<[i32; 5]>,
     /// The scroll port, left, top, width and height in points as bits, and the furthest
@@ -222,6 +223,7 @@ pub fn read(s: &CoreSession) -> Scene {
                     .as_ref()
                     .map_or_else(Default::default, |s| s.typography()),
                 interactive: style.as_ref().and_then(|s| s.interactive()),
+                scrollbar_width: s.layout_extended(n.id).map_or(0, |e| e.scrollbar_width),
                 bounds: s
                     .layout_extended(n.id)
                     .and_then(|e| e.scroll)
@@ -355,9 +357,11 @@ fn frame(r: &mut Bytes<'_>, raw: u8) -> Result<Frame, String> {
     let (mut border, mut bounds) = (None, None);
     let mut typography = TypographyRows::default();
     let mut interactive = None;
+    let mut scrollbar_width = 0;
     if raw & 0x10 != 0 {
         let extended = r.u8("extended")?;
-        if extended == 0 || extended & !15 != 0 {
+        scrollbar_width = extended >> 4;
+        if extended == 0 || scrollbar_width > 2 {
             return Err(format!("an extended byte {extended:#x}"));
         }
         if extended & 1 != 0 {
@@ -412,6 +416,7 @@ fn frame(r: &mut Bytes<'_>, raw: u8) -> Result<Frame, String> {
         paint: painted(border),
         typography,
         interactive,
+        scrollbar_width,
         bounds,
         clip: clip(rect, bounds),
     })

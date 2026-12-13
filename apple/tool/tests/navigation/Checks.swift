@@ -7,6 +7,7 @@ final class NavigationChecks {
   var geometryComparisons = 0
   weak var originalEntry: UIViewController?
   weak var retiredScroll: UIScrollView?
+  weak var insetScroll: UIScrollView?
   var expandedBarHeight: CGFloat = 0
   var replyDeadline: CFTimeInterval = 0
   var firstLateScrollFrame:
@@ -338,7 +339,13 @@ final class NavigationChecks {
         finish()
         return
       }
+      if stage == 2 { insetScroll = scroll }
       geometry.append([
+        "sameScroll": insetScroll === scroll,
+        "vertical": scroll.showsVerticalScrollIndicator,
+        "horizontal": scroll.showsHorizontalScrollIndicator,
+        "adjustsIndicators": scroll.automaticallyAdjustsScrollIndicatorInsets,
+        "scrollEnabled": scroll.isScrollEnabled,
         "cover": host.viewportCover,
         "barVisible": !nav.isNavigationBarHidden,
         "automatic": scroll.contentInsetAdjustmentBehavior == .automatic,

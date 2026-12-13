@@ -61,6 +61,32 @@ MainActor.assumeIsolated {
   precondition(scroll.contentView.bounds.minY == -bar)
   scroll.contentView.scroll(to: CGPoint(x: 0, y: 180 - bar))
   precondition(scroll.mainAxis().offset == 180)
+  func checkIndicators(hidden: Bool, thin: Bool) {
+    let position = scroll.contentView.bounds.origin
+    let size = scroll.contentView.bounds.size
+    let indicators = scroll.scrollerInsets
+    scroll.setIndicators(hidden: hidden, thin: thin)
+    root.layoutSubtreeIfNeeded()
+    precondition(scroll.hasVerticalScroller == !hidden && scroll.hasHorizontalScroller == !hidden)
+    precondition(scroll.automaticallyAdjustsContentInsets && scroll.contentInsets.top == bar)
+    precondition(NSEdgeInsetsEqual(scroll.scrollerInsets, indicators))
+    precondition(scroll.contentView.bounds == CGRect(origin: position, size: size))
+    if !hidden {
+      let expected: NSControl.ControlSize = thin ? .small : .regular
+      precondition(scroll.verticalScroller?.controlSize == expected)
+      precondition(scroll.horizontalScroller?.controlSize == expected)
+    }
+  }
+  checkIndicators(hidden: false, thin: true)
+  for hidden in [false, true] {
+    checkIndicators(hidden: hidden, thin: false)
+    let offset = scroll.mainAxis().offset
+    let target = NSRect(x: 0, y: offset + 500, width: 1, height: 30)
+    precondition(scroll.flippedDoc.scrollToVisible(target))
+    precondition(scroll.mainAxis().offset > offset)
+  }
+  checkIndicators(hidden: false, thin: false)
+  scroll.contentView.scroll(to: CGPoint(x: 0, y: 180 - bar))
   window.toolbar = nil
   root.layoutSubtreeIfNeeded()
   precondition(scroll.mainAxis().offset == 180)

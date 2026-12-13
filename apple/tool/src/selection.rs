@@ -1175,6 +1175,9 @@ fn native_style_group(plan: &exact_plan::Plan, group: &str) -> bool {
 pub fn colour_scopes(plan: &exact_plan::Plan) -> bool {
     native_style_group(plan, "colour_scope")
 }
+pub fn scroll_indicators(plan: &exact_plan::Plan) -> bool {
+    native_style_group(plan, "indicators")
+}
 pub fn snap(plan: &exact_plan::Plan) -> bool {
     native_style_group(plan, "snap")
 }

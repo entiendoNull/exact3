@@ -555,8 +555,8 @@
         "accepts-wrong-base"
       ],
       "infrastructure": false,
-      "find": "    #endif\n    #if DEVELOPMENT && COLOUR_SCOPES\n      if appliesScopes {\n        try snapshot.applyMeasuring(revision, &scopeTraversals)\n      } else {\n        try snapshot.apply(revision)\n      }\n    #else\n      try snapshot.apply(revision)\n    #endif\n    if applyTransformOnlyHook(self, revision, revision.header.tables, whole) { return }\n    mountedRoots = newRoots\n",
-      "replace": "    #endif\n    if seeded(\"accepts-wrong-base\") && revision.header.whole == 0 {\n      _ = exact_snapshot_seed_base(snapshot.raw, revision.raw)\n    } else {\n      #if DEVELOPMENT && COLOUR_SCOPES\n        if appliesScopes {\n          try snapshot.applyMeasuring(revision, &scopeTraversals)\n        } else {\n          try snapshot.apply(revision)\n        }\n      #else\n        try snapshot.apply(revision)\n      #endif\n    }\n    if applyTransformOnlyHook(self, revision, revision.header.tables, whole) { return }\n    mountedRoots = newRoots\n"
+      "find": "    #endif\n    #if DEVELOPMENT && COLOUR_SCOPES\n      if appliesScopes {\n        try snapshot.applyMeasuring(revision, &scopeTraversals)\n      } else {\n        try snapshot.apply(revision)\n      }\n    #else\n      try snapshot.apply(revision)\n    #endif\n    if applyTransformOnlyHook(self, revision, revision.header.tables, whole) { return [] }\n    mountedRoots = newRoots\n",
+      "replace": "    #endif\n    if seeded(\"accepts-wrong-base\") && revision.header.whole == 0 {\n      _ = exact_snapshot_seed_base(snapshot.raw, revision.raw)\n    } else {\n      #if DEVELOPMENT && COLOUR_SCOPES\n        if appliesScopes {\n          try snapshot.applyMeasuring(revision, &scopeTraversals)\n        } else {\n          try snapshot.apply(revision)\n        }\n      #else\n        try snapshot.apply(revision)\n      #endif\n    }\n    if applyTransformOnlyHook(self, revision, revision.header.tables, whole) { return [] }\n    mountedRoots = newRoots\n"
     },
     {
       "file": "ApplierApply.swift",
@@ -767,8 +767,8 @@
         "presents-dialog-before-apply"
       ],
       "infrastructure": false,
-      "find": "    #endif\n    seedCanvasRevision(&revision)\n    do {\n",
-      "replace": "    #endif\n    #if DEVELOPMENT\n      if revision.header.whole == 0\n        && [\"wrong-base\", \"drops-refusal\", \"accepts-wrong-base\", \"keeps-failure\"].contains(seed)\n      {\n        revision = Revision(exact_revision_wrong_base(revision.raw)!)\n      }\n    #endif\n    seedCanvasRevision(&revision)\n    #if DIALOG_COMMANDS && DEVELOPMENT\n      let earlyDialogAck =\n        seeded(\"presents-dialog-before-apply\") && revision.header.whole == 0\n        && {\n          let h = revision.header\n          var ack = ExactSceneAcknowledgement(\n            session: h.session, revision: h.revision, generation: h.generation)\n          return dialogues.acknowledge(session, &ack)\n        }()\n    #endif\n    do {\n"
+      "find": "    #endif\n    seedCanvasRevision(&revision)\n    #if !CANVAS\n      let autofocus: [UInt32]\n    #endif\n    do {\n",
+      "replace": "    #endif\n    #if DEVELOPMENT\n      if revision.header.whole == 0\n        && [\"wrong-base\", \"drops-refusal\", \"accepts-wrong-base\", \"keeps-failure\"].contains(seed)\n      {\n        revision = Revision(exact_revision_wrong_base(revision.raw)!)\n      }\n    #endif\n    seedCanvasRevision(&revision)\n    #if DIALOG_COMMANDS && DEVELOPMENT\n      let earlyDialogAck =\n        seeded(\"presents-dialog-before-apply\") && revision.header.whole == 0\n        && {\n          let h = revision.header\n          var ack = ExactSceneAcknowledgement(\n            session: h.session, revision: h.revision, generation: h.generation)\n          return dialogues.acknowledge(session, &ack)\n        }()\n    #endif\n    #if !CANVAS\n      let autofocus: [UInt32]\n    #endif\n    do {\n"
     },
     {
       "file": "ApplierTake.swift",
@@ -1299,13 +1299,13 @@
       "replace": "    func textFieldDidEndEditing(_ field: UITextField) {\n      if seeded(\"field-forgets-pending-on-blur\") { dirtyFields[UInt32(clamping: field.tag)] = nil }\n      #if FIELD_KEYS\n"
     },
     {
-      "file": "Field.swift",
+      "file": "FieldEvents.swift",
       "seeds": [
         "field-drops-authored-focus"
       ],
       "infrastructure": false,
-      "find": "      #endif\n      if let target = snapshot.nativeTarget(id) { nativeInput(target, kind) }\n",
-      "replace": "      #endif\n      if kind == .focus && seeded(\"field-drops-authored-focus\") { return }\n      if let target = snapshot.nativeTarget(id) { nativeInput(target, kind) }\n"
+      "find": "    #endif\n    if let target = snapshot.nativeTarget(id) { nativeInput(target, kind) }\n",
+      "replace": "    #endif\n    if kind == .focus && seeded(\"field-drops-authored-focus\") { return }\n    if let target = snapshot.nativeTarget(id) { nativeInput(target, kind) }\n"
     },
     {
       "file": "Field.swift",
@@ -1783,8 +1783,8 @@
       "file": "ImageView.swift",
       "seeds": [],
       "infrastructure": true,
-      "find": "    if contentMode != mode { contentMode = mode }\n    let clip = fit == 3 || fit == 4 || hasCornerClip\n    if clipsToBounds != clip { clipsToBounds = clip }\n",
-      "replace": "    if contentMode != mode { contentMode = mode }\n    let clip = chosen == 3 || chosen == 4 || hasCornerClip\n    if clipsToBounds != clip { clipsToBounds = clip }\n"
+      "find": "    let clip = ((fit == 3 || fit == 4) && backdrop == nil) || hasCornerClip\n    if clipsToBounds != clip { clipsToBounds = clip }\n",
+      "replace": "    let clip = ((chosen == 3 || chosen == 4) && backdrop == nil) || hasCornerClip\n    if clipsToBounds != clip { clipsToBounds = clip }\n"
     },
     {
       "file": "ImageView.swift",
@@ -1910,8 +1910,8 @@
       "file": "Navigation.swift",
       "seeds": [],
       "infrastructure": true,
-      "find": "  }\n  private func modalEntryController(_ entry: ExactSceneEntry) -> UIViewController {\n    #if NATIVE_HINTS\n",
-      "replace": "  }\n  private func modalEntryController(_ entry: ExactSceneEntry, forcesBackTitle: Bool = false)\n    -> UIViewController\n  {\n    #if NATIVE_HINTS\n"
+      "find": "  }\n  func modalEntryController(_ entry: ExactSceneEntry) -> UIViewController {\n    #if NATIVE_HINTS\n",
+      "replace": "  }\n  func modalEntryController(_ entry: ExactSceneEntry, forcesBackTitle: Bool = false)\n    -> UIViewController\n  {\n    #if NATIVE_HINTS\n"
     },
     {
       "file": "Navigation.swift",
@@ -2019,8 +2019,8 @@
         "measure-caltrain-home-hidden-bar"
       ],
       "infrastructure": false,
-      "find": "          #endif\n          let chrome = cover ? 0 : nav.navigationBar.frame.maxY + nav.view.safeAreaInsets.bottom\n          frame.size.height = min(frame.height + chrome, max(0, bounds.maxY - frame.minY))\n",
-      "replace": "          #endif\n          let chrome =\n            cover && !seeded(\"measure-caltrain-home-hidden-bar\")\n            ? 0 : nav.navigationBar.frame.maxY + nav.view.safeAreaInsets.bottom\n          frame.size.height = min(frame.height + chrome, max(0, bounds.maxY - frame.minY))\n"
+      "find": "          let chrome =\n            cover || usesOwnerViewport(self)\n            ? 0 : nav.navigationBar.frame.maxY + nav.view.safeAreaInsets.bottom\n",
+      "replace": "          let chrome =\n            (cover || usesOwnerViewport(self)) && !seeded(\"measure-caltrain-home-hidden-bar\")\n            ? 0 : nav.navigationBar.frame.maxY + nav.view.safeAreaInsets.bottom\n"
     },
     {
       "file": "Navigation.swift",

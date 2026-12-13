@@ -372,6 +372,7 @@ pub fn value_in(
             let n = s.parse::<f32>().ok()?;
             (n.is_finite() && (0.0..=1.0).contains(&n)).then_some(V::Factor(n.to_bits()))
         }
+        (P::SCROLLBAR_WIDTH, Literal::Str(s)) => scrollbar_width(s).map(V::Keyword),
         (P::SCROLL_SNAP_TYPE, Literal::Str(s)) => scroll_snap_type(s).map(V::Keyword),
         (P::SCROLL_SNAP_ALIGN, Literal::Str(s)) => scroll_snap_align(s).map(V::Keyword),
         (P::ASPECT_RATIO, Literal::Number(n)) if n.is_finite() && n >= 0. => {
@@ -405,6 +406,16 @@ pub fn value_in(
             "ui-rounded" => Some(V::Keyword(7)),
             _ => None,
         },
+        _ => None,
+    }
+}
+
+/// CSS Scrollbars 1 width in schema order.
+pub fn scrollbar_width(word: &str) -> Option<u16> {
+    match word {
+        "auto" => Some(0),
+        "thin" => Some(1),
+        "none" => Some(2),
         _ => None,
     }
 }

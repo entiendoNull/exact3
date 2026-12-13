@@ -1004,7 +1004,13 @@ impl<const SELECT: u32> Sites<SELECT> {
                 .properties
                 .string(StringProperty::SemanticTag)
                 .is_some_and(|tag| tag == "textarea");
+        let indicators = match extended.map(|e| e.scrollbar_width) {
+            Some(1) => exact_scene::flag::SCROLLBARTHIN,
+            Some(2) => exact_scene::flag::SCROLLBARHIDDEN,
+            _ => 0,
+        };
         let flags = kind.flags()
+            | indicators
             | if rtl { exact_scene::flag::LAYOUTRTL } else { 0 }
             | if multiline {
                 exact_scene::flag::FIELDMULTILINE
