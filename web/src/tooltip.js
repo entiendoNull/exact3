@@ -10,14 +10,18 @@
       if (tip?.matches('[role=tooltip][popover=manual]') && root.contains(tip)) return tip;
     }
   }
+  function hasContent(tip) {
+    return tip.textContent.trim() || tip.querySelector('img,svg,math,canvas,video,audio[controls],[role=img]');
+  }
   function valid({anchor, tip, dialog}) {
     return root.contains(anchor) && description(anchor) === tip && anchor.getClientRects().length &&
-      anchor.closest('dialog') === dialog && (!dialog || dialog.open && dialog.contains(tip));
+      anchor.closest('dialog') === dialog && (!dialog || dialog.open && dialog.contains(tip)) && hasContent(tip);
   }
   function dismiss() {
     clearTimeout(timer);
     observer.disconnect();
     if (current?.tip.matches(':popover-open')) current.tip.hidePopover();
+    current?.restoreWidth?.();
     current = undefined;
   }
   function arm(event, keyboard) {
@@ -35,15 +39,21 @@
       if (!valid(entry)) return dismiss();
       const rect = anchor.getBoundingClientRect();
       tip.showPopover();
-      const size = tip.getBoundingClientRect();
       const viewport = window.visualViewport;
       const left = viewport?.offsetLeft ?? 0, top = viewport?.offsetTop ?? 0;
       const right = left + (viewport?.width ?? document.documentElement.clientWidth);
       const bottom = top + (viewport?.height ?? document.documentElement.clientHeight);
+      let size = tip.getBoundingClientRect();
+      if (size.width > right - left) {
+        const original = tip.style.maxWidth, limit = (right - left) + 'px';
+        tip.style.maxWidth = limit;
+        entry.restoreWidth = () => { if (tip.style.maxWidth === limit) tip.style.maxWidth = original; };
+        size = tip.getBoundingClientRect();
+      }
       const above = rect.top - size.height - 6;
       tip.style.left = Math.max(left, Math.min(right - size.width, rect.left + fraction * rect.width - size.width / 2)) + 'px';
       tip.style.top = Math.max(top, Math.min(bottom - size.height, above >= top ? above : rect.bottom + 6)) + 'px';
-      observer.observe(root, {subtree: true, childList: true, attributes: true, attributeFilter: ['aria-describedby','id','open','popover','role','hidden']});
+      observer.observe(root, {subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['aria-describedby','id','open','popover','role','hidden']});
     }, keyboard ? 180 : 380);
   }
   function leave(event, keyboard) {
