@@ -108,7 +108,7 @@ unsafe fn delete_global_ref(env: JNIEnv, obj: JObject) {
     f(env, obj);
 }
 
-unsafe fn delete_local_ref(env: JNIEnv, obj: JObject) {
+pub(super) unsafe fn delete_local_ref(env: JNIEnv, obj: JObject) {
     if !obj.is_null() {
         let f: extern "C" fn(JNIEnv, JObject) =
             std::mem::transmute(env_fn(env, FN_DELETE_LOCAL_REF));
