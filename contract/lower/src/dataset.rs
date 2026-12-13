@@ -376,7 +376,9 @@ pub fn part_value(property: &str, value: &str) -> bool {
 }
 
 pub(crate) fn paint_part(name: &str) -> bool {
-    name.starts_with("::backdrop ")
+    name.starts_with("::selection ")
+        || name == "scrollbar-color"
+        || name.starts_with("::backdrop ")
         || name.starts_with("::color-swatch ")
         || name.starts_with("::slider-")
         || name.starts_with(":hover::slider-thumb ")
@@ -413,6 +415,13 @@ impl Lowerer<'_> {
         }
         let mut words: Vec<&Attr> = attrs.iter().filter(|a| word(&a.name).is_some()).collect();
         for a in attrs.iter().filter(|a| paint_part(&a.name)) {
+            if let Some((_, property)) = crate::part_colors::declaration(&a.name) {
+                match self.check_part_colors(property, a, scope) {
+                    Ok(()) => words.push(a),
+                    Err(error) => self.errors.push(error),
+                }
+                continue;
+            }
             let swatch = a.name.starts_with("::color-swatch ");
             let slider = a.name.contains("::slider-");
             let owner = if swatch || slider {
@@ -438,7 +447,9 @@ impl Lowerer<'_> {
             } else {
                 self.errors.push(LowerError {
                     id: "lower-attr-tag",
-                    message: if slider {
+                    message: if a.name.starts_with("::selection ") {
+                        "Use color or background-color in ::selection.".into()
+                    } else if slider {
                         "Use a range input with a literal track height, thumb width, thumb box-shadow or part background-color.".into()
                     } else if swatch {
                         "Use literal border-width or border-radius in whole pixels on an input type=\"color\" ::color-swatch.".into()
@@ -496,6 +507,10 @@ impl Lowerer<'_> {
                 continue;
             }
             if let Some(&(_, key, _)) = PAINT_PARTS.iter().find(|&&(name, ..)| a.name == name) {
+                keyed.insert(key, a);
+                continue;
+            }
+            if let Some((key, _)) = crate::part_colors::declaration(&a.name) {
                 keyed.insert(key, a);
                 continue;
             }

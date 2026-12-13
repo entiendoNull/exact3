@@ -199,6 +199,7 @@ grow = [
   [0, "Support an accepted cancel handler keeping the owning native dialog open."],
   [13, "Paint the selected native range thumb shadows and preserve native geometry and input."],
   [167, "Locate the first authored source that explains a refused early control recording."],
+  [103, "Resolve native selection and scrollbar colors per Forma tuple from the existing part-paint carrier."],
 ]
 
 [[piece]]

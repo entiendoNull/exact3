@@ -161,7 +161,10 @@ pub(crate) fn control_paint(
     census: &mut crate::census::Census,
 ) -> Result<(), (usize, String)> {
     let tuples = (0..exact_plan_kernel_helpers::bridge::tuples(plan)).collect();
-    let mut paint = |site: usize, selector: &str, b: exact_plan::BindingsRow| {
+    let paint = |census: &mut crate::census::Census,
+                 site: usize,
+                 selector: &str,
+                 b: exact_plan::BindingsRow| {
         let value = crate::expr::constant(plan, b.expr, &Default::default())
             .ok_or_else(|| (site, format!("a literal {selector} style")))?;
         let (css, _) =
@@ -188,7 +191,7 @@ pub(crate) fn control_paint(
             _ => return Err((look.node.0 as usize, "a supported control state".into())),
         };
         for id in look.bindings.iter() {
-            paint(look.node.0 as usize, selector, plan.binding(id))?;
+            paint(census, look.node.0 as usize, selector, plan.binding(id))?;
         }
     }
     for (site, node) in plan.view_nodes() {
@@ -197,7 +200,14 @@ pub(crate) fn control_paint(
             if b.kind == exact_plan::BindingKind::Style {
                 if let Some((selector, property)) = StyleId::from_bit(b.id.into()).and_then(part) {
                     b.id = property as u16;
-                    paint(site, selector, b)?;
+                    paint(census, site, selector, b)?;
+                }
+            } else if super::props::dataset(&b) {
+                for (property, value) in
+                    crate::expr::dataset::surface_colors(plan, b.expr).map_err(|why| (site, why))?
+                {
+                    super::props::surface_paint(plan, census, site, b, property, value)
+                        .map_err(|why| (site, why))?;
                 }
             }
         }

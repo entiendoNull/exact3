@@ -489,7 +489,7 @@ fn publisher_data_names_are_reserved() {
 
 #[path = "paint_parts.rs"]
 mod paint_parts;
-pub(crate) use paint_parts::part_rule;
+pub(crate) use paint_parts::{part_rule, surface_paint};
 
 pub(crate) fn data_name(word: &str) -> Result<String, String> {
     let name = format!("data-{word}");
@@ -497,6 +497,7 @@ pub(crate) fn data_name(word: &str) -> Result<String, String> {
         return Err(format!("{name} needs lowercase words separated by hyphens"));
     }
     if reserved_data(word, DATA_MARKERS)
+        && contract_lower::part_colors::property(word).is_none()
         && !contract_lower::dataset::PAINT_PARTS
             .iter()
             .any(|&(_, key, _)| word == key)
@@ -631,6 +632,9 @@ fn attribute_with_plan(
         .map_err(|_| "dataset needs a record of text values")?;
         let mut out = String::new();
         for (word, value) in data {
+            if contract_lower::part_colors::property(&word).is_some() {
+                continue;
+            }
             let name = if word == "exact-gesture" {
                 "data-exact-gesture".into()
             } else {

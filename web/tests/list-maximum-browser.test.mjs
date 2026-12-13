@@ -153,6 +153,89 @@ for (const engine of ['chromium', 'firefox']) {
   });
 }
 for (const engine of ['chromium', 'firefox']) for (const dev of [false,true]) {
+  test(`selection and scrollbar colors stay inside their editor in ${engine} (${dev ? 'development' : 'release'})`, async () => {
+    const {result, out} = build(`editor-colors-${engine}-${dev}`, `component App:
+  state label = "first"
+  action rename:
+    label = "second"
+  view:
+    column:
+      view overflow="auto" height=40 scrollbar-width="thin" scrollbar-color="rail.ink transparent" data-label=label testId="editor":
+        ::selection:
+          color="#ffffff"
+          background-color="selection.ink"
+        text "Select me" testId="text"
+        input aria-label="Editable" value="Edit me"
+        view height=280:
+          ::selection:
+            background-color="#991122"
+          text "Nested" testId="nested"
+      view -exact-mode="tone=warm" testId="pin":
+        ::selection:
+          background-color="selection.ink"
+        text "Pinned" testId="pinned"
+      view overflow="auto" height=40 scrollbar-width="thin" testId="plain":
+        view height=280
+      text "Outside" testId="outside"
+      button "Rename" press=rename
+`, dev, {'app.json':JSON.stringify({name:'Editor',app:{id:'dev.exact.editor',name:'Editor'},data:['label']}), 'app.forma': `forma editor
+
+axes
+  tone = cool | warm
+
+theme
+  rail.ink = #667788
+  selection.ink = #225577
+    when tone=warm: #993311
+`});
+    expect(result.exitCode, result.stdout.toString()).toBe(0);
+    const html = readFileSync(join(out, 'index.html'), 'utf8');
+    const server = Bun.serve({hostname:'127.0.0.1',port:0,fetch:()=>new Response(html,{headers:{'content-type':'text/html'}})});
+    const page = await (await suiteBrowser(engine)).newPage();
+    try {
+      await page.goto(server.url.href);
+      const editor = page.getByTestId('editor');
+      const text = page.getByTestId('text');
+      const field = page.getByLabel('Editable');
+      const outside = page.getByTestId('outside');
+      const selection = el => el.evaluate(node => {
+        const style = getComputedStyle(node, '::selection');
+        return [style.color, style.backgroundColor];
+      });
+      const colors = ['rgb(255, 255, 255)', 'rgb(34, 85, 119)'];
+      const normal = await text.evaluate(node => [getComputedStyle(node).color, getComputedStyle(node).caretColor]);
+      await text.evaluate(node => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+      });
+      expect(await page.evaluate(() => getSelection().toString())).toBe('Select me');
+      expect(await selection(text)).toEqual(colors);
+      expect(await selection(outside)).not.toEqual(colors);
+      expect((await selection(page.getByTestId('pinned')))[1]).toBe('rgb(153, 51, 17)');
+      expect(await selection(page.getByTestId('nested'))).toEqual([colors[0], 'rgb(153, 17, 34)']);
+      expect(await text.evaluate(node => [getComputedStyle(node).color, getComputedStyle(node).caretColor])).toEqual(normal);
+      await field.evaluate(node => { node.focus(); node.setSelectionRange(0, 4); });
+      expect(await field.evaluate(node => node.value.slice(node.selectionStart, node.selectionEnd))).toBe('Edit');
+      expect(await selection(field)).toEqual(colors);
+      expect(await editor.evaluate(node => getComputedStyle(node).scrollbarColor)).toBe('rgb(102, 119, 136) rgba(0, 0, 0, 0)');
+      expect(html).toContain('scrollbar-width:thin');
+      expect(await editor.evaluate(node => getComputedStyle(node).scrollbarWidth)).toBe(await page.getByTestId('plain').evaluate(node => getComputedStyle(node).scrollbarWidth));
+      expect(await outside.evaluate(node => getComputedStyle(node).scrollbarColor)).toBe('auto');
+      expect(await editor.evaluate(node => { node.scrollTop = 20; return node.scrollTop; })).toBe(20);
+      await page.getByRole('button', {name:'Rename'}).click();
+      expect(await editor.getAttribute('data-label')).toBe('second');
+      expect(await selection(field)).toEqual(colors);
+      await page.emulateMedia({forcedColors:'active'});
+      expect(await editor.evaluate(node => getComputedStyle(node).scrollbarColor)).toBe('auto');
+      expect(await selection(text)).not.toEqual(colors);
+    } finally {
+      await page.close();
+      server.stop(true);
+    }
+  });
+
   test(`a keyed native range paints the shared value in ${engine} (${dev ? 'development' : 'release'})`, async () => {
     const html = publish(`slider-${engine}-${dev}`, `component App:
   state gain = 4.25

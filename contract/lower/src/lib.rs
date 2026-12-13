@@ -50,6 +50,7 @@ mod disabled_look;
 pub mod editor_grammar;
 mod edits;
 mod entry;
+pub mod part_colors;
 pub use entry::{
     lower, lower_admitted, lower_admitted_with_options, lower_all, lower_all_inline,
     lower_all_with_options, lower_at_tier, lower_inline, lower_with_collection_port,
