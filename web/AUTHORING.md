@@ -51,6 +51,12 @@ component App:
         text "Open daily at 12:30" color="light-dark(#18202a, #eaeef2)"
 ```
 
+## Publish gestures
+
+For a control with `gesture="tap(taps=2)"`, bind `dblclick` to the action that accepts the second tap. Each mounted control owns its pending taps, including inside `if` branches and keyed rows.
+
+A gesture build includes `exact-motion.mjs` and `motion.wasm`. From a checkout, install the `wasm32-unknown-unknown` Rust target so the publisher can build a missing runtime. With a standalone publisher, set `EXACT_WEB_MOTION_WASM` to the `exact_web_motion.wasm` built from the matching checkout.
+
 ## Mount a built game
 
 Put the game’s built directory inside the app and declare the name used by the Contract canvas in `app.json`.

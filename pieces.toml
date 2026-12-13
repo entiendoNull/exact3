@@ -193,6 +193,7 @@ grow = [
   [67, "Select CSS keyframes used by the document and update animation shorthands through live style bindings."],
   [-13, "Compose gates for HTTP and host rows and select keyed cache retirement when emitting the scope."],
   [61, "Observe fractional browser display density for viewport rows that read it."],
+  [114, "Publish and fingerprint the required gesture runtime and track recognizers across DOM insertions, moves and retirement."],
 ]
 
 [[piece]]

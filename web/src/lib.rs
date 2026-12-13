@@ -634,7 +634,8 @@ fn prepare_inner(
     modules::Modules::init(manifest, &mut plan, map, &app, census, &mut assets)?;
     plan.facts.app_module = app_module;
     app_data::esm::attach_asset(&plan, &mut assets);
-    motion::Motion::init(&mut plan, census, &mut assets);
+    motion::Motion::init(&mut plan, census, &mut assets, &mut external_inputs)
+        .map_err(|why| refusal(INPUT, why, motion::WASM_FIX))?;
     media::Media::init(&mut plan, census);
     editable_inputs.retain(|name| !external_inputs.contains_key(name.to_string_lossy().as_ref()));
     inputs.extend(external_inputs);
