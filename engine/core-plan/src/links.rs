@@ -439,6 +439,8 @@ pub const CONTROLS: u32 = 1 << 21;
 pub const HOST_COMMANDS: u32 = 1 << 22;
 /// A session that can override the host's root font size.
 pub const ROOT_FONT: u32 = 1 << 30;
+/// Send a changed native scroll position to an authored action.
+pub const SCROLL_ACTIONS: u32 = 1 << 31;
 /// Admission flag signalling a literal-colour target (`--cfg exact_no_scene_colours`, `LLP 1252` D2.2).
 pub const LITERAL_COLOURS: u32 = 1 << 23;
 /// A native button inherits a direction and its only caption declares centre alignment.
@@ -484,6 +486,7 @@ const _: () = assert!(
         | COMPONENTS
         | CONTROLS
         | ROOT_FONT
+        | SCROLL_ACTIONS
         | HOST_COMMANDS
         | HIDDEN_TEXT
         | CENTERED_CAPTION
@@ -512,6 +515,7 @@ const _: () = assert!(
                 | DECODE_COMPONENTS
                 | COMPONENTS
                 | ROOT_FONT
+                | SCROLL_ACTIONS
                 | CONTROLS
                 | HIDDEN_TEXT
                 | CENTERED_CAPTION

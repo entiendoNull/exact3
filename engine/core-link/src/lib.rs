@@ -91,6 +91,7 @@ pub const DYNAMIC: Links = Links {
     property_mask: exact_core_plan::PROPERTY_WORDS
         | exact_core_plan::LISTS
         | exact_core_plan::WINDOWS
+        | exact_core_plan::SCROLL_ACTIONS
         | exact_core_plan::DELIVERED
         | exact_core_plan::UNREAD_ROWS
         | STYLE_CHOICES
@@ -898,6 +899,12 @@ fn emit_for(
     }
     if windows {
         property_mask |= exact_core_plan::WINDOWS;
+    }
+    if p.handlers
+        .iter()
+        .any(|h| h.event == exact_plan::EventKind::Scroll)
+    {
+        property_mask |= exact_core_plan::SCROLL_ACTIONS;
     }
     if uses_images {
         property_mask |= exact_core_plan::IMAGES;

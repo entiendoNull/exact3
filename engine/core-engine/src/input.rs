@@ -784,7 +784,6 @@ where
         Verdict::Accepted
     }
 
-    #[cfg(exact_native)]
     fn deliver_action_args(
         &mut self,
         id: exact_core::SlotId,

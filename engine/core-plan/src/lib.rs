@@ -77,8 +77,8 @@ pub use links::{
     DISPLAY_TOGGLE, GUARD_CALLS, HIDDEN_TEXT, HOST_COMMANDS, HTTP_SENDS, IMAGES, KEYED_REGIONS,
     LAUNCH_ROOTED, LISTS, LITERAL_COLOURS, MOUNTED_STYLE, NATIVE_BAR, OPTIONAL_DISPLAY,
     PAINT_ORDER, PROPERTY_WORDS, READS, REGIONS, ROOT_FONT, ROUTES, SCHEDULED,
-    SCHEDULED_HTTP_SENDS, SOURCES, STATEFUL, STYLED, TABS, THEME, TIMERS, UNREAD_ROWS,
-    VIEWPORT_MINIMA, WINDOWS,
+    SCHEDULED_HTTP_SENDS, SCROLL_ACTIONS, SOURCES, STATEFUL, STYLED, TABS, THEME, TIMERS,
+    UNREAD_ROWS, VIEWPORT_MINIMA, WINDOWS,
 };
 pub use regions::RegionLinks;
 pub use theme::{family as theme_family, fixed_literal as theme_fixed_literal, FULL_THEME};
@@ -181,6 +181,7 @@ impl Links {
                     | CENTERED_CAPTION
                     | IMAGES
                     | ROOT_FONT
+                    | SCROLL_ACTIONS
                     | TIMERS
                     | CONTROLS
                     | HOST_COMMANDS

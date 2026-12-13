@@ -493,8 +493,19 @@ by Ibex3, a native store or both. Set `host.macos.workerEngine` to `false`
 in `app.json` to keep Core on main. Setting it to `true` preserves the
 capability checks in `host/macos/src/select.rs`. Development builds,
 prebuilt hosts, signed update plans and plans requiring direct session
-access keep Core on main. Examples include network transport, routing
-and scroll or reach handlers.
+access keep Core on main. Examples include network transport and routing.
+
+Lists with `scroll`, `reachstart` or `reachend` can use the worker. The
+window posts the latest position through the same observation path as
+other lists. A scroll handler needs each movement, so the window cannot
+skip reports within a quiet interval. An edge handler alone retains
+quiet intervals that exclude its armed edge. Core can append rows in
+the edge action before it reports the resulting position (LLP 1172.002).
+
+The AppKit tests `mail::scroll_actions_on_appkit` and
+`mail::scroll_actions_on_main` check both owners. They cross the same
+edge twice as the list grows, return to the start, repeat a position
+and page a horizontal strip.
 
 A list can use a bundled face, an installed family or a stack that falls
 back to a system design. The window and worker resolve the same face,

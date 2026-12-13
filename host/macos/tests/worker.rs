@@ -107,6 +107,26 @@ fn only_virtualized_local_lists_select_the_worker_without_a_store() {
     assert!(links.contains("exact_worker_scrolled"));
     assert!(!links.contains("exact_worker_mac_calls_pump"));
     assert!(!links.contains("exact_worker_take_window_updates"));
+    for action in ["reachstart", "reachend", "scroll"] {
+        let params = if action == "scroll" {
+            "(x: number, y: number)"
+        } else {
+            ""
+        };
+        let list = source
+            .replace(
+                "  view",
+                &format!(
+                    "  state visits = 0\n  action moved{params}\n    visits = visits + 1\n  view"
+                ),
+            )
+            .replace(
+                "list virtualized",
+                &format!("list {action}=moved virtualized"),
+            );
+        let plan = contract::compile(&list).unwrap();
+        assert!(select_for_plan(&plan, &opt, true).worker_engine, "{action}");
+    }
     let focus = source
         .replace(
             "  view",

@@ -352,14 +352,6 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         && scroll
         && !no_std
         && exact_core_plan::lists::uses_window(plan)
-        && !plan.handlers.iter().any(|handler| {
-            matches!(
-                handler.event,
-                exact_plan::EventKind::Reachstart
-                    | exact_plan::EventKind::Reachend
-                    | exact_plan::EventKind::Scroll
-            )
-        })
         && !transport
         && !router
         && !multi_window

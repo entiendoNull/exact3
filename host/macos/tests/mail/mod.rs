@@ -152,6 +152,75 @@ component App
     );
 }
 
+#[test]
+#[ignore = "exercises scroll callbacks and pagination on the AppKit worker"]
+fn scroll_actions_on_appkit() {
+    exercise_scroll_actions(true);
+}
+
+#[test]
+#[ignore = "checks the same callbacks with the worker disabled"]
+fn scroll_actions_on_main() {
+    exercise_scroll_actions(false);
+}
+
+fn exercise_scroll_actions(worker: bool) {
+    let app = tempfile::tempdir().unwrap();
+    let dir = app.path();
+    fs::write(
+        dir.join("app.contract"),
+        r#"component App
+  state count = 80
+  state starts = 0
+  state moves = 0
+  state position = "-"
+  state page = "-"
+  action started
+    starts = starts + 1
+  action more(batch: number)
+    count = count + batch
+  action moved(label: string, x: number, y: number, e: ScrollEvent)
+    moves = moves + 1
+    position = `${label}:${x}:${y}:${e.firstVisibleKey ?? "-"}:${e.firstVisibleOffset}`
+  action paged(x: number, y: number, e: ScrollEvent)
+    page = `${x}:${y}:${e.scrollLeft}:${e.scrollWidth}:${e.clientWidth}`
+  view
+    column width="100%" height="100%"
+      text `${starts}:${count}:${moves}:${position}` testId="status"
+      list virtualized=true listStyle="none" width=320 height=200 estimated-item-height=40 testId="rows" reach-margin="0px" reachstart=started reachend=more(10) scroll=moved("row")
+        for i in range(count) key=`r${i}`
+          row width="100%" height=40
+            text `Row ${i}` testId=`item-${i}`
+      text page testId="page"
+      scroll width=240 height=60 overflow-x="auto" overflow-y="hidden" scroll=paged testId="strip"
+        row width=720 height=40 flex-shrink=0
+          text "Pages"
+"#,
+    ).unwrap();
+    fs::write(
+        dir.join("app.json"),
+        serde_json::json!({
+            "app":{"name":"ScrollActions","id":"org.example.scrollactions"},
+            "host":{"macos":{"workerEngine":worker}}
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let out = if worker {
+        "target/macos-scroll-actions"
+    } else {
+        "target/macos-scroll-actions-direct"
+    };
+    let fixture = include_str!("ScrollWindow.swift");
+    let _home = exercise_window(
+        dir,
+        &workspace_root().join(out),
+        "ScrollActions",
+        &format!("private let expectsWorker = {worker}\n{fixture}"),
+        false,
+    );
+}
+
 fn exercise_mail(ibex: bool) {
     let ws = workspace_root();
     let out = std::env::var_os("EXACT_MAIL_OUT")
