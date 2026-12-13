@@ -317,6 +317,32 @@ final class Panel: ExactNativeInstance {
 #[ignore = "drives a native surface and a glass button on an owned iOS simulator"]
 fn a_labeled_surface_keeps_its_controls_and_the_overlay_keeps_its_symbol(
 ) -> exact_apple_tool::Result<()> {
+    map_overlay(
+        "map",
+        r#"routes nav:
+  map "/"
+"#,
+        r#"main viewport-fit="cover" interactive-widget="resizes-visual" navigationKey=`${top(nav).id}` navigationBack="back" width="100%" height="100%":
+      for e in stack(nav) key=e.id:
+        column navigationKey=`${e.id}` position="absolute" inset=0 -exact-safe-area-ignore="container":"#,
+    )
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "drives a map with only a button-owned conditional on an owned iOS simulator"]
+fn a_map_without_navigation_keeps_its_conditional_button_caption() -> exact_apple_tool::Result<()> {
+    map_overlay(
+        "plain-map",
+        "",
+        r#"main viewport-fit="cover" interactive-widget="resizes-visual" width="100%" height="100%":
+      column width="100%" height="100%":
+        column position="absolute" inset=0 -exact-safe-area-ignore="container":"#,
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn map_overlay(fixture: &str, routes: &str, root: &str) -> exact_apple_tool::Result<()> {
     let temp = tempfile::tempdir().unwrap();
     let app = temp.path();
     fs::create_dir_all(app.join("modules/apple")).unwrap();
@@ -326,16 +352,12 @@ fn a_labeled_surface_keeps_its_controls_and_the_overlay_keeps_its_symbol(
     )
     .unwrap();
     let source = app.join("app.contract");
-    fs::write(&source, r#"routes nav:
-  map "/"
-component App:
+    fs::write(&source, format!(r#"{routes}component App:
   state open = false
   action toggle:
     open = !open
   view:
-    main viewport-fit="cover" interactive-widget="resizes-visual" navigationKey=`${top(nav).id}` navigationBack="back" width="100%" height="100%":
-      for e in stack(nav) key=e.id:
-        column navigationKey=`${e.id}` position="absolute" inset=0 -exact-safe-area-ignore="container":
+    {root}
           map-surface aria-label=(open ? "Selected landmarks" : "Every landmark") flex=1 width="100%" -exact-safe-area-ignore="container keyboard"
           column position="absolute" left=32 top=110 gap=12:
             button press=toggle width=62 height=46 aria-label="Plain glyph":
@@ -352,7 +374,7 @@ component App:
               column position="absolute" right=16 bottom=16 width=74 align-items="center" glassGroup=16 pointer-events="auto":
                 button press=toggle buttonStyle="glass" width=48 height=46 aria-label=(open ? "Hide badges" : "Show badges"):
                   image (open ? "symbol:close" : "symbol:sf/hexagon.fill") font-size=17 font-weight=500
-"#).unwrap();
+"#)).unwrap();
     fs::write(app.join("modules/apple/Map.swift"), r#"import UIKit
 let exactModule: ExactModule.Type = MapModule.self
 final class MapModule: ExactModule {
@@ -363,6 +385,7 @@ final class MapModule: ExactModule {
 final class MapSurface: ExactNativeInstance {
   private let surface = UIButton()
   private weak var original: UIButton?
+  private weak var originalTrail: UIButton?
   private var failures: [String] = []
   override var view: UIView { surface }
   override init(events: ExactNativeEvents) {
@@ -400,6 +423,8 @@ final class MapSurface: ExactNativeInstance {
       return
     }
     if !shows(open ? "xmark" : "star.fill", on: plain, tint: tint) { failures.append("plain symbol at step \(step)") }
+    if step == 0 { originalTrail = trail }
+    if originalTrail !== trail { failures.append("conditional button remounted") }
     if trail.configuration?.title != "Trail"
         || (open ? trail.currentImage != nil : !shows("map.fill", on: trail, tint: tint)) {
       failures.append("title and conditional symbol")
@@ -462,7 +487,7 @@ final class MapSurface: ExactNativeInstance {
   }
 }
 "#).unwrap();
-    run_native_panel(&source, "map")
+    run_native_panel(&source, fixture)
 }
 
 #[cfg(target_os = "macos")]

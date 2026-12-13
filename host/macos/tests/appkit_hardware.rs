@@ -1391,6 +1391,11 @@ fn build_window_fixture(
     if selected.worker_engine {
         compile.arg(ws.join("apple/worker/CoreTextMeasure.swift"));
     }
+    if selected.video {
+        compile
+            .arg(host.join("VideoView.swift"))
+            .args(["-framework", "AVFoundation"]);
+    }
     if selected.webview {
         compile.arg(ws.join("modules/packages/webview/swift/ExactWebView.swift"));
         compile.args(["-framework", "WebKit"]);

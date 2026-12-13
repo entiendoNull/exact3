@@ -4,7 +4,7 @@ css/css-align	107	62	0	45	0	0	6252cd2f93979dc9e256223a2c805e25449a23b48f9d931bf5
 css/css-box	8	0	0	8	0	0	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 css/css-display	0	0	0	0	0	0	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 css/css-flexbox	235	85	0	150	0	0	5c611d92a6748cfa7b714a88d4d881b35271b2413b00cd85e08361f1e92f9515
-css/css-grid	574	198	0	376	0	0	8d742f3240d7068695793a308593e32edf005b8e2cbe7465133b8480b7de22d0
+css/css-grid	574	201	0	373	0	0	bba28e63296d6ee2b40f6fa0810a63da5a6f1766f25c058ac91b985b7d1a007a
 css/css-position	4	0	0	4	0	0	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 css/css-sizing	100	16	0	84	0	0	63a5cbc7e99e01e125d9fdaeda639d3f42f008e1465b297b08ea4f0be80f5a3e
 css/css-values	10	0	0	10	0	0	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
@@ -338,6 +338,7 @@ css/css-grid/grid-definition/grid-auto-fill-rows-001.html
 css/css-grid/grid-definition/grid-auto-fit-rows-001.html
 css/css-grid/grid-definition/grid-auto-repeat-intrinsic-001.html
 css/css-grid/grid-definition/grid-auto-repeat-min-max-size-001.html
+css/css-grid/grid-definition/grid-change-auto-repeat-tracks.html
 css/css-grid/grid-definition/grid-percentage-rows-indefinite-height-002.html
 css/css-grid/grid-items/grid-item-border-box-sizing-001.html
 css/css-grid/grid-items/grid-item-fixed-margin-001.html
@@ -358,6 +359,8 @@ css/css-grid/layout-algorithm/grid-item-margin-auto-columns-rows-vertical-lr-001
 css/css-grid/layout-algorithm/grid-item-margin-auto-columns-rows-vertical-lr-002.html
 css/css-grid/layout-algorithm/grid-item-margin-auto-columns-rows-vertical-rl-001.html
 css/css-grid/layout-algorithm/grid-item-margin-auto-columns-rows-vertical-rl-002.html
+css/css-grid/placement/grid-container-change-grid-tracks-recompute-child-positions-001.html
+css/css-grid/placement/grid-container-change-named-grid-recompute-child-positions-001.html
 css/css-sizing/aspect-ratio/fractional-aspect-ratio.html
 css/css-sizing/aspect-ratio/replaced-element-042.html
 css/css-sizing/aspect-ratio/replaced-element-044.html

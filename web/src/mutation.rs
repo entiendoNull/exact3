@@ -746,13 +746,12 @@ pub(crate) fn script(
     let retire_pins = if window_pins { "dropPins(node);" } else { "" };
     let retire_surfaces = crate::media::retire_surface_hooks(plan);
     let drawing = plan.facts.drawings.enabled();
-    let retire_row = format!("{retire_pins}{retire_events}{retire_surfaces}");
     let retire_window = if census.list_windows.enabled() {
         "windowDropTree(node);"
     } else {
         ""
     };
-    let remove_tree = format!("{retire_window}{retire_row}");
+    let remove_tree = format!("{retire_window}{retire_pins}{retire_events}{retire_surfaces}");
     let conditional = plan.regions.iter().any(|region| {
         region.kind == exact_plan::RegionKind::When
             && crate::active::reads_state(plan, region.subject)
@@ -761,6 +760,11 @@ pub(crate) fn script(
     // placement of a focused row does not know.
     let stable = conditional && !crate::viewport_list::enabled(plan);
     let mut row_hooks = controls.rows(&remove_tree, stable);
+    let range_retire = if crate::viewport_list::enabled(plan) && !row_hooks.retire.is_empty() {
+        std::mem::replace(&mut row_hooks.retire, "viewportRetire(node);".into())
+    } else {
+        String::new()
+    };
     if focus {
         row_hooks.record.push_str("rememberFocusRow(node,row);");
     }
@@ -979,11 +983,11 @@ pub(crate) fn script(
     } else {
         dom
     };
-    let dom = crate::viewport_list::dom(plan, dom, &format!("{retire_window}{retire_pins}"))?;
+    let dom = crate::viewport_list::dom(plan, dom, &range_retire)?;
     let mut dom = crate::viewport_list::preserve(
         plan,
         dom,
-        &format!("{retire_window}{retire_events}{retire_pins}"),
+        &row_hooks.retire,
         census.list_windows.enabled(),
     )?;
     if count_platform {

@@ -213,6 +213,7 @@ grow = [
   [6, "Evaluate fixed Markdown with the same state and derive rules as other static bindings."],
   [6, "Locate Markdown whose value can change on hydration or after an asynchronous write."],
   [6, "Keep control colors and their Forma mode declarations together on every page."],
+  [7, "Retire surfaces and controls on the physical elements of removed viewport rows."],
   [45, "Publish independent keyboard outlines and track the pressed cursor on opted-in world canvases"],
 ]
 
@@ -880,6 +881,7 @@ grow = [
   [47, "Transfer ready replies in order and wake the presenter when space returns (LLP 1250.001 D2 and LLP 1252 section 8)."],
   [79, "Account for the intrinsic size of a native button face (LLP 1258.003 D1)."],
   [9, "Wake idle window owners without overwriting an unread frame (LLP 1250.001 D2 and LLP 1252 section 8)."],
+  [1, "Allow a native button to own its conditional caption (LLP 1190)."],
 ]
 
 [[piece]]
@@ -1350,6 +1352,7 @@ grow = [
     [91, "Count the final held frame's render passes, draws and instanced inputs for native reports and test mixed direct and indirect commands (LLP 1232.007 D2)."],
     [6, "Verify and display each shot's render workload alongside its freshly captured PNG in game inspect (LLP 1232.007 D2)."],
     [8, "Reject shot names that would share output files before inspection starts (LLP 1232.007 D2)."],
+    [5, "Report conflicting Cargo settings together before standalone game creation or an engine move seeds the lock."],
 ]
 
 [[piece]]
@@ -1479,6 +1482,7 @@ grow = [
     [34, "Reject bridge names and payloads that the page cannot decode unambiguously or report in a packet (LLP 1183.011 B8)."],
     [290, "Run a typed game publication in an offline Canvas 2D page and replay the same inputs natively."],
   [15, "Select the canvas wheel listener and its Wasm entry point independently of pointer lock."],
+  [5, "Keep standalone example sources outside the shared web runtime budget."],
 ]
 
 [[piece]]
@@ -1698,6 +1702,7 @@ grow = [
   [4, "Admit Tier-2 synthetic inline spans inside compound ButtonFrame labels in layout/block/src/button_scope.rs (Wave 6h macOS dogfood)."],
   [37, "Exclude physical controller clearance from flexible content when sharing space (LLP 1263.001 D2)."],
   [44, "Resolve repeated grid line names with the placement repeat count (LLP 1186.000 S6.1)."],
+  [15, "Share the live boundary lookup between receipt comparison and walks of committed layout (LLP 1186 §6)."],
 ]
 
 [[piece]]
@@ -2107,6 +2112,7 @@ grow = [
   [10, "Connect network lists to the worker and save kept answers on publication (LLP 1250.001 D2 and LLP 1252 section 8)."],
   [99, "Let AppKit draw and measure symbol captions in the native control (LLP 1258.003 D1)."],
   [48, "Route multi-window lists through the worker and follow the current destination (LLP 1250.001 D2 and LLP 1252 section 8)."],
+  [-20, "Share view removal across AppKit scene kinds and retire list players at removal (LLP 1253.000 D1 and LLP 1252 section 8)."],
 ]
 
 [[piece]]

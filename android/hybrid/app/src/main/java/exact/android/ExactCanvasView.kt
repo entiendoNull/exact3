@@ -93,6 +93,7 @@ class ExactCanvasView(
     private var flinging: Boolean = false
     private var deferredScrollNodeId: Int = 0
     private var deferredScrollY: Float = -1f
+    private var lastReportedScrollNodeId: Int = 0
     private var lastReportedScrollY: Float = -1f
     private var lastGesturesVersion: Int = -1
     private var scrollReportInFlight: Boolean = false
@@ -168,7 +169,7 @@ class ExactCanvasView(
         val deferredId = deferredScrollNodeId
         if (deferredId != 0) {
             val node = scene.nodes[deferredId]
-            if (node == null) {
+            if (node == null || isUnboundedQuiet(node.quietLo, node.quietHi)) {
                 deferredScrollNodeId = 0
                 deferredScrollY = -1f
             } else {
@@ -193,7 +194,14 @@ class ExactCanvasView(
 
     private fun maybeReportScroll(node: SceneNode, force: Boolean) {
         val y = node.scrollY
-        if (!force && y >= node.quietLo && y <= node.quietHi) {
+        if (isUnboundedQuiet(node.quietLo, node.quietHi)) {
+            if (deferredScrollNodeId == node.id) {
+                deferredScrollNodeId = 0
+                deferredScrollY = -1f
+            }
+            return
+        }
+        if (!shouldWakeForScroll(y, node.quietLo, node.quietHi, force)) {
             deferredScrollNodeId = node.id
             deferredScrollY = y
             return
@@ -203,9 +211,10 @@ class ExactCanvasView(
             deferredScrollY = y
             return
         }
-        if (abs(y - lastReportedScrollY) < 0.5f && !force) return
+        if (lastReportedScrollNodeId == node.id && abs(y - lastReportedScrollY) < 0.5f && !force) return
         deferredScrollNodeId = 0
         deferredScrollY = -1f
+        lastReportedScrollNodeId = node.id
         lastReportedScrollY = y
         scrollReportInFlight = true
         onScrollReport(node.id, y)
@@ -220,10 +229,16 @@ class ExactCanvasView(
                 deferredScrollY = -1f
                 return
             }
+            if (isUnboundedQuiet(node.quietLo, node.quietHi)) {
+                deferredScrollNodeId = 0
+                deferredScrollY = -1f
+                return
+            }
             if (scrollReportInFlight) return
             deferredScrollNodeId = 0
             deferredScrollY = -1f
-            if (abs(node.scrollY - lastReportedScrollY) < 0.5f) return
+            if (lastReportedScrollNodeId == id && abs(node.scrollY - lastReportedScrollY) < 0.5f) return
+            lastReportedScrollNodeId = id
             lastReportedScrollY = node.scrollY
             scrollReportInFlight = true
             onScrollReport(id, node.scrollY)
@@ -954,6 +969,10 @@ class ExactCanvasView(
 
     override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = ax
 
+    internal fun focusedAccessibilityTarget(): Long = ax.focusedTarget()
+
+    internal fun restoreAccessibilityTarget(packed: Long): Boolean = ax.restoreFocusTarget(packed)
+
     internal data class ScrollAxisLock(val nodeId: Int, val axis: Int)
     internal data class ScrollStepResult(val nextX: Float, val nextY: Float)
 
@@ -965,6 +984,20 @@ class ExactCanvasView(
 
         fun exceededTouchSlop(totalDxPx: Float, totalDyPx: Float, touchSlopPx: Float): Boolean =
             totalDxPx * totalDxPx + totalDyPx * totalDyPx > touchSlopPx * touchSlopPx
+
+        fun isUnboundedQuiet(quietLo: Float, quietHi: Float): Boolean =
+            quietLo == Float.NEGATIVE_INFINITY && quietHi == Float.POSITIVE_INFINITY
+
+        fun shouldWakeForScroll(
+            y: Float,
+            quietLo: Float,
+            quietHi: Float,
+            force: Boolean,
+        ): Boolean {
+            if (isUnboundedQuiet(quietLo, quietHi)) return false
+            if (force) return true
+            return y < quietLo || y > quietHi
+        }
 
         fun isPointInsideTargetWithSlop(
             xPx: Float,

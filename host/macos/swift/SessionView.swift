@@ -111,6 +111,7 @@ final class SessionView: NSView {
     freeTestIdentifierCursor(identifierCursor)
     identifierCursor = nil
     if let s = session {
+      closeMacVideos(self)
       closeMacReaders(self)
       closeMacWorldViews(self)
       exact_session_free(s)

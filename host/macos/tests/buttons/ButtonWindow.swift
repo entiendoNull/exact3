@@ -71,9 +71,13 @@ extension ExactMacAppDelegate {
       guard (face(unavailable).cell.image == nil) == open, unavailable.bounds.width == width else {
         fatalError("missing symbol width \(unavailable.bounds.width) vs \(width)")
       }
-      for key in ["title", "large", "computed", "unavailable"] {
+      for key in ["title", "large", "largeMissing", "computed", "unavailable"] {
         let button = control(key)
-        let needed = face(button).cell.cellSize
+        let cell = face(button).cell
+        if key == "large" || key == "largeMissing" {
+          precondition(cell.font == resolveMacFont(size: 22, weight: 800, slant: 0, numeric: 0))
+        }
+        let needed = cell.cellSize
         guard button.bounds.width >= needed.width, button.bounds.height >= needed.height else {
           fatalError("\(key) got \(button.bounds.size), cell needs \(needed)")
         }
@@ -91,7 +95,7 @@ extension ExactMacAppDelegate {
     checkFaces(false)
     func capture(_ path: String) {
       host.layer?.backgroundColor = (host.isDarkAppearance ? NSColor.black : NSColor.white).cgColor
-      let rect = CGRect(x: 0, y: 0, width: 410, height: 270)
+      let rect = CGRect(x: 0, y: 0, width: 440, height: 420)
       let pixels = host.bitmapImageRepForCachingDisplay(in: rect)!
       host.cacheDisplay(in: rect, to: pixels)
       try! pixels.representation(using: .png, properties: [:])!.write(

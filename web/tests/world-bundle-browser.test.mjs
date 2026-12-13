@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {cdpBrowser} from '../../tools/browser/launch.mjs';
 import {fixtureReady, webPublisher} from './support/browser.mjs';
 
-test('a Contract canvas owns the startup, messages and retirement of its bundled game', async()=>{
+test.each(['plain', 'viewport', 'viewport list'])('a %s page owns the startup, messages and retirement of its bundled game', async kind=>{
   const tmp=mkdtempSync(join(tmpdir(),'exact-world-'));
   let browser, server;
   try {
@@ -39,7 +39,11 @@ test('a Contract canvas owns the startup, messages and retirement of its bundled
       }
     `);
     writeFileSync(join(tmp,'app.json'),JSON.stringify({name:'World',app:{id:'dev.exact.world',name:'World'},web_shortcuts:{},web_worlds:{world:{dir:'preview'}}}));
-    writeFileSync(join(tmp,'app.contract'),`type Hud = {
+    const viewport=kind!=='plain', grouped=kind==='viewport list';
+    writeFileSync(join(tmp,'app.contract'),`type Display = {
+  devicePixelRatio: number,
+}
+type Hud = {
   count: number,
 }
 type Patch = {
@@ -54,6 +58,8 @@ type Size = {
   pixelHeight: number?,
 }
 component App:
+  ${viewport ? 'resource screen = exactViewport() as shape Display' : ''}
+  ${grouped ? 'state slots = [1]' : ''}
   resource pixels = exactCanvasPerformance("world") as shape Size
   state scale = 1
   state revision = 3
@@ -86,6 +92,8 @@ component App:
             outline-offset=2
             box-shadow="0 0 0 3px #336699"
           button "Add" testId="post" press=post
+        ${grouped ? 'for slot in slots key=slot:\n          text slot.toString() testId="neighbor"' : ''}
+      ${viewport ? 'text screen.devicePixelRatio.toString() testId="ratio"' : ''}
       text hud.count.toString() testId="count"
       text (match pixels.pixelWidth { case some(w) => w, case none => 0 }).toString() testId="pixels"
       text event testId="event"
@@ -93,19 +101,21 @@ component App:
 `);
     const built=Bun.spawnSync([webPublisher(process.env.EXACT_WEB_PUBLISHER),'--static-web','build',tmp,'--out',out,'--json']);
     expect(built.exitCode,built.stdout.toString()+built.stderr.toString()).toBe(0);
-    const contract=join(tmp,'app.contract'), original=readFileSync(contract,'utf8');
-    for(const [call,reason] of [
-      ['sendGameMessage("world", "absent", 7)','no declared inbound topic absent'],
-      ['sendGameMessage("world", "zoom", "large")','does not match game shape'],
-      ['sendGameMessage("world", "edit", Patch(value=3))','different fields'],
-      ['sendGameMessage("world", event, 7)','literal nonempty topic'],
-    ]){
-      writeFileSync(contract,original.replace('sendGameMessage("world", "zoom", 0.5)',call));
-      const refused=Bun.spawnSync([webPublisher(process.env.EXACT_WEB_PUBLISHER),'--static-web','build',tmp,'--out',join(tmp,'refused'),'--json']);
-      expect(refused.exitCode).not.toBe(0);
-      expect(refused.stdout.toString()).toContain(reason);
+    if(kind==='plain'){
+      const contract=join(tmp,'app.contract'), original=readFileSync(contract,'utf8');
+      for(const [call,reason] of [
+        ['sendGameMessage("world", "absent", 7)','no declared inbound topic absent'],
+        ['sendGameMessage("world", "zoom", "large")','does not match game shape'],
+        ['sendGameMessage("world", "edit", Patch(value=3))','different fields'],
+        ['sendGameMessage("world", event, 7)','literal nonempty topic'],
+      ]){
+        writeFileSync(contract,original.replace('sendGameMessage("world", "zoom", 0.5)',call));
+        const refused=Bun.spawnSync([webPublisher(process.env.EXACT_WEB_PUBLISHER),'--static-web','build',tmp,'--out',join(tmp,'refused'),'--json']);
+        expect(refused.exitCode).not.toBe(0);
+        expect(refused.stdout.toString()).toContain(reason);
+      }
+      writeFileSync(contract,original);
     }
-    writeFileSync(contract,original);
     server=Bun.serve({hostname:'127.0.0.1',port:0,fetch(req){
       const path=new URL(req.url).pathname;
       return new Response(Bun.file(join(out,path==='/'?'index.html':path)),{headers:{'Content-Type':path.endsWith('.mjs')?'text/javascript':'text/html'}});
@@ -121,8 +131,12 @@ component App:
     await browser.cdp.send('Page.navigate',{url:server.url.href},sessionId);
     await wait('first mount','window.mounts?.length===1');
     expect(await evaluate("const id=n=>document.querySelector('[data-testid='+n+']'); mounts[0].options.seed")).toBe(7);
+    if(viewport)expect(await evaluate("Number(id('ratio').textContent)===devicePixelRatio")).toBe(true);
     expect(await evaluate("mounts[0].canvas.parentElement.inert")).toBe(true);
-    await evaluate("id('toggle').click();id('toggle').click()");
+    if(grouped)expect(await evaluate("id('neighbor').textContent")).toBe('1');
+    await evaluate("id('toggle').click()");
+    if(grouped)expect(await evaluate("id('neighbor')")).toBeNull();
+    await evaluate("id('toggle').click()");
     await wait('replacement mount','mounts.length===2');
     expect(await evaluate('mounts[0].closes')).toBe(1);
     await evaluate("mounts[0].options.onRecord({count:99},8);mounts[0].options.onMessage('retired',99);mounts[0].settle(true)");

@@ -237,6 +237,8 @@ exact2's reading (LLP 1182.000 §6) found that drawing a voxel terrain through r
 
 ### D12. Bytes
 
+The web host’s source ceilings cover shared code. Standalone games under `game/web/examples/` own their source.
+
 - **A sidecar schema.** Component and field names, JSON forms and debug formatting are written at build to a file beside the binary. Development hosts and tools read it to decode a world. A release links ids, tags, the binary codec and validators.
 - The web build compares the sorted set of sidecar names of at least four characters found in the stripped Wasm against the page’s `namesHeld` for that toolchain. A byte match can come from a longer label. The refusal gives the first unlisted name’s byte offset and nearby text so an author can find the overlap. A match inside game text still counts.
 - When float formatting exceeds its byte ceiling, the build looks for Rust’s clamp panic text in the failing module. Its presence suggests checking runtime bounds even if the compiler inlined the call. The byte count alone decides the refusal.
