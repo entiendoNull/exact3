@@ -125,24 +125,6 @@ fn is_literal(plan: &Plan, code: &[u8]) -> bool {
     true
 }
 
-pub(super) fn editor_flags(row: &exact_core::scene_delta::TextNode) -> u32 {
-    use exact_core::scene_delta::StringProperty;
-    let mut flags = 0;
-    if row
-        .properties
-        .string(StringProperty::SemanticTag)
-        .is_some_and(|tag| tag == "textarea")
-    {
-        flags |= exact_scene::flag::FIELDMULTILINE;
-    }
-    // The low two bits hold the computed appearance, including an implied
-    // none when an authored background or border resolves to transparent.
-    if cfg!(exact_host_appkit) && row.layout.is_some_and(|layout| layout.appearance & 3 == 2) {
-        flags |= exact_scene::flag::FIELDBARE;
-    }
-    flags
-}
-
 #[cfg(exact_native)]
 pub(super) fn native_flags<const SELECT: u32>(
     sites: &publication::Sites<SELECT>,

@@ -2,6 +2,23 @@
 //! (split from `publication.rs` to stay under the 1,500-line source cap).
 use super::*;
 
+pub(super) fn editor_flags(row: &TextNode) -> u32 {
+    let mut flags = 0;
+    if row
+        .properties
+        .string(StringProperty::SemanticTag)
+        .is_some_and(|tag| tag == "textarea")
+    {
+        flags |= exact_scene::flag::FIELDMULTILINE;
+    }
+    // The low two bits hold the computed appearance, including an implied
+    // none when an authored background or border resolves to transparent.
+    if cfg!(exact_host_appkit) && row.layout.is_some_and(|layout| layout.appearance & 3 == 2) {
+        flags |= exact_scene::flag::FIELDBARE;
+    }
+    flags
+}
+
 /// The rows a navigation entry is read from: each node with a back action, and each node
 /// with a navigation key below one, with its key and outlet, by node and by key. A visit's
 /// entry names the first such node in preorder whose key is the visit's, and its outlet.
