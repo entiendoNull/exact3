@@ -17,6 +17,8 @@ pub enum CaptureSites {
     Mapped,
     /// Keep mapped sites and omitted style rows.
     WithOmissions,
+    /// Keep mapped sites, omitted styles and the source of host admission refusals.
+    Admission,
     /// Keep mapped sites without omissions or component caller spans.
     Verification,
     /// Keep mapped sites and omissions and capture attribute arms for their reader.
@@ -92,9 +94,9 @@ pub struct Sites {
     pub actions: Vec<Declared>,
     pub(crate) timers: Vec<Span>,
     pub(crate) sequences: Vec<Span>,
-    /// Written dynamic properties and event readers used by publication diagnostics.
+    /// Authored property and event tokens used by host diagnostics.
     pub binding_spans: Option<BindingSpans>,
-    /// Command tokens keyed by action and instruction offset for publication diagnostics.
+    /// Authored command tokens keyed by action and instruction offset.
     pub commands: Option<std::collections::BTreeMap<(exact_plan::ActionsId, usize), Span>>,
     /// Authored writes keyed by action index (high 32 bits) and instruction offset.
     pub writes: Vec<(u64, Span)>,
@@ -319,15 +321,23 @@ impl Sites {
             capture_omissions: matches!(
                 capture,
                 CaptureSites::WithOmissions
+                    | CaptureSites::Admission
                     | CaptureSites::Selection
                     | CaptureSites::Publication { omissions: true }
             ),
             capture_uses: capture != CaptureSites::Verification,
             surface_signatures: matches!(capture, CaptureSites::Publication { .. })
                 .then(Default::default),
-            binding_spans: matches!(capture, CaptureSites::Publication { .. })
-                .then(Default::default),
-            commands: matches!(capture, CaptureSites::Publication { .. }).then(Default::default),
+            binding_spans: matches!(
+                capture,
+                CaptureSites::Admission | CaptureSites::Publication { .. }
+            )
+            .then(Default::default),
+            commands: matches!(
+                capture,
+                CaptureSites::Admission | CaptureSites::Publication { .. }
+            )
+            .then(Default::default),
             selections: Vec::new(),
             selection_program: None,
             attribute_arms: Vec::new(),

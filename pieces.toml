@@ -250,6 +250,7 @@ grow = [
   [-3, "Collect dev watch inputs in vectors and sort the app files once per poll (LLP 1199)."],
   [2, "Keep virtual source names when displaying host check ranges."],
   [15, "Report the Mac collection startup refusal at the declaration checked by the editor."],
+  [6, "Locate refused native commands, properties and handlers at their authored tokens."],
 ]
 
 [[piece]]
