@@ -885,6 +885,7 @@ pub(crate) fn script(
         .attrs
         .insert_str(0, crate::bindings::data_attr_step(plan));
     row_hooks.settle_cancelled_input = !routed;
+    row_hooks.menu_pointer = plan.view_handlers().any(|h| events::menu_record(plan, &h));
     row_hooks.route_blur = crate::routes::commit_blurs(plan);
     row_hooks.unbound_multi_input = !routed
         && multi
@@ -1150,7 +1151,9 @@ pub(crate) fn script(
             .iter()
             .filter(|(id, ..)| match id {
                 exact_kernel_style::StyleId::BoxShadow => false,
-                exact_kernel_style::StyleId::BackdropFilter
+                exact_kernel_style::StyleId::Filter
+                | exact_kernel_style::StyleId::Rotate
+                | exact_kernel_style::StyleId::BackdropFilter
                 | exact_kernel_style::StyleId::LocalInsetTop
                 | exact_kernel_style::StyleId::LocalInsetRight
                 | exact_kernel_style::StyleId::LocalInsetBottom

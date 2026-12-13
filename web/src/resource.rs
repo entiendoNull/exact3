@@ -472,7 +472,7 @@ fn nested(
                         for why in errors {
                             census.refuse(&site, why);
                         }
-                        if !census.refusals.keys().any(|(owner, _)| owner == &site) {
+                        if !census.refusals.keys().any(|(owner, _, _)| owner == &site) {
                             attrs.push(format!("...{}", keep(census, value)?));
                         }
                         return Ok(());
@@ -485,7 +485,7 @@ fn nested(
                         _ if inert_prop => String::new(),
                         _ => read(census),
                     };
-                    if census.refusals.keys().any(|(owner, _)| owner == &site) {
+                    if census.refusals.keys().any(|(owner, _, _)| owner == &site) {
                         return Ok(());
                     }
                     if let Some(field) = head {
@@ -548,7 +548,7 @@ fn nested(
                 Ok(())
             })();
             census.take(&site, emitted, ());
-            if census.refusals.keys().any(|(owner, _)| owner == &site) {
+            if census.refusals.keys().any(|(owner, _, _)| owner == &site) {
                 continue;
             }
             let key = format!("binding {}", id.0);

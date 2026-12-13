@@ -77,3 +77,8 @@ required-features = ["wgpu"]
 [[test]]
 name = "metal_window"
 harness = false
+
+[[example]]
+name = "appkit_overlay_tracking"
+path = "tests/overlay/game.rs"
+crate-type = ["staticlib"]

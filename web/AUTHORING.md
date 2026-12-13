@@ -85,6 +85,27 @@ component App:
 
 This example uses the bridge fixture’s `count` publication and text command. A canvas `message=` action takes one string containing a JSON object with the game’s `topic` and `payload`. The HUD inside the canvas takes input after the first record arrives. Removing the canvas closes its game. Put controls that must work during startup outside the canvas.
 
+Use `sendGameMessage("world", "topic", value)` for a named input. The publisher checks the topic and the Contract payload type against the bundle’s `bridge.json`. Record fields match by name, including nested records and lists. For the counter game, these two messages add 12 and emit two `added` edits in order.
+
+```contract
+type Delta = {
+  amount: number,
+}
+component App:
+  action addBoth:
+    sendGameMessage("world", "commands", "add 7")
+    sendGameMessage("world", "add", Delta(amount=5))
+  view:
+    canvas surface=world() width=320 height=180:
+      button "Add both" press=addBoth
+```
+
+An accepted action sends its captured values in statement order. Game-side value refusals, including a number outside the game’s integer range, reach the canvas’s `error=` handler. Use `message=` on the same canvas to receive game edits as JSON with `topic` and `payload`. An edit with a nonfinite float or a 64-bit integer outside the safe integer range raises a canvas error. Subsequent edits still arrive. An older bundle can still receive text through `postMessage`. Rebuild it with input declarations to use named sends.
+
+To resize the game's backing buffer from a control, bind `canvas surface=world(renderScale=scale)` to a numeric Contract state such as `state scale = 1`. Set `scale = 0.5` in an action to halve the pixel ratio. The same worker keeps running and the canvas keeps its CSS dimensions. A new mount starts at the current scale. The game accepts a finite scale greater than zero and at most four. Its canvas `error=` action receives a resize refusal.
+
+Read the backing dimensions with `resource pixels = exactCanvasPerformance("world") as shape Size`, declaring `pixelWidth: number?` and `pixelHeight: number?` in `Size`. Both fields are absent until the game is ready and after it retires. A resize updates them when the canvas takes on its new buffer size. Other optional performance fields have no samples in this publisher.
+
 ## Routes with parameters
 A route with a parameter without static `pages=` publishes one HTML shell for the entire pattern. For a matching address such as `/entries/one`, use `routes.json` to find the shell and serve it with HTTP status 200. The browser uses the requested address to render the route.
 
@@ -121,6 +142,8 @@ Move each authenticated write from the old `answer` dispatcher to a declared HTT
 
 A keyed read can use a declared HTTP source or a pure TypeScript export. Members retain their identity across reordering. Removing a key releases that member, and a late answer cannot replace a value after the key returns. Keep durable rows in a declared collection. For an offline outbox, store the pending edit and its retry ID together and reuse that ID when retrying the write. File access and native operations need their own host capabilities.
 
+To port `copyText(value)`, use the clipboard package’s typed write operation and declare its write grant in `app.json`. See [Copy text on the web](../contract/reference/docs/recipes/native-module.md#copy-text-on-the-web).
+
 ## When a page ships script
 
 A static page can ship without script in a release build. A tab list can add script for keyboard focus. Links and browser controls can work without app script. Measure delivered bytes with a release build. A build with `--dev` can add script for inspection.
@@ -147,97 +170,4 @@ A page outside these conditions still builds and works, without the recorder: a 
 - Show times as formatted `text`. Use `markup="markdown"` on constant text (or baked static `data` fields). Write numeric `line-height` without quotes. Local `assets/*` `image` tags emit intrinsic `width`/`height` (PNG/JPEG/WebP/GIF) with responsive `auto` CSS when one axis is set; pass `loading="eager"` for above-the-fold hero images. Omit unsupported CSS such as `text-underline-offset`. Reserved type name: `routes` declares `Entry`; common helpers include `parseNumber`, `toFixed`, `sum`, `first`, `round`, `min`, `max`, `slice`, `split`, `filter`, `map`, `concat`, `includes`, `trim`, `toLowerCase`.
 - `content-visibility` (`visible` or `auto`) and `contain-intrinsic-height` (`none` or `auto <n>px`) are written to the web as authored and read by no other host: a native list is the platform's and lays out only what it shows. While a browser skips a row, the row is clipped to its box and sized by the declared length, so a row that paints outside itself, or whose real height differs from the declaration, differs between the web and a native host; the author who writes them answers for that.
 
-The tables show how Contract elements and styles map to the web. Some properties, values and interactions have further limits. For build errors, see the [refusal codes](README.md#refusals).
-
-<!-- Generated admission table -->
-
-| Contract element | Web projection |
-|---|---|
-| `card`, `container` | Contract spelling — a box is `view` (or `column`, `row`), styled by a `style` declared in this file. |
-| `divider` | Contract spelling — a divider is `hr`. |
-| `div` | Contract spelling — a flex container is `column` or `row`, and a plain box `view`. |
-| `grid` | Contract spelling — a grid is `view display="grid"` with `grid-template-columns`, or a `column` of `row`s. |
-| `heading` | Contract spelling — a heading is `h1` (to `h6` for the level). |
-| `flex`, `hstack`, `stack`, `vstack` | Contract spelling — a horizontal stack is `row`, a vertical one `column`. |
-| `label` | Contract spelling — a label is `text` beside its field, and the field is named by `aria-label` (or `aria-labelledby` with the text's `id`). |
-| `br` | Contract spelling — a line break is a new `text`, or `\n` in a string with `white-space="pre-line"`. |
-| `a` | Contract spelling — a link is `link`. |
-| `meta`, `title` | Contract spelling — a page's title and description are `head title=… description=…`. |
-| `spacer` | Contract spelling — a spacer is `view flex=1` in a `row` or `column`. |
-| `icon` | Contract spelling — an icon is `image "symbol:<role>"`, or an `svg`. |
-| `img`, `picture` | Contract spelling — an image is `image`. |
-| `code`, `paragraph`, `pre`, `small`, `subtitle` | Contract spelling — text is `text`, styled by its attributes (`font-size`, `font-family`, `white-space`). |
-| `b`, `i`, `span` | Contract spelling — text is `text`. |
-| `details`, `summary` | Contract spelling — there is no `details`: keep `open` in state, show the body `if open`, and toggle it from a `button`. |
-| `form` | Contract spelling — there is no `form`: a field's Enter is its `submit` (`input … submit=save`), and a `button`'s `press` acts. |
-| `head` | Document metadata |
-| `canvas` | Drawing only. Otherwise refused because a drawing surface needs its renderer and lifecycle. |
-| `article`, `aside`, `audio`, `button`, `caption`, `dialog`, `em`, `footer`, `h1`, `h2`, `h3`, `h4` | HTML element of the same name |
-| `h5`, `h6`, `header`, `hr`, `input`, `li`, `main`, `nav`, `ol`, `option`, `progress`, `section` | HTML element of the same name |
-| `select`, `strong`, `table`, `tbody`, `td`, `textarea`, `tfoot`, `th`, `thead`, `tr`, `ul`, `video` | HTML element of the same name |
-| `feBlend`, `feColorMatrix`, `feComponentTransfer`, `feComposite`, `feConvolveMatrix`, `feDiffuseLighting`, `feDisplacementMap`, `feDistantLight`, `feDropShadow`, `feFlood`, `feFuncA`, `feFuncB` | Refused. SvgFe projection: filter primitives need their fe tag and lighting child cases. |
-| `feFuncG`, `feFuncR`, `feGaussianBlur`, `feMergeNode`, `feMerge`, `feMorphology`, `feOffset`, `fePointLight`, `feSpecularLighting`, `feSpotLight`, `feTile`, `feTurbulence` | Refused. SvgFe projection: filter primitives need their fe tag and lighting child cases. |
-| `iframe` | Refused. WebView projection: an embedded document needs its navigation and message policy. |
-| `input type="date"` | Refused. control Date projection: calendar inputs need their value and accessibility projection; use a text input. |
-| `input type="datetime-local"` | Refused. control DateTimeLocal projection: calendar inputs need their value and accessibility projection; use a text input. |
-| `input type="file"` | Refused. control File projection: file needs picker and file-record delivery; use a file-capable host. |
-| `input type="radio"` | Refused. control Radio projection: radio needs controlled group selection; use a select. |
-| `input type="time"` | Refused. control Time projection: calendar inputs need their value and accessibility projection; use a text input. |
-| `time` | Refused. live time formatting needs locale, zone and scheduled updates; use text with formatted content. |
-| `dd` | Refused. semantic element dd needs its web cases. |
-| `dl` | Refused. semantic element dl needs its web cases. |
-| `dt` | Refused. semantic element dt needs its web cases. |
-| `circle`, `clipPath`, `defs`, `ellipse`, `filter`, `foreignObject`, `g`, `line`, `linearGradient`, `marker`, `mask`, `path` | SVG element of the same name |
-| `pattern`, `polygon`, `polyline`, `radialGradient`, `rect`, `stop`, `svg`, `symbol`, `tspan`, `use` | SVG element of the same name |
-| `link` | `<a>` |
-| `blockquote`, `box`, `column`, `list`, `p`, `row`, `scroll`, `text`, `view`, `widget-surface` | `<div>` |
-| `remote-surface` | `<exact-slot>` |
-| `image` | `<img>` |
-| `input type="checkbox"`, `input type="range"` | `<input>` |
-
-| Contract style | Web projection |
-|---|---|
-| `--exact-safe-area-inset-bottom`, `--exact-safe-area-inset-left`, `--exact-safe-area-inset-right`, `--exact-safe-area-inset-top`, `-webkit-text-stroke-color`, `-webkit-text-stroke-width`, `accent-color`, `align-content`, `align-items`, `align-self`, `appearance`, `aspect-ratio` | CSS property of the same name |
-| `backdrop-filter`, `backface-visibility`, `background-attachment`, `background-clip`, `background-color`, `background-image`, `border-bottom-color`, `border-bottom-left-radius`, `border-bottom-right-radius`, `border-bottom-style`, `border-bottom-width`, `border-left-color` | CSS property of the same name |
-| `border-left-style`, `border-left-width`, `border-right-color`, `border-right-style`, `border-right-width`, `border-spacing`, `border-top-color`, `border-top-left-radius`, `border-top-right-radius`, `border-top-style`, `border-top-width`, `bottom` | CSS property of the same name |
-| `box-shadow`, `box-sizing`, `break-after`, `break-before`, `break-inside`, `caret-color`, `clip-rule`, `color-interpolation-filters`, `color-scheme`, `color`, `column-count`, `column-fill` | CSS property of the same name |
-| `column-gap`, `column-rule-color`, `column-rule-style`, `column-rule-width`, `column-width`, `contain-intrinsic-height`, `content-visibility`, `corner-shape`, `cursor`, `cx`, `cy`, `direction` | CSS property of the same name |
-| `display`, `dominant-baseline`, `dynamic-range-limit`, `field-sizing`, `fill-opacity`, `fill-rule`, `fill`, `flex-basis`, `flex-direction`, `flex-grow`, `flex-shrink`, `flex-wrap` | CSS property of the same name |
-| `flood-color`, `flood-opacity`, `font-family`, `font-optical-sizing`, `font-size`, `font-stretch`, `font-style`, `font-variant-ligatures`, `font-variant-numeric`, `font-weight`, `grid-auto-flow`, `grid-column` | CSS property of the same name |
-| `grid-row`, `grid-template-columns`, `grid-template-rows`, `height`, `hyphens`, `image-rendering`, `inset-block-end`, `inset-block-start`, `inset-inline-end`, `inset-inline-start`, `interpolate-size`, `isolation` | CSS property of the same name |
-| `justify-content`, `justify-items`, `left`, `letter-spacing`, `lighting-color`, `line-height`, `margin-bottom`, `margin-left`, `margin-right`, `margin-top`, `marker-end`, `marker-mid` | CSS property of the same name |
-| `marker-start`, `mask-type`, `mask`, `max-height`, `max-width`, `min-height`, `min-width`, `mix-blend-mode`, `object-fit`, `opacity`, `order`, `orphans` | CSS property of the same name |
-| `outline-style`, `overflow-wrap`, `overflow-x`, `overflow-y`, `overscroll-behavior-x`, `overscroll-behavior-y`, `padding-bottom`, `padding-left`, `padding-right`, `padding-top`, `paint-order`, `perspective-origin` | CSS property of the same name |
-| `perspective`, `pointer-events`, `position`, `r`, `resize`, `right`, `row-gap`, `rx`, `ry`, `scale`, `scroll-behavior`, `scroll-margin-bottom` | CSS property of the same name |
-| `scroll-margin-left`, `scroll-margin-right`, `scroll-margin-top`, `scroll-padding-bottom`, `scroll-padding-left`, `scroll-padding-right`, `scroll-padding-top`, `scroll-snap-align`, `scroll-snap-stop`, `scroll-snap-type`, `scroll-timeline-axis`, `scrollbar-width` | CSS property of the same name |
-| `shape-margin`, `stop-color`, `stop-opacity`, `stroke-dasharray`, `stroke-dashoffset`, `stroke-linecap`, `stroke-linejoin`, `stroke-miterlimit`, `stroke-opacity`, `stroke-width`, `stroke`, `text-align` | CSS property of the same name |
-| `text-anchor`, `text-box-edge`, `text-box-trim`, `text-decoration-line`, `text-indent`, `text-overflow`, `text-transform`, `text-wrap-style`, `top`, `touch-action`, `transform-box`, `transform-origin` | CSS property of the same name |
-| `transform`, `transition`, `user-select`, `vector-effect`, `view-timeline-axis`, `visibility`, `white-space`, `widows`, `width`, `x`, `y`, `z-index` | CSS property of the same name |
-| `-webkit-text-stroke`, `border-bottom`, `border-color`, `border-left`, `border-radius`, `border-right`, `border-style`, `border-top`, `border-width`, `border`, `column-rule`, `columns` | Expands to CSS longhands |
-| `flex`, `font`, `gap`, `inset`, `margin-block`, `margin-inline`, `margin`, `marker`, `overflow`, `overscroll-behavior`, `padding-block`, `padding-inline` | Expands to CSS longhands |
-| `padding`, `scroll-margin`, `scroll-padding`, `text-box` | Expands to CSS longhands |
-| `-exact-mode` | Forma mode selection |
-| `::placeholder color` | Literal color on the control’s CSS state or part |
-| `outline_color`, `outline_offset`, `outline_width`, `press_background_color`, `press_color`, `press_scale` | No direct style attribute |
-| `-webkit-font-smoothing` | Refused by the CSS projector (-webkit-font-smoothing affects macOS rasterization; this browser comparison cannot qualify it on Linux) |
-| `-exact-content-transition`, `-exact-control-size`, `-exact-corner-style`, `-exact-glass-tint`, `-exact-hit-slop-bottom`, `-exact-hit-slop-left`, `-exact-hit-slop-right`, `-exact-hit-slop-top`, `-exact-hit-slop`, `-exact-hover-effect`, `-exact-safe-area`, `-exact-scroll-edge-effect` | Refused by the CSS projector (a native host's behaviour, with no CSS property) |
-| `-exact-smart-invert`, `-exact-symbol-effect`, `-exact-symbol-palette`, `-exact-symbol-rendering`, `-exact-symbol-value`, `-exact-tint-adjustment` | Refused by the CSS projector (a native host's behaviour, with no CSS property) |
-| `-exact-press-haptic`, `-exact-press-opacity-to`, `-exact-press-opacity` | Refused by the CSS projector (a pressed look the host applies while a press is held) |
-| `clip-path`, `filter`, `font-feature-settings`, `font-variation-settings`, `mask-image`, `position-try-fallbacks`, `shape-outside`, `text-shadow` | Refused by the CSS projector (a structured value needing a dedicated CSS printer and browser cases) |
-| `wrap-flow` | Refused by the CSS projector (absolute exclusions need layout integration; Chrome does not implement wrap-flow) |
-| `vertical-align` | Refused by the CSS projector (inline image and atom paint rows need the paragraph atom projection) |
-| `-exact-drag-timeline`, `-exact-exit-animation`, `-exact-layout-transition`, `-exact-translate-velocity`, `animation-delay`, `animation-direction`, `animation-duration`, `animation-fill-mode`, `animation-iteration-count`, `animation-name`, `animation-play-state`, `animation-timing-function` | Refused by the CSS projector (motion the engine runs; a static page carries none) |
-| `animation` | Refused by the CSS projector (motion the engine runs; a static page carries none) |
-| `position-area` | Refused by the CSS projector (popover placement needs invoker and anchor-positioning browser cases) |
-| `rotate` | Refused by the CSS projector (rotation needs the axis and angle rows combined with a deg unit) |
-| `-exact-fit` | Refused by the CSS projector (text shrinking needs measured font scaling; CSS has no equivalent property) |
-| `-exact-animation-trigger`, `animation-range`, `animation-timeline`, `scroll-timeline-name`, `timeline-scope`, `view-timeline-inset`, `view-timeline-name` | Refused by the CSS projector (timeline values need an animated target and scroll-driven browser cases) |
-| `scroll-timeline` | Refused by the CSS projector (timeline values need an animated target and scroll-driven browser cases), `scroll-timeline-axis` |
-| `view-timeline` | Refused by the CSS projector (timeline values need an animated target and scroll-driven browser cases), `view-timeline-axis` |
-| `translate` | Refused by the CSS projector (translation needs its pixel and percentage rows combined) |
-| `zoom` | Refused by the CSS projector (zoom is admitted only on WebView, whose navigation and message policy is not projected) |
-| `line-clamp` | `-webkit-line-clamp` |
-| `-exact-tint-color` | `color` |
-| `outline` | `outline-style` |
-| `text-decoration` | `text-decoration-line` |
-| `text-wrap` | `text-wrap-style` |
+The [element and style reference](ELEMENTS-AND-STYLES.md) lists the HTML and CSS emitted for each Contract spelling. Some properties, values and interactions have further limits. For build errors, see the [refusal codes](README.md#refusals).

@@ -517,7 +517,7 @@ pub(crate) fn capture_thunk(plan: &Plan, derive: &exact_plan::DerivesRow) -> boo
 #[derive(Debug)]
 pub(crate) struct CollectedError {
     pub message: String,
-    pub dialog: Option<usize>,
+    pub command_pc: Option<usize>,
 }
 
 pub(crate) fn collect(plan: &Plan, code: Code, scope: &Scope) -> (String, Vec<String>) {
@@ -539,7 +539,7 @@ pub(crate) fn collect_with_sites(
         Err(why) => {
             errors.push(CollectedError {
                 message: why,
-                dialog: None,
+                command_pc: None,
             });
             "undefined".into()
         }
@@ -1058,13 +1058,8 @@ fn lower_checked(
                         .ok_or("send arguments")?;
                     let args: Vec<_> = stack.split_off(n).into_iter().map(|a| a.js).collect();
                     let name = plan.str(exact_plan::StrId(i.args[1] as u32));
-                    if let Some((ext, op)) = plan.facts.modules.operation(name) {
-                        statements.push_str(&format!(
-                            "moduleSend({id},{},{},[{}]);",
-                            quote(ext),
-                            quote(op),
-                            args.join(",")
-                        ));
+                    if let Some(call) = plan.facts.modules.call(plan, name, &args)? {
+                        statements.push_str(&format!("moduleSend({id},{call});"));
                     } else {
                         let source = plan
                             .fetches
@@ -1393,7 +1388,7 @@ fn lower_checked(
                     );
                     errors.as_mut().unwrap().push(CollectedError {
                         message: unlowered(),
-                        dialog: None,
+                        command_pc: None,
                     });
                     Some(entry("undefined".into(), true))
                 }
@@ -1405,13 +1400,10 @@ fn lower_checked(
             Err(e) => match errors.as_mut() {
                 None => return Err(e),
                 Some(errors) => {
-                    let dialog = crate::commands::show_modal(plan, i).then(|| {
-                        ops[..at]
-                            .iter()
-                            .filter(|op| crate::commands::show_modal(plan, op))
-                            .count()
+                    errors.push(CollectedError {
+                        message: e,
+                        command_pc: (i.op == Opcode::Command).then_some(i.pc),
                     });
-                    errors.push(CollectedError { message: e, dialog });
                     match i.op {
                         Opcode::StoreSlot | Opcode::Refresh | Opcode::Send | Opcode::Command => {
                             statements.push(';');

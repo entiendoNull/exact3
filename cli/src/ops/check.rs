@@ -210,8 +210,10 @@ pub fn run(request: &Request) -> Outcome {
         error_count += 1;
         overall_ok = false;
         if let Some(range) = &mut diagnostic.range {
-            let file = path.parent().unwrap_or(&request.cwd).join(&range.file);
-            range.file = rel_display(&request.cwd, &file.to_string_lossy());
+            if !range.file.starts_with("exact:") {
+                let file = path.parent().unwrap_or(&request.cwd).join(&range.file);
+                range.file = rel_display(&request.cwd, &file.to_string_lossy());
+            }
             text_lines.push(format!(
                 "{}:{}: {}",
                 range.file, range.line, diagnostic.message

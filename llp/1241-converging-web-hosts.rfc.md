@@ -61,6 +61,7 @@ Shipping `exact-cli` and `session/web/` have zero dependencies on `exact-web`, `
 ### D3. Wave 3 — Beta Native-Module Web Loader in `web/` (`LLP 1209.003`)
 
 1. Add pay-for-use web package bundling in `web/` that reads only the packages reachable from the plan's `modules` table and emits their `modules/packages/*/web/*.mjs` adapters with the `implementation(context)` host contract (preserving `<WebView>` mounting and `auth-callback` messaging).
+   The web publisher projects each Contract argument through its declared type before calling the JavaScript adapter. Package commands capture those values when the action reaches the call and dispatch them in order after the turn commits.
 2. Migrate `modules/packages/keyboard/web/keyboard-host.test.mjs` and `modules/registry/tests/betapkg_web_browser.test.mjs` to qualify all 13 Beta packages directly inside `exact-static-web` publications while confirming **0 B** added to `apps/hello` and `apps/notes` routes that invoke no package.
 
 ### D4. Wave 4 — Composable Gestures and `motion.wasm` in `web/` (`LLP 1215`)

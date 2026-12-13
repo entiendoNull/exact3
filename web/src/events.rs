@@ -70,7 +70,7 @@ pub(crate) const fn disposition(kind: EventKind) -> Disposition {
         E::Submit => Disposition::Lowered(Lowered { dom: "submit", inline: false, carried: Carried::None, attachment: Attachment::Form }),
         E::Load => Disposition::Lowered(Lowered { dom: "load", inline: false, carried: Carried::None, attachment: Attachment::Listener }),
         E::Message => Disposition::Lowered(Lowered { dom: "message", inline: false, carried: Carried::Message, attachment: Attachment::Listener }),
-        E::Contextmenu => Disposition::Refused("contextmenu needs its own web delivery mechanism"),
+        E::Contextmenu => Disposition::Lowered(Lowered { dom: "contextmenu", inline: false, carried: Carried::Pointer, attachment: Attachment::Listener }),
         E::Dblclick => Disposition::Lowered(Lowered { dom: "dblclick", inline: false, carried: Carried::None, attachment: Attachment::Gesture }),
         E::Swiperight => Disposition::Lowered(Lowered { dom: "swiperight", inline: false, carried: Carried::None, attachment: Attachment::Gesture }),
         E::Scroll => Disposition::Lowered(Lowered { dom: "scroll", inline: false, carried: Carried::Scroll, attachment: Attachment::Frame }),
@@ -307,6 +307,11 @@ pub(crate) fn keyboard(kind: EventKind) -> bool {
     )
 }
 
+pub(crate) fn menu_record(plan: &Plan, handler: &exact_plan::HandlersRow) -> bool {
+    handler.event == EventKind::Contextmenu
+        && plan.action(handler.action).params.len > handler.args.len
+}
+
 pub(crate) fn key_record(plan: &Plan, handler: &exact_plan::HandlersRow) -> bool {
     keyboard(handler.event) && plan.action(handler.action).params.len > handler.args.len + 1
 }
@@ -351,6 +356,7 @@ fn runtime_for_plan(plan: &Plan, multi: bool, input: bool) -> String {
         false,
         &crate::control_emission::RowHooks {
             retired_events: hover(plan),
+            menu_pointer: plan.handlers.iter().any(|h| menu_record(plan, &h)),
             settle_cancelled_input: plan.router.is_none(),
             route_blur: plan.router.is_some(),
             ..Default::default()
@@ -401,6 +407,9 @@ fn runtime_for(
     let resize = kinds.contains(&EventKind::Resize);
     if resize {
         removal.push_str(include_str!("resize.js"));
+    }
+    if pointers || (hooks.menu_pointer && kinds.contains(&EventKind::Contextmenu)) {
+        removal.push_str(include_str!("pointer-payload.js"));
     }
     if pointers {
         removal.push_str(include_str!("pointer.js"));

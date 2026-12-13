@@ -61,6 +61,12 @@ fn event_payloads_and_attachments_follow_the_runner() {
             events::arguments(change, 1, false)
         );
     }
+    let menu = admit(E::Contextmenu).unwrap();
+    assert_eq!(menu.attachment, Attachment::Listener);
+    assert_eq!(
+        events::arguments(menu, 1, false).unwrap(),
+        ["pointerPayload(e)"]
+    );
     assert_eq!(admit(E::Key).unwrap().carried, Carried::Key);
     assert_eq!(admit(E::Scroll).unwrap().carried, Carried::Scroll);
     assert_eq!(admit(E::Scroll).unwrap().attachment, Attachment::Frame);

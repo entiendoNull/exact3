@@ -581,11 +581,41 @@ test('scroll offsets apply after resizing and preserve user movement on unchange
   });
 });
 
+test('a context menu can run an action without taking the browser menu', async () => {
+  const html = publish('context-menu', `component App:
+  state count = 0
+  action note:
+    count = count + 1
+  view:
+    column:
+      text "Menu" contextmenu=note testId="menu"
+      text count.toString() testId="count"
+`, false);
+  expect(html).not.toContain('function pointerPayload');
+  expect(html).not.toContain('setPointerCapture');
+  await visit(html, async (page, url) => {
+    await page.goto(url.href);
+    const menu = page.getByTestId('menu');
+    await menu.click();
+    expect(await read(page, 'count')).toBe('0');
+    await menu.evaluate(n => n.addEventListener('contextmenu', e => {globalThis.menuEvent = e;}, {capture: true, once: true}));
+    await menu.click({button: 'right'});
+    expect(await read(page, 'count')).toBe('1');
+    expect(await page.evaluate(() => globalThis.menuEvent.defaultPrevented)).toBe(false);
+  });
+});
+
 test('captured pointers stay on the pressed row and finish once', async () => {
   const html = publish('pointer-rows', readFileSync(new URL('./fixtures/pointer-rows.contract', import.meta.url), 'utf8'), false);
   await visit(html, async (page, url) => {
     await page.goto(url.href);
     const row = page.getByRole('button').last();
+    await page.evaluate(() => {
+      document.addEventListener('contextmenu', e => { globalThis.menuEvent = e; }, {capture: true, once: true});
+    });
+    await row.click({button: 'right'});
+    expect(await read(page, 'sample')).toBe('1/mouse/2');
+    expect(await page.evaluate(() => globalThis.menuEvent.defaultPrevented)).toBe(true);
     const node = await row.elementHandle();
     const { x, y } = await row.boundingBox();
     const border = await row.evaluate(n => n.clientLeft);

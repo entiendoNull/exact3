@@ -6293,6 +6293,66 @@
    "same": true,
    "absent": true,
    "inherited": false
+  },
+  "rotate=\"none\"": {
+   "generated": "position:relative;display:flex;rotate:unset;",
+   "same": true,
+   "absent": false,
+   "inherited": false
+  },
+  "rotate=\"0deg\"": {
+   "generated": "position:relative;display:flex;rotate:0deg;",
+   "same": true,
+   "absent": false,
+   "inherited": false
+  },
+  "rotate=\"45deg\"": {
+   "generated": "position:relative;display:flex;rotate:45deg;",
+   "same": true,
+   "absent": false,
+   "inherited": false
+  },
+  "rotate=\"x 30deg\"": {
+   "generated": "position:relative;display:flex;rotate:x 30deg;",
+   "same": true,
+   "absent": false,
+   "inherited": false
+  },
+  "rotate=\"1 2 3 20deg\"": {
+   "generated": "position:relative;display:flex;rotate:1 2 3 20deg;",
+   "same": true,
+   "absent": false,
+   "inherited": false
+  },
+  "rotate=<absent>": {
+   "generated": "position:relative;display:flex;",
+   "same": true,
+   "absent": true,
+   "inherited": false
+  },
+  "filter=\"none\"": {
+   "generated": "filter:none;",
+   "same": true,
+   "absent": false,
+   "inherited": false
+  },
+  "filter=\"blur(2px)\"": {
+   "generated": "filter:blur(2px);",
+   "same": true,
+   "absent": false,
+   "inherited": false
+  },
+  "filter=\"contrast(1.5) saturate(0.5)\"": {
+   "generated": "filter:contrast(1.5) saturate(0.5);",
+   "same": true,
+   "absent": false,
+   "inherited": false
+  },
+  "filter=<absent>": {
+   "generated": "",
+   "same": true,
+   "absent": true,
+   "inherited": false
   }
  }
 }

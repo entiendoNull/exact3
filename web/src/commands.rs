@@ -33,7 +33,9 @@ pub(crate) struct Selection {
     geometry: bool,
     blur: bool,
     event_commands: bool,
+    module_command: bool,
     pub(crate) scheme: bool,
+    pub(crate) root_font: bool,
     pub window: bool,
     pub(crate) open_window: bool,
     /// True only when a synchronous user-input handler reaches a command requiring
@@ -41,6 +43,7 @@ pub(crate) struct Selection {
     /// asynchronously replayed click under `data_split` cannot satisfy (`LLP 1243.001` D4).
     activation_gated_handler: bool,
     pub(crate) post_message: bool,
+    pub(crate) game_message: bool,
 }
 
 pub(crate) fn enabled(plan: &Plan) -> bool {
@@ -87,9 +90,9 @@ pub(crate) fn handler_body(
         });
         command_scope
     });
-    let body = census.expression(
+    let body = census.action_expression(
         plan,
-        plan.action(handler.action).body,
+        handler.action,
         command_scope.as_ref().unwrap_or(scope),
         site,
     );
@@ -140,7 +143,11 @@ pub(crate) fn selected<'a>(plan: &'a Plan) -> &'a Selection {
                 "setScheme" => seen.scheme = true,
                 "openWindow" => seen.open_window = true,
                 "postMessage" if plan.facts.worlds.enabled() => seen.post_message = true,
-                _ if plan.facts.modules.has_operation(name) => {}
+                "sendGameMessage" => seen.game_message = true,
+                _ if plan.facts.modules.has_operation(name) => {
+                    seen.module_command = true;
+                    seen.browser = true;
+                }
                 _ => {
                     seen.browser = true;
                     seen.dialog |= name == "showModal";
@@ -148,6 +155,7 @@ pub(crate) fn selected<'a>(plan: &'a Plan) -> &'a Selection {
                     seen.reveal |= name == "scrollIntoView";
                     seen.select_text |= name == "selectText";
                     seen.blur |= name == "blur";
+                    seen.root_font |= name == "setRootFontSize";
                     seen.event_commands |= matches!(name, "preventDefault" | "stopPropagation");
                 }
             }
@@ -170,7 +178,13 @@ pub(crate) fn selected<'a>(plan: &'a Plan) -> &'a Selection {
         seen.activation_gated_handler = reached(plan, sync_handler_codes).any(|name| {
             !matches!(
                 name,
-                "setMode" | "setScheme" | "showModal" | "close" | "blur" | "scrollIntoView"
+                "setMode"
+                    | "setScheme"
+                    | "setRootFontSize"
+                    | "showModal"
+                    | "close"
+                    | "blur"
+                    | "scrollIntoView"
             )
         });
         seen
@@ -281,6 +295,9 @@ pub(crate) fn lower(
             _ => Err("openWindow needs a url and optional reuse flag".into()),
         };
     }
+    if name == "sendGameMessage" {
+        return crate::world::send(plan, args);
+    }
     if name == "postMessage" && plan.facts.worlds.enabled() {
         let [text, target] = args else {
             return Err("postMessage needs a command string and a surface target".into());
@@ -289,17 +306,16 @@ pub(crate) fn lower(
             "browserCommands.push([worldPost,{text},{target}]);"
         ));
     }
-    if let Some((ext, op)) = plan.facts.modules.operation(name) {
-        return Ok(format!(
-            "moduleCommand({},{},[{}]);",
-            crate::resource::quote(ext),
-            crate::resource::quote(op),
-            args.join(",")
-        ));
+    if let Some(call) = plan.facts.modules.call(plan, name, args)? {
+        return Ok(format!("browserCommands.push([moduleCommand,[{call}]]);"));
     }
     match (name, args) {
+        ("copyText", _) => return Err("Replace `copyText(value)` with the web clipboard package operation `writeText(text=value)`. Run `contract vocab native-module` for the import and write grant.".into()),
         ("preventDefault" | "stopPropagation", [])
-            if handler.is_some_and(|site| crate::events::keyboard(site.event)) =>
+            if handler.is_some_and(|site| {
+                crate::events::keyboard(site.event)
+                    || site.event == exact_plan::EventKind::Contextmenu
+            }) =>
         {
             return Ok(format!("browserCommands.push([()=>e.{name}()]);"));
         }
@@ -321,6 +337,9 @@ pub(crate) fn lower(
                 crate::focus::validate(plan, handler.map(|site| site.node), &target, name)?;
             }
             return Ok(format!("browserCommands.push([{name}ById,{id},k]);"));
+        }
+        ("setRootFontSize", [value]) => {
+            return Ok(format!("browserCommands.push([setRootFontSize,{value}]);"));
         }
         ("blur", []) => return Ok("browserCommands.push([blurActive]);".into()),
         ("blur", [id]) => return Ok(format!("browserCommands.push([blurActive,{id}]);")),
@@ -370,7 +389,13 @@ pub(crate) fn lower(
 
 impl Selection {
     fn ordered(&self) -> bool {
-        self.focus || self.blur || self.event_commands || self.post_message
+        self.focus
+            || self.blur
+            || self.event_commands
+            || self.post_message
+            || self.game_message
+            || self.module_command
+            || self.root_font
     }
 }
 
@@ -508,6 +533,9 @@ pub(crate) fn wire(
             selection.reveal,
             selection.geometry,
         )?);
+    }
+    if selection.root_font {
+        script.push_str(include_str!("root-font.js"));
     }
     if selection.blur {
         script.push_str(include_str!("blur-target.js"));

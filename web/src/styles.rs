@@ -426,6 +426,8 @@ pub(crate) enum Disposition {
     Print(Printer),
     /// Printing it would not reproduce what it does; the reason says what does.
     Behaviour(&'static str),
+    /// Part of the declaration printed by another row.
+    MergedInto(StyleId),
     /// Not printed yet; the reason says what printing it waits on.
     NotYet(&'static str),
 }
@@ -459,7 +461,7 @@ pub(crate) const fn disposition(id: StyleId) -> Disposition {
         | S::BorderRadiusTopRight | S::BorderRadiusBottomRight | S::BorderRadiusBottomLeft => Print(Length),
         S::LineHeight => Print(LineHeight),
         S::FontVariantNumeric => Print(Bits),
-        S::CornerShape | S::BoxShadow | S::BackdropFilter | S::BackgroundImage => Print(Text),
+        S::CornerShape | S::BoxShadow | S::BackdropFilter | S::Filter | S::BackgroundImage => Print(Text),
         S::FontFamily => Print(FontStack),
 
         S::LocalInsetTop | S::LocalInsetRight | S::LocalInsetBottom | S::LocalInsetLeft => Print(Length),
@@ -507,11 +509,12 @@ pub(crate) const fn disposition(id: StyleId) -> Disposition {
         S::VerticalAlign | S::BaselineShift | S::OutlineWidth | S::OutlineColor | S::OutlineOffset => NotYet("inline image and atom paint rows need the paragraph atom projection"),
         S::PlaceholderColor => Behaviour("the field paints its hint through ::placeholder"),
         S::FontSmoothing => NotYet("-webkit-font-smoothing affects macOS rasterization; this browser comparison cannot qualify it on Linux"),
-        S::Rotate | S::RotateAxis => NotYet("rotation needs the axis and angle rows combined with a deg unit"),
+        S::Rotate => Print(Text),
+        S::RotateAxis => MergedInto(S::Rotate),
         S::Translate | S::TranslatePercent | S::TranslateZ => NotYet("translation needs its pixel and percentage rows combined"),
         S::AnimationTimeline | S::AnimationRange | S::TimelineScope | S::AnimationTrigger
         | S::ScrollTimelineName | S::ViewTimelineName | S::ViewTimelineInset => NotYet("timeline values need an animated target and scroll-driven browser cases"),
-        S::ClipPath | S::ShapeOutside | S::Filter
+        S::ClipPath | S::ShapeOutside
         | S::TextShadow | S::MaskImage | S::PositionTryFallbacks
         | S::FontVariationSettings | S::FontFeatureSettings => NotYet(UNUSED),
     }
@@ -533,6 +536,7 @@ const fn printed() -> usize {
 pub(crate) const fn css_name(id: StyleId) -> &'static str {
     match id {
         StyleId::TintColor => return "color",
+        StyleId::Rotate => return "rotate",
         StyleId::LineClamp => return "-webkit-line-clamp",
         StyleId::TextBoxEdge => return "text-box-edge",
         StyleId::VerticalAlign | StyleId::BaselineShift => return "vertical-align",
@@ -580,6 +584,9 @@ pub(crate) fn declaration(
     id: StyleId,
     plan: &crate::plan::Plan,
 ) -> Result<String, String> {
+    if matches!(disposition(id), Disposition::MergedInto(_)) {
+        return Ok(String::new());
+    }
     let Disposition::Print(printer) = disposition(id) else {
         let pixels = match (id, style.get(id)) {
             (StyleId::Translate, _) => true,
@@ -625,13 +632,6 @@ fn motion_style_declaration(style: &StyleProps, id: StyleId) -> Option<String> {
             Some("translate:0px 0px;".into())
         }
         StyleId::TranslatePercent | StyleId::TranslateZ => Some(String::new()),
-        StyleId::Rotate => {
-            if let RowValue::Number(deg) = style.get(StyleId::Rotate) {
-                return Some(format!("rotate:{deg}deg;"));
-            }
-            Some("rotate:0deg;".into())
-        }
-        StyleId::RotateAxis => Some(String::new()),
         _ => None,
     }
 }
@@ -687,7 +687,15 @@ pub(crate) fn value(
         }
         (Printer::LineHeight, RowValue::LineHeight(line)) => line.css(),
         (Printer::Bits, RowValue::Number(bits)) => bits_text(id, bits).ok_or_else(refused)?,
+        (Printer::Text, RowValue::Number(degrees)) if id == StyleId::Rotate => {
+            let angle = format!("{}deg", crate::css_sheet::fmt_css_num(degrees));
+            match style.get(StyleId::RotateAxis) {
+                RowValue::RotateAxis(axis) if axis.is_3d() => format!("{} {angle}", axis.css()),
+                _ => angle,
+            }
+        }
         (Printer::Text, RowValue::BackdropFilter(v)) => v.css(),
+        (Printer::Text, RowValue::Filter(v)) => v.css(),
         (Printer::Text, RowValue::BoxShadow(v)) => {
             for shadow in v.shadows() {
                 if ![shadow.offset.x, shadow.offset.y, shadow.blur, shadow.spread]

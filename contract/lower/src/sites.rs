@@ -86,6 +86,8 @@ pub struct Sites {
     pub actions: Vec<Declared>,
     pub(crate) timers: Vec<Span>,
     pub(crate) sequences: Vec<Span>,
+    /// Command tokens keyed by action and instruction offset for publication diagnostics.
+    pub commands: Option<std::collections::BTreeMap<(exact_plan::ActionsId, usize), Span>>,
     /// Authored writes keyed by action index (high 32 bits) and instruction offset.
     pub writes: Vec<(u64, Span)>,
 }
@@ -286,6 +288,7 @@ impl Sites {
             capture_uses: capture != CaptureSites::Verification,
             surface_signatures: matches!(capture, CaptureSites::Publication { .. })
                 .then(Default::default),
+            commands: matches!(capture, CaptureSites::Publication { .. }).then(Default::default),
             selections: Vec::new(),
             selection_program: None,
             attribute_arms: Vec::new(),

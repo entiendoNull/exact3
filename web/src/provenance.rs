@@ -63,13 +63,13 @@ pub(crate) fn declared(
         .transpose()
 }
 
-pub(crate) fn dialog_call(
+pub(crate) fn command(
     map: &contract::SourceMap,
-    action: &str,
-    mut index: usize,
+    action: exact_plan::ActionsId,
+    pc: usize,
     app: &Path,
 ) -> Option<Range> {
-    let (file, span) = action_dialog_call(map, action, &mut index)?;
+    let (file, span) = map.command(action, pc)?;
     location(
         map,
         file,
@@ -77,58 +77,6 @@ pub(crate) fn dialog_call(
         app,
     )
     .ok()
-}
-
-fn action_dialog_call<'a>(
-    map: &'a contract::SourceMap,
-    action: &str,
-    index: &mut usize,
-) -> Option<(&'a Path, contract_syntax::Span)> {
-    use contract_syntax::{Span, Stmt};
-
-    fn calls<'a>(
-        map: &'a contract::SourceMap,
-        file: &'a Path,
-        copy: Option<&str>,
-        body: &[Stmt],
-        index: &mut usize,
-    ) -> Option<(&'a Path, Span)> {
-        body.iter().find_map(|statement| match statement {
-            Stmt::Command { name, span, .. } if name == "showModal" => {
-                if *index == 0 {
-                    return Some((file, *span));
-                }
-                *index -= 1;
-                None
-            }
-            Stmt::Command { name, .. } => {
-                if let Some(copy) = copy {
-                    action_dialog_call(map, &format!("{name}#{copy}"), index)
-                } else {
-                    action_dialog_call(map, name, index)
-                }
-            }
-            Stmt::If {
-                then, otherwise, ..
-            } => calls(map, file, copy, then, index)
-                .or_else(|| calls(map, file, copy, otherwise, index)),
-            Stmt::Match { some, none, .. } => calls(map, file, copy, &some.1, index)
-                .or_else(|| calls(map, file, copy, none, index)),
-            _ => None,
-        })
-    }
-
-    let (file, declaration) = map.declared(action)?;
-    let (_, source) = map.compiled_sources().find(|(path, _)| *path == file)?;
-    let tree = contract_syntax::parse_source(source, declaration.source_id).ok()?;
-    let copy = action.split_once('#').map(|(_, copy)| copy);
-    let action = tree
-        .components
-        .iter()
-        .chain(&tree.members)
-        .flat_map(|component| &component.actions)
-        .find(|action| action.span.line == declaration.line)?;
-    calls(map, file, copy, &action.body, index)
 }
 
 /// One-based `[line, col, end_line, end_col]` of `file` as bytes, the end exclusive.
