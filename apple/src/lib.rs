@@ -737,6 +737,24 @@ use canvas as exact_engine_selected;
 
 #[doc(hidden)]
 pub type CoreEngine = core_product::Interim;
+#[cfg(exact_host_appkit)]
+pub use core_product::PAGE_LINKED;
+
+/// # Safety
+/// The caller owns the live AppKit session exclusively for this turn.
+#[cfg(exact_host_appkit)]
+#[no_mangle]
+pub unsafe extern "C" fn exact_mac_window_focus(raw: *mut c_void, focused: bool) -> i32 {
+    let session = &mut *raw.cast::<SessionState<CoreEngine>>();
+    let result =
+        session
+            .engine()
+            .and_then(|loaded| match loaded.engine.set_window_focus(focused) {
+                Verdict::Accepted => Ok(()),
+                v => Err(format!("window focus refused ({v:?})")),
+            });
+    i32::from(session.record(result) && session.run())
+}
 #[cfg(not(target_os = "android"))]
 #[doc(hidden)]
 pub use exact_core_engine::RowPairConfig;

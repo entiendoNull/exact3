@@ -123,12 +123,35 @@ extension ExactMacAppDelegate {
         fatalError("a background library replaced the document Save command")
       }
     }
+    func saveColor(_ active: Bool) -> Bool {
+      guard let id = find("save-note"), let box = host.views[id] as? SceneBoxView,
+        let layer = box.layer, let paint = box.paint
+      else { return false }
+      let expected: UInt32 =
+        active
+        ? (macViewIsDark(box) ? 0x2F81_F7FF : 0x1F6F_EBFF)
+        : (macViewIsDark(box) ? 0x2326_2EFF : 0xF2F0_EAFF)
+      let actual = macViewIsDark(box) ? paint.background_dark : paint.background_light
+      guard actual == expected else { return false }
+      // An offscreen window has no display pass to flush the pending AppKit repaint.
+      box.displayIfNeeded()
+      let layers = [layer] + (layer.sublayers ?? [])
+      guard layers.contains(where: { $0.backgroundColor == packedNSColor(expected).cgColor }) else {
+        fatalError(
+          "Paint \(String(expected, radix: 16)) missing from \(layers.map { String(describing: $0.backgroundColor) })"
+        )
+      }
+      return true
+    }
+    let insertion = editor.selectedRange()
+    until { saveColor(false) }
     // The fixture never orders the library window front. Booting it and
     // editing a note must leave the application's document commands intact.
     expectDocumentSave()
     let menuHost = host.menuHostStorage as! MacMenuHost
     precondition(!menuHost.dispatchKeyEquivalent(key("s", 1)))
     window.becomeKey()
+    until { saveColor(true) }
     guard
       NSApp.mainMenu!.items.first?.submenu?.items.contains(where: {
         $0.keyEquivalent == "," && $0.keyEquivalentModifierMask == .command
@@ -156,11 +179,15 @@ extension ExactMacAppDelegate {
     let chord = MacKeyChord.parse("Meta+S")!
     precondition(menuHost.shortcutIndex[chord] == [find("save-note")!], "duplicated shortcut owner")
     window.resignKey()
+    until { saveColor(false) }
+    precondition(window.firstResponder === editor && editor.selectedRange() == insertion)
     expectDocumentSave()
     precondition(!menuHost.dispatchKeyEquivalent(key("s", 1)))
     precondition(!menuHost.validateMenuItem(save[0]))
     window.becomeKey()
-    precondition(window.firstResponder === editor)
+    until { saveColor(true) }
+    precondition(window.firstResponder === editor && editor.selectedRange() == insertion)
+    print("Save followed key changes without losing the selection")
     // The original item is detached, even though the new menu offers Save again.
     precondition(NSApp.sendAction(save[0].action!, to: menuHost, from: save[0]))
     guard menuHost.shortcutIndex[chord] != nil else {

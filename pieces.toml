@@ -501,6 +501,7 @@ grow = [
   [104, "Deliver ordered focus and blur to mounted UIKit fields (LLP 1263.002 D1)."],
   [82, "Request UIKit autofocus once per editor mount and preserve an active responder (LLP 1263.002 D1)."],
   [35, "Deliver subscribed UIKit editor transitions through the native input channel (LLP 1263.002 D1)."],
+  [60, "Seed inactive Mac windows and deliver activation on the owning session or worker (LLP 1253.000 D3)."],
 ]
 
 [[piece]]
@@ -764,6 +765,7 @@ grow = [
   [1, "Read the Markdown text area mode into native field hints (LLP 1253.000 D5)."],
   [52, "Dispatch optional keyboard records after a matching viewport commit (LLP 1263.002 D2)."],
   [-9, "Bind ordered host commands on full and incremental scene publication (LLP 1263.002 D1)."],
+  [135, "Project subscribed page focus in the owning session and retain input order (LLP 1253.000 D3)."],
 ]
 
 [[piece]]
@@ -953,6 +955,7 @@ ceiling = 800
 grow = [
   [1600, "Relocate zero-kernel page, delivery, and device static schema modules from runner/src/ into plan/analysis (LLP 1230 Wave 2C)."],
   [1350, "Relocate zero-kernel viewport and viewport_reads static analysis modules from runner/src/ into plan/analysis (LLP 1230 Wave 2C)."],
+  [-120, "Re-export the shared page model from the plan crate (LLP 1253.000 D3)."],
 ]
 
 [[piece]]
@@ -1920,6 +1923,7 @@ grow = [
   [16, "Prepare the key-view cycle when the field editor requests traversal (LLP 1252 D3)."],
   [281, "Style committed Markdown source in TextKit and apply formatting commands through native undo (LLP 1253.000 D5)."],
   [333, "Keep inline images in the native editor and preserve Markdown through drops, saves and rich clipboard transfers (LLP 1253.000 D6)."],
+  [46, "Select and publish window activation for controls bound to page focus (LLP 1253.000 D3)."],
 ]
 
 [[piece]]

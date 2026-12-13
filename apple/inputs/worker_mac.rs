@@ -2,6 +2,35 @@
 use super::*;
 use exact_apple_session::identifiers;
 
+#[cfg(exact_host_appkit)]
+pub(super) fn apply_focus(core: &mut WorkerCore, focused: bool) -> Verdict {
+    let result = core.loaded.engine.set_window_focus(focused);
+    if result == Verdict::Accepted {
+        core.run()
+    } else {
+        result
+    }
+}
+
+/// # Safety
+/// The caller owns this live worker session on the main thread.
+#[cfg(exact_host_appkit)]
+#[no_mangle]
+pub unsafe extern "C" fn exact_worker_window_focus(raw: *mut c_void, focused: bool) -> i32 {
+    let session = &mut *raw.cast::<WorkerSession>();
+    let Some(worker) = &session.worker else {
+        return 0;
+    };
+    match worker.set_window_focus(focused) {
+        Ok(_) => 1,
+        Err(Verdict::QueueFull) => -1,
+        Err(error) => {
+            session.error = format!("window focus refused ({error:?})");
+            0
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Projection {
     pub(super) pending: Option<Arc<Frame>>,

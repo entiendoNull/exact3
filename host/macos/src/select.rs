@@ -21,6 +21,7 @@ pub struct SelectedPlan {
     pub snap: bool,
     pub scroll: bool,
     pub viewport: bool,
+    pub window_focus: bool,
     pub image_edges: bool,
     pub field: bool,
     pub recipient_fields: bool,
@@ -357,6 +358,10 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         snap,
         scroll,
         viewport,
+        window_focus: plan
+            .resources
+            .iter()
+            .any(|row| exact_core_plan::host_facts::reads_focus(plan, row)),
         image_edges: plan_uses_prop(plan, PropId::SafeAreaExtend),
         field,
         recipient_fields: text_input_has(PropId::Multiple),
@@ -436,6 +441,7 @@ pub(crate) fn dynamic_dev_selection(minimum_os: &str) -> SelectedPlan {
         snap: true,
         scroll: true,
         viewport: true,
+        window_focus: true,
         image_edges: true,
         field: true,
         recipient_fields: true,

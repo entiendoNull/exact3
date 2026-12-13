@@ -42,7 +42,11 @@ final class SessionView: NSView {
   let rootedWindow: Bool
   var keyListenerIds: [UInt32] = []
   var keyListenerSet: Set<UInt32> = []
-  var isWindowKey = false
+  var isWindowKey = false {
+    didSet {
+      if oldValue != isWindowKey { publishWindowFocus(self) }
+    }
+  }
 
   // Runtime work-law counters (`W10`).
   var keyLoopRebuildCount = 0
@@ -221,6 +225,7 @@ final class SessionView: NSView {
     } else {
       _ = exact_session_run(raw)
     }
+    if isWindowKey { publishWindowFocus(self) }
     if isPrimaryWindow {
       startMacControlServerIfRequested(self)
     }
@@ -239,6 +244,7 @@ final class SessionView: NSView {
       presentRefusal(sessionError())
       return
     }
+    if isWindowKey { publishWindowFocus(self) }
     startMacControlServerIfRequested(self)
     take()
   }

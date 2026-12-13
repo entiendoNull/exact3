@@ -322,6 +322,35 @@ extension ExactMacAppDelegate {
         until("committed composition") { text("body-value") == "a海🌊" }
         let selection = NSRange(location: 1, length: 3)
         editor.setSelectedRange(selection)
+        if !visible {
+          func sendColor(_ active: Bool) -> Bool {
+            guard let id = find("send"), let box = host.views[id] as? SceneBoxView,
+              let layer = box.layer, let paint = box.paint
+            else { return false }
+            let expected: UInt32 = active ? 0x1F6F_EBFF : 0x6768_6AFF
+            let actual = macViewIsDark(box) ? paint.background_dark : paint.background_light
+            guard actual == expected else { return false }
+            // An offscreen window has no display pass to flush the pending AppKit repaint.
+            box.displayIfNeeded()
+            let layers = [layer] + (layer.sublayers ?? [])
+            guard layers.contains(where: { $0.backgroundColor == packedNSColor(expected).cgColor })
+            else {
+              fatalError(
+                "Paint \(String(expected, radix: 16)) missing from \(layers.map { String(describing: $0.backgroundColor) })"
+              )
+            }
+            return true
+          }
+          until("key Send color") { sendColor(true) }
+          window.resignKey()
+          until("inactive Send color") { sendColor(false) }
+          precondition(window.firstResponder === editor && editor.selectedRange() == selection)
+          window.becomeKey()
+          until("restored Send color") { sendColor(true) }
+          precondition(window.firstResponder === editor && editor.selectedRange() == selection)
+          expect("body-value", "a海🌊")
+          print("Send followed key changes without losing the selection")
+        }
         precondition(host.performKeyEquivalent(with: italic), "italic not routed to composer")
         let source = editor.string
         precondition(source == "a*海🌊*", "italic changed the wrong UTF-16 range")

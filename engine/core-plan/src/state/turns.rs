@@ -432,6 +432,49 @@ impl<const DATA: bool, const SELECT: u32> Session<DATA, SELECT> {
         }
     }
 
+    /// Change only the subscribed page rows. Large surface answers stay in place.
+    pub fn set_window_focus(&mut self, focused: bool) -> Result<bool, super::ActionError> {
+        let Some(data) = self.state.as_mut().and_then(|s| s.data.as_mut()) else {
+            return Ok(false);
+        };
+        if data
+            .host_facts()
+            .and_then(|f| f.window_focused)
+            .unwrap_or(true)
+            == focused
+        {
+            return Ok(false);
+        }
+        let refresh: alloc::collections::BTreeSet<usize> = data
+            .host_fact_rows()
+            .iter()
+            .copied()
+            .filter(|&i| {
+                exact_core_data::host_facts::reads_focus(&self.plan, &self.plan.resources[i])
+            })
+            .collect();
+        if refresh.is_empty() {
+            return Ok(false);
+        }
+        let previous = data.replace_window_focus(Some(focused));
+        let result = self.settle(
+            &Default::default(),
+            |_, _| {
+                Ok(super::ActionIntents {
+                    refresh: refresh.clone(),
+                    ..Default::default()
+                })
+            },
+            |_, _| Ok(()),
+        );
+        if result.is_err() {
+            if let Some(data) = self.state.as_mut().and_then(|s| s.data.as_mut()) {
+                data.replace_window_focus(previous);
+            }
+        }
+        result.map(|_| true)
+    }
+
     /// Transactionally replace host-owned facts (`exactTime`, `exactDelivery`,
     /// `exactActivities`, `exactSurface`) and re-settle their dependent resources
     /// and any mounted `<time datetime=...>` elements.

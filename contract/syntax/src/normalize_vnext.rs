@@ -40,6 +40,7 @@ pub fn normalize_merged(file: &mut File) -> Result<(), SyntaxError> {
         || file.styles.iter().any(style_needs_normalization)
         || file.components.iter().any(component_needs_normalization);
     if !has_vnext {
+        crate::inline::routes::normalize_stack_splits(file);
         return Ok(());
     }
 
@@ -127,6 +128,7 @@ pub fn normalize_merged(file: &mut File) -> Result<(), SyntaxError> {
         )?;
     }
 
+    crate::inline::routes::normalize_stack_splits(file);
     Ok(())
 }
 

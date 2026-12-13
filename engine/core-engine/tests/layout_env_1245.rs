@@ -1333,3 +1333,66 @@ fn keyboard_geometry_can_omit_event_and_cancel_dismissal() {
     sync_snapshot(&mut engine, &mut scene);
     assert_eq!(node_text(&mut engine, &scene, "count"), "1");
 }
+
+#[test]
+fn keyed_root_split_uses_the_route_projection_across_fold_changes() {
+    let src = r#"
+routes nav:
+  home "/":
+    item "/item"
+component App:
+  action follow(url: string):
+    nav = push(nav, url)
+  view:
+    main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow width="100%" height="100%":
+      for e in stack(nav) key=e.id:
+        if e.name == "home":
+          column navigationKey=`${e.id}` navigationSplit="split" testId="sidebar" position="absolute" inset=0:
+            text "Library"
+        if e.name == "item":
+          column navigationKey=`${e.id}` testId="detail" position="absolute" inset=0:
+            text "Item"
+"#;
+    let plan = compile(src);
+    let bare = src.replace(r#" navigationSplit="split""#, "");
+    let declared = bare.replace(r#"home "/":"#, r#"home "/" split:"#);
+    assert_eq!(plan.encode(), compile(&declared).encode());
+    assert!(compile(&bare).route_splits.is_empty());
+    assert!(compile(&src.replace(r#""split""#, r#""none""#))
+        .route_splits
+        .is_empty());
+    for bad in [
+        src.replace("key=e.id", "key=e.name"),
+        src.replace("`${e.id}` navigationSplit", "`${e.name}` navigationSplit"),
+        src.replace(r#"e.name == "home""#, r#"e.name == "item""#),
+        src.replace(r#" navigationBack="back""#, ""),
+    ] {
+        let error = contract::compile(&bad).unwrap_err();
+        assert_eq!(error.id, "lower-attr-value", "{error}");
+    }
+    let leaf = src.replace("    item \"/item\"", "  item \"/item\"");
+    assert_eq!(contract::compile(&leaf).unwrap_err().id, "route-split-leaf");
+    let wide = sample_at(900., 680.);
+    let mut engine = CoreEngine::new(&plan, 1, host(wide.viewport())).unwrap();
+    engine.open("/item").unwrap();
+    let mut scene = Snapshot::default();
+    sync_snapshot(&mut engine, &mut scene);
+    let sidebar = node_id(&mut engine, "sidebar");
+    let detail = node_id(&mut engine, "detail");
+    for (sample, widths) in [
+        (wide, [320., 580.]),
+        (sample_at(402., 874.), [402., 402.]),
+        (duo_poses().0, [456., 455.]),
+        (wide, [320., 580.]),
+    ] {
+        assert!(matches!(
+            engine.resize_with_sample(sample),
+            Verdict::Accepted | Verdict::Idle
+        ));
+        sync_snapshot(&mut engine, &mut scene);
+        assert_eq!(node_id(&mut engine, "sidebar"), sidebar);
+        assert_eq!(node_id(&mut engine, "detail"), detail);
+        assert_eq!(node_frame(&mut engine, &scene, "sidebar").2, widths[0]);
+        assert_eq!(node_frame(&mut engine, &scene, "detail").2, widths[1]);
+    }
+}

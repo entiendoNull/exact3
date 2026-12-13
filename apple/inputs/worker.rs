@@ -541,7 +541,7 @@ impl WorkerSession {
         let image_sizes_construct = pending_image_sizes.clone();
         let meta_wake = meta.clone();
 
-        let started = Worker::start(
+        let started = Worker::start_with_window_focus(
             WORKER_QUEUE_CAPACITY,
             move || {
                 // Run the dedicated engine thread at QOS_CLASS_USER_INTERACTIVE (0x21)
@@ -623,6 +623,14 @@ impl WorkerSession {
                     w.call();
                 }
             },
+            #[cfg(exact_host_appkit)]
+            if exact_apple_session::PAGE_LINKED {
+                Some(mac::apply_focus)
+            } else {
+                None
+            },
+            #[cfg(not(exact_host_appkit))]
+            None,
         );
 
         match started {

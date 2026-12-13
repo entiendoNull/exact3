@@ -1,6 +1,8 @@
 routes nav:
   library "/"
 
+type Page = { hasFocus: bool }
+
 type Note = {
   id: number,
   revision: number,
@@ -97,6 +99,7 @@ component Fieldbook:
   state timerRunning = false
   state sessionsDone = 0
 
+  resource page = exactPage() as shape Page
   resource library = listNotes(activeFolder, query, pageIndex, selectedId) as shape Library else empty()
   mutation saved as shape SavedNote then afterSave
   mutation checkpoint as shape bool
@@ -751,8 +754,8 @@ component Fieldbook:
             button(
               press=save, disabled=(!editing || busy), appearance="none",
               padding="5px 12px", border-radius=6,
-              background-color=(editing ? "light-dark(#1F6FEB, #2F81F7)" : "light-dark(#F2F0EA, #23262E)"),
-              color=(editing ? "light-dark(#FFFFFF, #F9FAFC)" : "light-dark(#6C6860, #A5AAB6)"),
+              background-color=(editing && page.hasFocus ? "light-dark(#1F6FEB, #2F81F7)" : "light-dark(#F2F0EA, #23262E)"),
+              color=(editing && page.hasFocus ? "light-dark(#FFFFFF, #F9FAFC)" : "light-dark(#6C6860, #A5AAB6)"),
               -exact-menu="file", aria-keyshortcuts="Meta+S", testId="save-note"
             ):
               text("Save", font-size=12, font-weight=600)
