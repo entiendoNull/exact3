@@ -782,7 +782,14 @@ fn pixel_translate_literals_and_dynamic_template_reach_kernel_rows() {
         r.kernel().node_by_key(dynamic).unwrap().style.translate,
         exact_kernel_style::Vec2 { x: 0.0, y: 0.0 }
     );
-    assert!(r.journal().any(|l| l.contains("invalid translate value")));
+    assert_eq!(
+        r.engine
+            .journal_lines()
+            .iter()
+            .filter(|line| line.contains("invalid translate value"))
+            .count(),
+        1,
+    );
     r.act("move", vec![Value::Number(1.0), Value::Number(2.0)])
         .unwrap();
     assert_eq!(
@@ -800,6 +807,51 @@ fn pixel_translate_literals_and_dynamic_template_reach_kernel_rows() {
         let src = format!("component App\n  view\n    column translate=\"{bad}\"\n");
         assert!(contract::compile(&src).is_err(), "{bad}");
     }
+}
+
+#[test]
+fn an_invalid_translate_clears_every_axis_and_the_next_move_recovers() {
+    let source = r#"component App
+  state position = "25% -3px 4px"
+  action move(next: string)
+    position = next
+  view
+    column testId="card" translate=position
+"#;
+    let plan = contract::compile(source).unwrap();
+    let mut r = Runner::boot(
+        plan,
+        NoData,
+        Kernel::with_monospace(),
+        Default::default(),
+        "/",
+    )
+    .unwrap();
+    let card = r.kernel().find_by_test_id("card")[0];
+    for (text, expected) in [
+        ("25% -3px 4px", [25.0, -3.0, 4.0]),
+        ("25% -3px 1e40px", [0.0, 0.0, 0.0]),
+        ("10% 2px 6px", [10.0, 2.0, 6.0]),
+        ("none", [0.0, 0.0, 0.0]),
+    ] {
+        r.act("move", vec![Value::str(text)]).unwrap();
+        let style = &r.kernel().node_by_key(card).unwrap().style;
+        assert_eq!(
+            [
+                style.translate_percent.x,
+                style.translate.y,
+                style.translate_z
+            ],
+            expected
+        );
+    }
+    let log = r.engine.journal_lines();
+    assert_eq!(
+        log.iter()
+            .filter(|l| l.contains("invalid translate"))
+            .count(),
+        1
+    );
 }
 
 const OWNERS: &str = "lower-transform-drag-owners";

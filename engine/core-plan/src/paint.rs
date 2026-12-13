@@ -525,7 +525,7 @@ impl PaintRows {
                 .and_then(|d| d.bindings.get(&(declaration, field)))
             {
                 return self
-                    .publish_inline_translate(plan, binding, field, kind, value, turn, site);
+                    .publish_inline_translate(plan, binding, field, kind, value, turn, site, None);
             }
         }
         let idx = self
@@ -543,24 +543,21 @@ impl PaintRows {
         value: &exact_plan::Value,
         turn: &mut exact_core::Turn<'_>,
         site: exact_core::SlotId,
+        journal: Option<(&mut Vec<String>, u32)>,
     ) -> Result<(), exact_core::CoreFault> {
+        let clear = |turn: &mut exact_core::Turn<'_>| match kind {
+            InlineTranslateKind::Translate | InlineTranslateKind::TranslatePercent => {
+                turn.clear_style_choice_pair(site, ordinal)
+            }
+            InlineTranslateKind::TranslateZ => turn.clear_style_choice(site, ordinal),
+        };
         if matches!(value, exact_plan::Value::Option(None)) {
-            return match kind {
-                InlineTranslateKind::Translate | InlineTranslateKind::TranslatePercent => {
-                    turn.clear_style_choice_pair(site, ordinal)
-                }
-                InlineTranslateKind::TranslateZ => turn.clear_style_choice(site, ordinal),
-            };
+            return clear(turn);
         }
         if let Some(text) = value.as_str() {
             let trimmed = text.trim_matches(['\t', '\n', '\u{c}', '\r', ' ']);
             if trimmed.eq_ignore_ascii_case("none") {
-                return match kind {
-                    InlineTranslateKind::Translate | InlineTranslateKind::TranslatePercent => {
-                        turn.clear_style_choice_pair(site, ordinal)
-                    }
-                    InlineTranslateKind::TranslateZ => turn.clear_style_choice(site, ordinal),
-                };
+                return clear(turn);
             }
             if let Some((px, pct, z)) = crate::computed::parse_translate_parts_open(text) {
                 return match kind {
@@ -585,15 +582,16 @@ impl PaintRows {
             .as_ref()
             .ok_or(exact_core::CoreFault::InvalidPlan)?
             .parse;
-        let decl = parse(plan, binding, value).ok_or(exact_core::CoreFault::InvalidPlan)?;
-        match (kind, decl) {
-            (
-                InlineTranslateKind::Translate | InlineTranslateKind::TranslatePercent,
-                Declaration::Clear,
-            ) => turn.clear_style_choice_pair(site, ordinal),
-            (InlineTranslateKind::TranslateZ, Declaration::Clear) => {
-                turn.clear_style_choice(site, ordinal)
+        let Some(decl) = parse(plan, binding, value) else {
+            // An invalid computed translate unsets all three rows. Report it once.
+            value.as_str().ok_or(exact_core::CoreFault::InvalidPlan)?;
+            if let (InlineTranslateKind::Translate, Some((journal, view))) = (kind, journal) {
+                journal.push(format!("view {view}: invalid translate value; unset"));
             }
+            return clear(turn);
+        };
+        match (kind, decl) {
+            (_, Declaration::Clear) => clear(turn),
             (
                 InlineTranslateKind::Translate,
                 Declaration::Paint(PaintOp {
@@ -881,8 +879,8 @@ impl crate::BoundStyle for DynamicChoice {
         site: exact_core::SlotId,
         field: exact_core::scene_delta::Field,
         value: &exact_plan::Value,
-        _: &mut Vec<String>,
-        _: u32,
+        journal: &mut Vec<String>,
+        view: u32,
     ) -> Result<(), exact_core::CoreFault> {
         let exact_core::scene_delta::Field::HostStyle(ordinal) = field else {
             return Err(exact_core::CoreFault::InvalidPlan);
@@ -890,7 +888,16 @@ impl crate::BoundStyle for DynamicChoice {
         if let Some(kind) = inline_translate_kind(ordinal) {
             return paint
                 .ok_or(exact_core::CoreFault::InvalidPlan)?
-                .publish_inline_translate(plan, &self.0, ordinal, kind, value, turn, site);
+                .publish_inline_translate(
+                    plan,
+                    &self.0,
+                    ordinal,
+                    kind,
+                    value,
+                    turn,
+                    site,
+                    Some((journal, view)),
+                );
         }
         let idx = paint
             .and_then(|rows| rows.intern_binding(plan, &self.0, value))
