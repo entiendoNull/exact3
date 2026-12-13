@@ -251,6 +251,7 @@ grow = [
   [2, "Keep virtual source names when displaying host check ranges."],
   [15, "Report the Mac collection startup refusal at the declaration checked by the editor."],
   [6, "Locate refused native commands, properties and handlers at their authored tokens."],
+  [10, "Resolve computed style refusals to the attributes the host rejected."],
 ]
 
 [[piece]]
@@ -810,6 +811,7 @@ grow = [
   [2, "Identify Mac context listeners on layout boxes (LLP 1258.001 D2 and LLP 1252 section 8)."],
   [11, "Share installation-directory admission between collection startup and product checks."],
   [161, "Evaluate CSS container dimensions from the fixed pane axes before layout (LLP 1263.000 D4)."],
+  [18, "Report the binding behind an admission refusal while inspecting the plan."],
 ]
 
 [[piece]]

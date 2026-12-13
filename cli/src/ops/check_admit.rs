@@ -14,10 +14,13 @@ pub(super) struct AdmissionContext<'a> {
     pub host: &'a str,
 }
 
+pub(super) type BindingSites = BTreeMap<String, BTreeSet<exact_plan::BindingsId>>;
+
 /// Emit ranged per-construct diagnostics for a `core-plan` admission refusal.
 pub(super) fn push_admission_missing(
     ctx: &AdmissionContext<'_>,
     missing: &BTreeMap<String, usize>,
+    binding_sites: &BindingSites,
     guidance_for: impl Fn(&str) -> Option<String>,
     findings: &mut Vec<Diagnostic>,
     text_lines: &mut Vec<String>,
@@ -43,7 +46,11 @@ pub(super) fn push_admission_missing(
         if let Some(h) = hint {
             diag = diag.expected(h);
         }
-        let mut ranges = ranges_for_key(ctx, &sources, key).into_iter();
+        let mut ranges = match binding_sites.get(key) {
+            Some(ids) => binding_ranges(ctx, &sources, ids),
+            None => ranges_for_key(ctx, &sources, key),
+        }
+        .into_iter();
         if let Some((file, range)) = ranges.next() {
             text_lines.push(format!("{file}:{}:{}: {msg}", range.line, range.column));
             diag = diag.range(range);
@@ -99,6 +106,28 @@ fn ranges_for_key(
     first_range_for_key(ctx, sources, key).into_iter().collect()
 }
 
+fn binding_ranges(
+    ctx: &AdmissionContext<'_>,
+    sources: &BTreeMap<&Path, &str>,
+    ids: &BTreeSet<exact_plan::BindingsId>,
+) -> Vec<(String, Range)> {
+    let mut sites = BTreeSet::new();
+    for (idx, node) in ctx.plan.nodes.iter().enumerate() {
+        for id in node.bindings.iter().filter(|id| ids.contains(id)) {
+            let binding = ctx.plan.binding(id);
+            let source = ctx
+                .map
+                .binding_source(idx, binding.kind, binding.id)
+                .or_else(|| ctx.map.node(idx).map(|(file, (start, _))| (file, start)));
+            sites.extend(source);
+        }
+    }
+    sites
+        .into_iter()
+        .filter_map(|(file, span)| span_to_range(ctx.cwd, sources, file, span))
+        .collect()
+}
+
 fn first_range_for_key(
     ctx: &AdmissionContext<'_>,
     sources: &BTreeMap<&Path, &str>,
@@ -128,9 +157,6 @@ fn first_range_for_key(
     }
     if let Some(node_name) = key.strip_prefix("node.") {
         return find_node_type_site(ctx, sources, node_name);
-    }
-    if key == "style-binding.computed" {
-        return find_computed_style_site(ctx, sources);
     }
     if key.starts_with("list.") {
         return find_node_type_site(ctx, sources, "List");
@@ -169,29 +195,6 @@ fn style_at(
         .binding_source(idx, BindingKind::Style, target as u16)
         .or_else(|| ctx.map.node(idx).map(|(file, (start, _))| (file, start)))?;
     span_to_range(ctx.cwd, sources, file, span)
-}
-
-fn find_computed_style_site(
-    ctx: &AdmissionContext<'_>,
-    sources: &BTreeMap<&Path, &str>,
-) -> Option<(String, Range)> {
-    for (idx, node) in ctx.plan.nodes.iter().enumerate() {
-        let has = node
-            .bindings
-            .iter()
-            .map(|id| ctx.plan.binding(id))
-            .any(|b| {
-                b.kind == BindingKind::Style
-                    && !exact_plan::is_literal(ctx.plan, ctx.plan.code(b.expr))
-            });
-        if !has {
-            continue;
-        }
-        if let Some((file, (start, _))) = ctx.map.node(idx) {
-            return span_to_range(ctx.cwd, sources, file, start);
-        }
-    }
-    None
 }
 
 fn find_prop_site(

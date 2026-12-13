@@ -534,6 +534,38 @@ fn apple_collection_preflight_selects_the_standalone_product() {
 }
 
 #[test]
+fn native_computed_style_refusals_skip_admitted_bindings() {
+    let src = br##"component App:
+  state active = false
+  state custom = "visible"
+  state colour = "#223344"
+  view:
+    column:
+      view background-color=(active ? colour : "#112233")
+      view overflow-x=(active ? "hidden" : custom)
+      view overflow-y=(active ? "hidden" : custom)
+"##;
+    for host in ["ios", "macos", "android"] {
+        let (out, _) = run(
+            &format!("exact check {host} app.contract"),
+            &[("app.contract", src)],
+        );
+        let d = out
+            .findings
+            .iter()
+            .find(|d| d.actual.as_deref() == Some("style-binding.computed"))
+            .unwrap();
+        let names: Vec<_> = d
+            .range
+            .iter()
+            .chain(d.related.iter().map(|r| &r.range))
+            .map(|r| std::str::from_utf8(&src[r.start..r.end]).unwrap())
+            .collect();
+        assert_eq!(names, ["overflow-x", "overflow-y"], "{host}");
+    }
+}
+
+#[test]
 fn native_command_refusals_locate_every_authored_call_once() {
     let entry = r#"use CopyButton from "./copy.contract"
 component App:

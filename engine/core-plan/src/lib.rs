@@ -252,11 +252,21 @@ impl Links {
     }
 
     pub fn admit(self, p: &Plan) -> Result<Admission, String> {
-        inspect(
+        self.admit_with_binding_sites(p, |_, _| {})
+    }
+
+    /// Inspect the dynamic product and identify bindings behind value and scope refusals.
+    pub fn admit_with_binding_sites(
+        self,
+        p: &Plan,
+        site: impl FnMut(exact_plan::BindingsId, &str),
+    ) -> Result<Admission, String> {
+        inspect_selected::<true, { u32::MAX }>(
             p,
             self.lookup::<{ u32::MAX }>(),
             &mut code::Scan::default(),
             self,
+            site,
         )
     }
 
@@ -274,6 +284,7 @@ impl Links {
             self.lookup::<SELECT>(),
             &mut code::Scan::default(),
             self,
+            |_, _| {},
         )
     }
 
@@ -345,7 +356,7 @@ fn inspect(
     scan: &mut code::Scan,
     links: Links,
 ) -> Result<Admission, String> {
-    inspect_selected::<true, { u32::MAX }>(p, lookup, scan, links)
+    inspect_selected::<true, { u32::MAX }>(p, lookup, scan, links, |_, _| {})
 }
 
 fn inspect_selected<const DATA: bool, const SELECT: u32>(
@@ -353,6 +364,7 @@ fn inspect_selected<const DATA: bool, const SELECT: u32>(
     lookup: impl Fn(&str) -> Option<Lower>,
     scan: &mut code::Scan,
     links: Links,
+    mut binding_site: impl FnMut(exact_plan::BindingsId, &str),
 ) -> Result<Admission, String> {
     #[cfg(exact_native)]
     let native_tables = links.native.map_or(0, |unit| unit.mask());
@@ -688,7 +700,12 @@ fn inspect_selected<const DATA: bool, const SELECT: u32>(
     let (mut missing_typography, mut missing_stacking) = (false, false);
     #[cfg(exact_native)]
     let mut native_required = 0;
-    for b in p.bindings.iter() {
+    for (index, b) in p.bindings.iter().enumerate() {
+        let id = exact_plan::BindingsId(index as u32);
+        let mut mapped = |key: String, count| {
+            binding_site(id, &key);
+            mapped(key, count);
+        };
         if need_typography && style_selection::typography_style(&b) {
             missing_typography = true;
             need_typography = false;
@@ -875,6 +892,7 @@ fn inspect_selected<const DATA: bool, const SELECT: u32>(
                         && style == Some(exact_core::style_ir::StylePropId::GRID_COLUMNS)
                         && links.property_mask & CONTROLS != 0
                     {
+                        binding_site(id, "style-binding.computed");
                         refused_grids += 1;
                     } else if !computed_style
                         && !dynamic_field_type
@@ -1160,6 +1178,7 @@ fn inspect_selected<const DATA: bool, const SELECT: u32>(
                         if owner
                             .is_some_and(|id| !grid_guard.is_some_and(|check| check(p, n.arm, id)))
                         {
+                            binding_site(id, "style-binding.computed");
                             refused_grids += 1;
                         }
                     }

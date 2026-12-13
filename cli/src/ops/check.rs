@@ -254,10 +254,18 @@ pub fn run(request: &Request) -> Outcome {
             } else {
                 exact_core_plan::StyleColumn::Web
             };
-            match exact_core_link::dynamic_images(column).admit(&plan) {
+            let mut binding_sites = admit::BindingSites::new();
+            let admission = exact_core_link::dynamic_images(column).admit_with_binding_sites(
+                &plan,
+                |id, key| {
+                    binding_sites.entry(key.to_owned()).or_default().insert(id);
+                },
+            );
+            match admission {
                 Ok(adm) if !adm.missing.is_empty() => admit::push_admission_missing(
                     &ctx,
                     &adm.missing,
+                    &binding_sites,
                     |k| exact_macos::format_refusal_guidance(k).1,
                     &mut findings,
                     &mut text_lines,
