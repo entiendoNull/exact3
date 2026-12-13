@@ -146,6 +146,12 @@ A keyed read can use a declared HTTP source or a pure TypeScript export. Members
 
 To port `copyText(value)`, use the clipboard package’s typed write operation and declare its write grant in `app.json`. See [Copy text on the web](../contract/reference/docs/recipes/native-module.md#copy-text-on-the-web).
 
+## Read the browser clock and color scheme
+
+Declare `resource clock = exactTime()` in a standalone page. In an action, `clock.epochAtZero + performanceNow()` gives the current Unix time in milliseconds. Each action reads one elapsed sample. The clock also provides the current UTC offset in minutes east of UTC, the language and time zone, and a random seed shared by the page’s clock declarations.
+
+Read the browser’s color preference with `exactViewport()`. Declare `prefersColorScheme: string` in its shape. It answers `"light"` or `"dark"` and updates when the preference changes.
+
 ## When a page ships script
 
 A static page can ship without script in a release build. A tab list can add script for keyboard focus. Links and browser controls can work without app script. Measure delivered bytes with a release build. A build with `--dev` can add script for inspection.

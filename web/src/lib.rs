@@ -96,6 +96,7 @@ pub(crate) mod url_inputs;
 pub(crate) mod viewport_list;
 mod viewport_pointer;
 mod visit_writes;
+mod wall_time;
 pub(crate) mod web_keep;
 pub(crate) mod web_persist;
 mod window_mode;

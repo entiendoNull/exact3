@@ -1250,6 +1250,12 @@ fn lower_checked(
                 Opcode::Call if scope.timer_clock && id == Stdlib::PerformanceNow as u32 => {
                     Some(entry("$clockAt".into(), true))
                 }
+                Opcode::Call
+                    if id == Stdlib::PerformanceNow as u32
+                        && crate::admission::clock::action_clock(plan) =>
+                {
+                    Some(entry("actionElapsed()".into(), true))
+                }
                 Opcode::Call => {
                     let mut forwards = false;
                     if let Some(nav) = navigation.as_mut() {

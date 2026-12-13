@@ -8,7 +8,7 @@ use exact_plan::TypeKind;
 use exact_plan_analysis::viewport_reads::Reads;
 
 // The data bake may stamp host answers as initial values and store readers.
-// Publish the viewport declarations the compiler supplied, then settle them
+// Publish the platform declarations the compiler supplied, then settle them
 // on the document's own runner before painting and on its carrier at activation.
 pub(crate) fn preserve_viewport_rows<T, E>(
     plan: &mut exact_plan::Plan,
@@ -17,7 +17,12 @@ pub(crate) fn preserve_viewport_rows<T, E>(
     let declarations: std::collections::BTreeMap<_, _> = plan
         .resources
         .iter()
-        .filter(|row| plan.str(row.source) == exact_plan_analysis::viewport::SOURCE)
+        .filter(|row| {
+            matches!(
+                plan.str(row.source),
+                exact_plan_analysis::viewport::SOURCE | crate::wall_time::SOURCE
+            )
+        })
         .map(|row| (row.name, (row.initial, row.initial_args, row.reader)))
         .collect();
     let result = specialize(plan)?;
@@ -41,7 +46,10 @@ fn shared_viewport(plan: &Plan) -> bool {
 }
 
 fn projected_viewport(plan: &Plan, reads: &Reads, gated: bool) -> bool {
-    shared_viewport(plan) || !topology::Watches::new(reads).is_empty() || gated
+    shared_viewport(plan)
+        || !crate::wall_time::reads(plan).is_empty()
+        || !topology::Watches::new(reads).is_empty()
+        || gated
 }
 
 fn sampled_fields(reads: &Reads) -> impl Iterator<Item = &'static str> + '_ {
@@ -77,6 +85,9 @@ fn declaration_reads(plan: &Plan, row: &exact_plan::ResourcesRow) -> Reads {
 }
 
 pub(crate) fn platform_row(plan: &Plan, row: &exact_plan::ResourcesRow) -> Checked<String> {
+    if plan.str(row.source) == crate::wall_time::SOURCE {
+        return crate::wall_time::row(plan, row, sampled_fields(&Reads::of(plan)).count());
+    }
     for (invalid, message) in [
         (!row.args.is_empty(), "exactViewport takes no arguments. Call exactViewport() without arguments"),
         (row.keep, "exactViewport cannot use keep. Remove keep to read the current document"),
@@ -302,12 +313,17 @@ pub(super) fn platform_wire(plan: &Plan, mut runtime: String) -> Checked<String>
     } else {
         runtime.push_str("function platformFirst(){platformSample(true);}\n");
     }
+    let wall = crate::wall_time::reads(plan);
     if projected {
         runtime.push_str("let platformFacts;\n");
-        let values = sampled_fields(&read_fields)
+        let mut values = sampled_fields(&read_fields)
             .filter_map(viewport_sample)
-            .collect::<Vec<_>>()
-            .join(",");
+            .collect::<Vec<_>>();
+        if !wall.is_empty() {
+            runtime.push_str(&crate::wall_time::sample(plan));
+            values.push("...wallFacts()".into());
+        }
+        let values = values.join(",");
         use std::fmt::Write;
         writeln!(runtime, "function platformMeasure(){{return [{values}];}}").unwrap();
     }
@@ -371,7 +387,14 @@ pub(super) fn platform_wire(plan: &Plan, mut runtime: String) -> Checked<String>
     if !topology.is_empty() {
         runtime.push_str("function platformTopologyChanged(){platformChanged();}");
     }
+    let wall_events = crate::wall_time::events(plan);
+    if let Some(events) = &wall_events {
+        runtime.push_str(events);
+    }
     runtime.push_str(PLATFORM_RETIRE);
+    if wall_events.is_some() {
+        runtime.push_str("wallStop();");
+    }
     if plan.facts.development {
         runtime.push_str("hostRetireStyles?.();");
     }

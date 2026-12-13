@@ -63,6 +63,7 @@ fn viewport_unprovided_fields_and_embedded_mounts_are_refused() {
             "height",
             "pointer",
             "accessibilityTextSize",
+            "prefersColorScheme",
             "prefersReducedMotion",
         ]
         .contains(f)

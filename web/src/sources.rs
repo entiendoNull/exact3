@@ -939,7 +939,7 @@ pub(crate) fn resource(plan: &Plan, row: &exact_plan::ResourcesRow) -> Checked<S
             .ok_or("resource placeholder has no source value representation")?,
     )
 }
-fn value(v: &exact_plan::Value) -> Checked<String> {
+pub(crate) fn value(v: &exact_plan::Value) -> Checked<String> {
     use exact_plan::Value::*;
     Ok(match v {
         Number(n) if n.is_finite() => serde_json::to_string(n).map_err(|e| e.to_string())?,
@@ -1069,9 +1069,12 @@ pub(crate) fn keyed_row(plan: &Plan, row: &exact_plan::ResourcesRow) -> Checked<
     ))
 }
 
-/// The viewport resource is answered by the standalone document.
+/// Host observations answered by the standalone document.
 pub(crate) fn platform(plan: &Plan, row: &exact_plan::ResourcesRow) -> bool {
-    plan.str(row.source) == exact_plan_analysis::viewport::SOURCE
+    matches!(
+        plan.str(row.source),
+        exact_plan_analysis::viewport::SOURCE | crate::wall_time::SOURCE
+    )
 }
 pub(crate) fn platforms(plan: &Plan) -> bool {
     plan.resources.iter().any(|r| platform(plan, r))
@@ -1129,7 +1132,12 @@ pub(crate) fn omit_unread_viewport(plan: &mut exact_plan::Plan) {
         .iter()
         .enumerate()
         .map(|(id, row)| {
-            if read.contains(&id) || plan.str(row.source) != exact_plan_analysis::viewport::SOURCE {
+            if read.contains(&id)
+                || !matches!(
+                    plan.str(row.source),
+                    exact_plan_analysis::viewport::SOURCE | crate::wall_time::SOURCE
+                )
+            {
                 let index = next;
                 next += 1;
                 Some(index)
@@ -1162,8 +1170,18 @@ pub(crate) fn viewport_admit(
     embedded: bool,
 ) -> Result<(), (exact_plan::StrId, String)> {
     for row in plan.resources.iter().filter(|r| platform(plan, r)) {
+        if embedded && plan.str(row.source) == crate::wall_time::SOURCE {
+            return Err((
+                row.name,
+                "Publish a standalone document to read exactTime() in the browser.".into(),
+            ));
+        }
         if embedded {
             return Err((row.name, "an embedded mount does not measure itself yet; publish a standalone document to read viewport width and height".into()));
+        }
+        if plan.str(row.source) == crate::wall_time::SOURCE {
+            crate::wall_time::admit(plan, row).map_err(|why| (row.name, why))?;
+            continue;
         }
         if viewport_placeholder(row) {
             return Err((row.name, VIEWPORT_PLACEHOLDER_REFUSAL.into()));
@@ -1174,6 +1192,14 @@ pub(crate) fn viewport_admit(
                 && plan.type_(plan.field(field).ty).kind != TypeKind::Bool
             {
                 return Err((row.name, format!("declare viewport.{name} as bool")));
+            }
+            if name == "prefersColorScheme"
+                && plan.type_(plan.field(field).ty).kind != TypeKind::String
+            {
+                return Err((
+                    row.name,
+                    "declare viewport.prefersColorScheme as string".into(),
+                ));
             }
             if !viewport_field(name) {
                 return Err((

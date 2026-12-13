@@ -189,6 +189,7 @@ grow = [
   [1, "Identify style rows printed together in the generated web reference."],
   [-46, "Resolve web command refusals from compiler spans and remove the dialog source reparser."],
   [55, "Send typed mutation arguments to pure TypeScript exports and settle replies through the session."],
+  [353, "Share wall time, action elapsed time and browser color preference across a standalone page’s host observations."],
 ]
 
 [[piece]]

@@ -8,6 +8,7 @@ use exact_plan_analysis::{
 
 #[derive(Clone, Copy)]
 pub(super) enum Field {
+    ColorScheme,
     ReducedMotion,
     Posture,
     Horizontal,
@@ -15,7 +16,8 @@ pub(super) enum Field {
 }
 
 impl Field {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
+        Self::ColorScheme,
         Self::ReducedMotion,
         Self::Posture,
         Self::Horizontal,
@@ -28,6 +30,7 @@ impl Field {
 
     fn name(self) -> &'static str {
         match self {
+            Self::ColorScheme => "prefersColorScheme",
             Self::ReducedMotion => "prefersReducedMotion",
             Self::Posture => "devicePosture",
             Self::Horizontal => "horizontalViewportSegments",
@@ -37,6 +40,7 @@ impl Field {
 
     fn watcher(self) -> &'static str {
         match self {
+            Self::ColorScheme => "platformColorScheme",
             Self::ReducedMotion => "platformReducedMotion",
             Self::Posture => "platformDevicePosture",
             Self::Horizontal => "platformHorizontalViewportSegments",
@@ -45,16 +49,25 @@ impl Field {
     }
 
     pub(super) fn read(self) -> String {
-        if matches!(self, Self::ReducedMotion) {
-            format!("{}.matches", self.watcher())
-        } else {
-            format!("{}.read()", self.watcher())
+        let watcher = self.watcher();
+        match self {
+            Self::ReducedMotion => format!("{watcher}.matches"),
+            Self::ColorScheme => format!("({watcher}.matches?'dark':'light')"),
+            _ => format!("{watcher}.read()"),
+        }
+    }
+
+    fn media_query(self) -> Option<&'static str> {
+        match self {
+            Self::ReducedMotion => Some("(prefers-reduced-motion: reduce)"),
+            Self::ColorScheme => Some("(prefers-color-scheme: dark)"),
+            _ => None,
         }
     }
 
     fn axis(self) -> Option<&'static str> {
         match self {
-            Self::ReducedMotion | Self::Posture => None,
+            Self::ColorScheme | Self::ReducedMotion | Self::Posture => None,
             Self::Horizontal => Some("horizontal"),
             Self::Vertical => Some("vertical"),
         }
@@ -62,6 +75,7 @@ impl Field {
 
     pub(super) fn valid(self, input: &str) -> String {
         match self {
+            Self::ColorScheme => format!("({input}==='light'||{input}==='dark')"),
             Self::ReducedMotion => format!("typeof {input}==='boolean'"),
             Self::Posture => format!("({input}==='continuous'||{input}==='folded')"),
             Self::Horizontal | Self::Vertical => {
@@ -103,8 +117,8 @@ impl Watches {
                     "const {watcher}=watchViewportSegments('{axis}',{changed});"
                 )
                 .unwrap();
-            } else if matches!(field, Field::ReducedMotion) {
-                write!(script, "const {watcher}=matchMedia('(prefers-reduced-motion: reduce)');{watcher}.addEventListener('change',{changed});").unwrap();
+            } else if let Some(query) = field.media_query() {
+                write!(script, "const {watcher}=matchMedia('{query}');{watcher}.addEventListener('change',{changed});").unwrap();
             } else {
                 write!(script, "const {watcher}=watchViewportPosture({changed});").unwrap();
             }
@@ -115,7 +129,7 @@ impl Watches {
         use std::fmt::Write;
         for &field in &self.0 {
             let watcher = field.watcher();
-            if matches!(field, Field::ReducedMotion) {
+            if field.media_query().is_some() {
                 write!(script, "{watcher}.removeEventListener('change',{changed});").unwrap();
             } else {
                 write!(script, "{watcher}.close();").unwrap();
@@ -126,7 +140,7 @@ impl Watches {
     pub(super) fn refresh(&self, script: &mut String) {
         use std::fmt::Write;
         for &field in &self.0 {
-            if !matches!(field, Field::ReducedMotion) {
+            if field.media_query().is_none() {
                 write!(script, "{}.refresh();", field.watcher()).unwrap();
             }
         }

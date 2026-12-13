@@ -54,6 +54,7 @@ fn independent_turns(plan: &Plan) -> bool {
         || crate::drawing::Drawings::any_surface(plan)
         || crate::active::events::hover(plan)
         || crate::admission::clock::enabled(plan)
+        || crate::admission::clock::action_clock(plan)
         || !plan.mutations.is_empty()
         || !plan.list_maxima.is_empty()
             && crate::active::writable(plan)
