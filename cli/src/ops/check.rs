@@ -104,12 +104,18 @@ pub fn run(request: &Request) -> Outcome {
 
     // Admission needs the same entry the editor checked, even before the first save.
     let mut target_findings = Vec::new();
-    let native = match request.host.as_deref() {
-        Some(host @ ("ios" | "macos" | "android")) if report.ok => {
+    let preview = request.host.is_none() && request.flag("strict");
+    let admission_plan = match request.host.or(preview.then_some("preview")) {
+        Some(host @ ("ios" | "macos" | "android" | "preview")) if report.ok => {
             let mut session = contract::CompileSession::new();
             session.set_contract_overlay(&path, report.files[&report.file].as_str());
-            let platform = if host == "macos" { "ios" } else { host };
-            match session.compile_path_ported_for_target(&path, platform) {
+            let compiled = if preview {
+                session.compile_path_ported(&path)
+            } else {
+                let platform = if host == "macos" { "ios" } else { host };
+                session.compile_path_ported_for_target(&path, platform)
+            };
+            match compiled {
                 Ok(ported) => match ported {
                     contract::PortCompiled::Ordinary(plan, map) => Some((host, plan, map, false)),
                     contract::PortCompiled::Collection(coll) if host == "ios" => {
@@ -239,7 +245,7 @@ pub fn run(request: &Request) -> Outcome {
         }
         findings.push(diagnostic);
     }
-    if let Some((host, plan, map, is_origin)) = native {
+    if let Some((host, plan, map, is_origin)) = admission_plan {
         let app_dir = path.parent().unwrap_or(&request.cwd);
         let ctx = admit::AdmissionContext {
             plan: &plan,
@@ -248,25 +254,37 @@ pub fn run(request: &Request) -> Outcome {
             target,
             host,
         };
-        if !is_origin {
+        if preview || !is_origin {
             let column = if host == "ios" {
                 exact_core_plan::StyleColumn::Ios
             } else {
                 exact_core_plan::StyleColumn::Web
             };
             let mut binding_sites = admit::BindingSites::new();
-            let admission = exact_core_link::dynamic_images(column).admit_with_binding_sites(
-                &plan,
-                |id, key| {
-                    binding_sites.entry(key.to_owned()).or_default().insert(id);
-                },
-            );
+            let links = if preview {
+                exact_core_link::development(
+                    &plan,
+                    column,
+                    is_origin && plan.needs_account_classification(),
+                )
+            } else {
+                exact_core_link::dynamic_images(column)
+            };
+            let admission = links.admit_with_binding_sites(&plan, |id, key| {
+                binding_sites.entry(key.to_owned()).or_default().insert(id);
+            });
             match admission {
                 Ok(adm) if !adm.missing.is_empty() => admit::push_admission_missing(
                     &ctx,
                     &adm.missing,
                     &binding_sites,
-                    |k| exact_macos::format_refusal_guidance(k).1,
+                    |k| {
+                        if preview {
+                            None
+                        } else {
+                            exact_macos::format_refusal_guidance(k).1
+                        }
+                    },
                     &mut findings,
                     &mut text_lines,
                     &mut error_count,

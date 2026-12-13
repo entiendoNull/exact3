@@ -248,6 +248,29 @@ pub const fn dynamic(column: StyleColumn) -> Links {
     }
 }
 
+/// Links used to open a development session, including its tab chrome and account sources.
+pub fn development(plan: &Plan, column: StyleColumn, accounts: bool) -> Links {
+    use exact_core_plan::{tabs, IMAGES, TABS};
+    let base = dynamic(column);
+    static ACCOUNT_SOURCES: exact_core_plan::SourceLinks = exact_core_plan::SOURCES
+        .with_viewport()
+        .with_host_facts()
+        .with_page()
+        .with_members()
+        .with_accounts();
+    let property_mask = (base.property_mask & !TABS) | tabs(plan) | IMAGES;
+    Links {
+        data: if accounts {
+            Some(&ACCOUNT_SOURCES)
+        } else {
+            base.data
+        },
+        theme: Some(exact_core_plan::FULL_THEME),
+        property_mask,
+        ..base
+    }
+}
+
 /// Dynamic links for hosts whose scene catalogue admits image nodes even without
 /// `--cfg exact_canvas_images` (such as Apple companion image archives).
 pub const fn dynamic_images(column: StyleColumn) -> Links {

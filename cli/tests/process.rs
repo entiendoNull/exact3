@@ -246,9 +246,9 @@ fn exact_check_json_piped_into_exact_fix_stdin_repairs_in_one_shot() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Native checks must report the unsaved source and its range even if the saved entry passes.
+/// Each check reads the editor buffer even when the saved entry would pass.
 #[test]
-fn native_check_admits_the_editor_buffer() {
+fn check_admits_the_editor_buffer_for_the_selected_host_or_preview() {
     let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("exact_check_buffer_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -256,7 +256,7 @@ fn native_check_admits_the_editor_buffer() {
     std::fs::write(dir.join("app.contract"), saved).unwrap();
     let edit = dir.join("edit");
     std::fs::write(&edit, format!("{saved} filter=\"blur(2px)\"\n")).unwrap();
-    for host in ["ios", "android", "macos"] {
+    for host in ["ios", "android", "macos", "--strict"] {
         let out = Command::new(env!("CARGO_BIN_EXE_exact"))
             .args(["check", host, "--stdin", "--json"])
             .current_dir(&dir)
@@ -269,6 +269,30 @@ fn native_check_admits_the_editor_buffer() {
         assert_eq!(report["findings"][0]["range"]["line"], 3);
     }
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn strict_check_reports_preview_refusals_at_each_use() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("app.contract");
+    let source = "component App:\n  view:\n    column:\n      text \"One\" -exact-layout-transition=\"500ms ease-in-out\"\n      text \"Two\" -exact-layout-transition=\"200ms ease\"\n";
+    std::fs::write(entry, source).unwrap();
+    let run = |flags: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_exact"))
+            .args(["check", "--json"])
+            .args(flags)
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    };
+    assert_eq!(run(&[])["verdict"], "pass");
+    let report = run(&["--strict"]);
+    assert_eq!(report["verdict"], "findings", "{report}");
+    let finding = &report["findings"][0];
+    assert_eq!(finding["actual"], "style.layout_transition");
+    assert_eq!(finding["range"]["line"], 4);
+    assert_eq!(finding["related"][0]["range"]["line"], 5);
 }
 
 #[test]

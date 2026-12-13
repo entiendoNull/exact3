@@ -103,7 +103,61 @@ fn ranges_for_key(
             .filter_map(|(file, span)| span_to_range(ctx.cwd, sources, file, span))
             .collect();
     }
-    first_range_for_key(ctx, sources, key).into_iter().collect()
+    let style = key
+        .strip_prefix("style.")
+        .or_else(|| key.strip_prefix("value.style."))
+        .and_then(style_id_by_key)
+        .map(|id| (BindingKind::Style, id as u16));
+    let binding = style.or_else(|| {
+        let name = key
+            .strip_prefix("prop.")
+            .or_else(|| key.strip_prefix("value.prop."))?;
+        exact_schema::PropId::ALL
+            .iter()
+            .find(|id| id.name().eq_ignore_ascii_case(name))
+            .map(|&id| (BindingKind::Prop, id as u16))
+    });
+    if let Some((kind, wire)) = binding {
+        let ids = ctx
+            .plan
+            .bindings
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.kind == kind && b.id == wire)
+            .map(|(idx, _)| exact_plan::BindingsId(idx as u32))
+            .collect();
+        return binding_ranges(ctx, sources, &ids);
+    }
+    let event_name = key.strip_prefix("handlers.event.");
+    let node_name = key
+        .strip_prefix("node.")
+        .or_else(|| key.starts_with("list.").then_some("List"));
+    let sites = ctx
+        .plan
+        .nodes
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, node)| {
+            let start = || ctx.map.node(idx).map(|(file, (span, _))| (file, span));
+            if let Some(name) = event_name {
+                let event = node
+                    .handlers
+                    .iter()
+                    .map(|id| ctx.plan.handler(id).event)
+                    .find(|event| format!("{event:?}").eq_ignore_ascii_case(name))?;
+                ctx.map.handler_source(idx, event).or_else(start)
+            } else {
+                let name = node_name?;
+                exact_schema::NodeType::from_wire(node.node_type)
+                    .filter(|ty| ty.name().eq_ignore_ascii_case(name))?;
+                start()
+            }
+        })
+        .collect::<BTreeSet<_>>();
+    sites
+        .into_iter()
+        .filter_map(|(file, span)| span_to_range(ctx.cwd, sources, file, span))
+        .collect()
 }
 
 fn binding_ranges(
@@ -126,42 +180,6 @@ fn binding_ranges(
         .into_iter()
         .filter_map(|(file, span)| span_to_range(ctx.cwd, sources, file, span))
         .collect()
-}
-
-fn first_range_for_key(
-    ctx: &AdmissionContext<'_>,
-    sources: &BTreeMap<&Path, &str>,
-    key: &str,
-) -> Option<(String, Range)> {
-    if let Some(style_name) = key
-        .strip_prefix("style.")
-        .or_else(|| key.strip_prefix("value.style."))
-    {
-        let style = style_id_by_key(style_name)?;
-        return ctx.plan.nodes.iter().enumerate().find_map(|(idx, node)| {
-            node.bindings
-                .iter()
-                .map(|id| ctx.plan.binding(id))
-                .find(|b| b.kind == BindingKind::Style && b.id == style as u16)?;
-            style_at(ctx, sources, idx, style)
-        });
-    }
-    if let Some(event_name) = key.strip_prefix("handlers.event.") {
-        return find_handler_site(ctx, sources, event_name);
-    }
-    if let Some(prop_name) = key
-        .strip_prefix("prop.")
-        .or_else(|| key.strip_prefix("value.prop."))
-    {
-        return find_prop_site(ctx, sources, prop_name);
-    }
-    if let Some(node_name) = key.strip_prefix("node.") {
-        return find_node_type_site(ctx, sources, node_name);
-    }
-    if key.starts_with("list.") {
-        return find_node_type_site(ctx, sources, "List");
-    }
-    None
 }
 
 fn style_id_by_key(name: &str) -> Option<StyleId> {
@@ -195,69 +213,4 @@ fn style_at(
         .binding_source(idx, BindingKind::Style, target as u16)
         .or_else(|| ctx.map.node(idx).map(|(file, (start, _))| (file, start)))?;
     span_to_range(ctx.cwd, sources, file, span)
-}
-
-fn find_prop_site(
-    ctx: &AdmissionContext<'_>,
-    sources: &BTreeMap<&Path, &str>,
-    prop_name: &str,
-) -> Option<(String, Range)> {
-    for (idx, node) in ctx.plan.nodes.iter().enumerate() {
-        let binding = node
-            .bindings
-            .iter()
-            .map(|id| ctx.plan.binding(id))
-            .find(|b| {
-                b.kind == BindingKind::Prop
-                    && exact_schema::PropId::from_wire(b.id)
-                        .is_some_and(|p| p.name().eq_ignore_ascii_case(prop_name))
-            });
-        if let Some(binding) = binding {
-            let (file, span) = ctx
-                .map
-                .binding_source(idx, binding.kind, binding.id)
-                .or_else(|| ctx.map.node(idx).map(|(file, (start, _))| (file, start)))?;
-            return span_to_range(ctx.cwd, sources, file, span);
-        }
-    }
-    None
-}
-
-fn find_handler_site(
-    ctx: &AdmissionContext<'_>,
-    sources: &BTreeMap<&Path, &str>,
-    event_name: &str,
-) -> Option<(String, Range)> {
-    for (idx, node) in ctx.plan.nodes.iter().enumerate() {
-        let event = node
-            .handlers
-            .iter()
-            .map(|hid| ctx.plan.handler(hid).event)
-            .find(|event| format!("{event:?}").eq_ignore_ascii_case(event_name));
-        if let Some(event) = event {
-            let (file, span) = ctx
-                .map
-                .handler_source(idx, event)
-                .or_else(|| ctx.map.node(idx).map(|(file, (start, _))| (file, start)))?;
-            return span_to_range(ctx.cwd, sources, file, span);
-        }
-    }
-    None
-}
-
-fn find_node_type_site(
-    ctx: &AdmissionContext<'_>,
-    sources: &BTreeMap<&Path, &str>,
-    node_name: &str,
-) -> Option<(String, Range)> {
-    for (idx, node) in ctx.plan.nodes.iter().enumerate() {
-        if exact_schema::NodeType::from_wire(node.node_type)
-            .is_some_and(|nt| nt.name().eq_ignore_ascii_case(node_name))
-        {
-            if let Some((file, (start, _))) = ctx.map.node(idx) {
-                return span_to_range(ctx.cwd, sources, file, start);
-            }
-        }
-    }
-    None
 }

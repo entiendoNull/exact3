@@ -29,26 +29,8 @@ impl CoreEngine {
         host: HostInputs,
         accounts: bool,
     ) -> Result<Self, String> {
-        use exact_core_plan::{tabs, IMAGES, TABS};
         let plan = plan.into_plan();
-        let base = exact_core_link::dynamic(host.column);
-        static ACCOUNT_SOURCES: exact_core_plan::SourceLinks = exact_core_plan::SOURCES
-            .with_viewport()
-            .with_host_facts()
-            .with_page()
-            .with_members()
-            .with_accounts();
-        let property_mask = (base.property_mask & !TABS) | tabs(&plan) | IMAGES;
-        let links = Links {
-            data: if accounts {
-                Some(&ACCOUNT_SOURCES)
-            } else {
-                base.data
-            },
-            theme: Some(exact_core_plan::FULL_THEME),
-            property_mask,
-            ..base
-        };
+        let links = exact_core_link::development(&plan, host.column, accounts);
         Self::selected(plan, id, host, links)
     }
 
