@@ -160,6 +160,7 @@ pub(crate) fn part(id: StyleId) -> Option<(&'static str, StyleId)> {
     match id {
         StyleId::PressBackgroundColor => Some((":active", StyleId::BackgroundColor)),
         StyleId::PressColor => Some((":active", StyleId::TextColor)),
+        StyleId::PressCursor => Some((":active", StyleId::Cursor)),
         StyleId::PlaceholderColor => Some(("::placeholder", StyleId::TextColor)),
         _ => None,
     }
@@ -187,15 +188,18 @@ pub(crate) fn control_paint(
             // State paint wins over inline base declarations. Plan order puts
             // keyboard focus above hover, then press above both.
             let declaration = css.text.trim_end_matches(';');
-            let selector = if selector == ":focus-visible"
-                && plan
-                    .facts
-                    .worlds
-                    .admits(plan, &plan.node(exact_plan::NodesId(site as u32)))
-            {
-                ":is(:focus-visible,:has(>canvas[data-exact-world]:focus-visible))"
-            } else {
-                selector
+            let world = plan
+                .facts
+                .worlds
+                .admits(plan, &plan.node(exact_plan::NodesId(site as u32)));
+            let selector = match selector {
+                ":focus-visible" if world => {
+                    ":is(:focus-visible,:has(>canvas[data-exact-world]:focus-visible))"
+                }
+                ":active" if world && b.id == StyleId::Cursor as u16 => {
+                    ":has(>canvas[data-world-pressed])"
+                }
+                _ => selector,
             };
             rule.push_str(&format!(
                 "{target}:not(:disabled,[aria-disabled=true]){selector}{{{declaration}!important}}"
@@ -498,7 +502,7 @@ pub(crate) const fn disposition(id: StyleId) -> Disposition {
         S::PositionArea => NotYet(POPOVER),
         S::Transition | S::Animation => Print(Text),
         S::ExitAnimation | S::LayoutTransition | S::DragTimeline | S::TranslateVelocity => Behaviour(MOTION),
-        S::PressScale | S::PressOpacity | S::PressOpacityTo | S::PressBackgroundColor | S::PressColor | S::PressHaptic => Behaviour(PRESS),
+        S::PressScale | S::PressOpacity | S::PressOpacityTo | S::PressBackgroundColor | S::PressColor | S::PressCursor | S::PressHaptic => Behaviour(PRESS),
         S::HoverEffect | S::ScrollEdgeEffect | S::SmartInvert | S::ContentTransition | S::GlassTint | S::TintAdjustment
         | S::ControlSize | S::ControlCornerStyle | S::SymbolRendering | S::SymbolPalette | S::SymbolValue
         | S::SymbolEffect | S::Mode | S::SafeArea
@@ -535,7 +539,9 @@ pub(crate) const fn disposition(id: StyleId) -> Disposition {
         S::WrapFlow => Behaviour("absolute exclusions need layout integration; Chrome does not implement wrap-flow"),
         S::Fit => Behaviour("text shrinking needs measured font scaling; CSS has no equivalent property"),
         S::Zoom => NotYet("zoom is admitted only on WebView, whose navigation and message policy is not projected"),
-        S::VerticalAlign | S::BaselineShift | S::OutlineWidth | S::OutlineColor | S::OutlineOffset => NotYet("inline image and atom paint rows need the paragraph atom projection"),
+        S::OutlineWidth | S::OutlineOffset => Print(Px),
+        S::OutlineColor => Print(Color),
+        S::VerticalAlign | S::BaselineShift => NotYet("inline image and atom paint rows need the paragraph atom projection"),
         S::PlaceholderColor => Behaviour("the field paints its hint through ::placeholder"),
         S::FontSmoothing => NotYet("-webkit-font-smoothing affects macOS rasterization; this browser comparison cannot qualify it on Linux"),
         S::Rotate => Print(Text),

@@ -806,6 +806,7 @@ pub fn nonnegative_row(style: crate::StyleId) -> bool {
             | RowGap
             | ColumnGap
             | ColumnRuleWidth
+            | OutlineWidth
             | BorderWidthTop
             | BorderWidthRight
             | BorderWidthBottom

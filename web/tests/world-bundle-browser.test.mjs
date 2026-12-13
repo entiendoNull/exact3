@@ -78,8 +78,12 @@ component App:
       button "Shrink" testId="shrink" aria-keyshortcuts="Space" press=shrink
       button "Toggle" testId="toggle" press=toggle
       if visible:
-        canvas surface=world(seed=7, renderScale=scale) width=180 height=120 aria-label="Preview" message=message error=problem:
+        canvas surface=world(seed=7, renderScale=scale) width=180 height=120 cursor="grab" aria-label="Preview" message=message error=problem:
+          :active:
+            cursor="grabbing"
           :focus-visible:
+            outline="2px solid #ff0000"
+            outline-offset=2
             box-shadow="0 0 0 3px #336699"
           button "Add" testId="post" press=post
       text hud.count.toString() testId="count"
@@ -131,6 +135,24 @@ component App:
     await wait('scale changed during startup','mounts[1].scales.length===1');
     expect(await evaluate(`const backing=mounts[1].canvas, wrapper=backing.parentElement;
       backing.focus(); [backing.matches(':focus-visible'), getComputedStyle(wrapper).boxShadow.includes('rgb(51, 102, 153)')]`)).toEqual([true,true]);
+    expect(await evaluate("[getComputedStyle(wrapper).outlineStyle,getComputedStyle(wrapper).outlineOffset]")).toEqual(['solid','2px']);
+    const point=await evaluate(`const rect=backing.getBoundingClientRect(), x=rect.right-8, y=rect.bottom-8;
+      [x,y,document.elementFromPoint(x,y)===backing]`);
+    expect(point[2]).toBe(true);
+    const [x,y]=point;
+    const mouse=(type,buttons)=>browser.cdp.send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons,clickCount:1},sessionId);
+    const cursor=()=>evaluate('getComputedStyle(backing).cursor');
+    expect(await cursor()).toBe('grab');
+    await mouse('mousePressed',1);
+    expect(await cursor()).toBe('grabbing');
+    await mouse('mouseReleased',0);
+    expect(await cursor()).toBe('grab');
+    await browser.cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true},sessionId);
+    const touch=(type,touchPoints)=>browser.cdp.send('Input.dispatchTouchEvent',{type,touchPoints},sessionId);
+    await touch('touchStart',[{x,y}]);
+    expect(await cursor()).toBe('grabbing');
+    await touch('touchCancel',[]);
+    await wait('cursor after cancellation',"getComputedStyle(backing).cursor==='grab'");
     expect(await evaluate(`id('post').focus(); getComputedStyle(wrapper).boxShadow.includes('rgb(51, 102, 153)')`)).toBe(false);
     expect(await evaluate(`const gameKey=(key,code)=>mounts[1].canvas.dispatchEvent(new KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true}));
       [gameKey(' ','Space'),gameKey('w','KeyW'),mounts[1].keys]`)).toEqual([false,true,['KeyW']]);

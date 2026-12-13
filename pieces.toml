@@ -213,6 +213,7 @@ grow = [
   [6, "Evaluate fixed Markdown with the same state and derive rules as other static bindings."],
   [6, "Locate Markdown whose value can change on hydration or after an asynchronous write."],
   [6, "Keep control colors and their Forma mode declarations together on every page."],
+  [43, "Publish independent keyboard outlines and track the pressed cursor on opted-in world canvases"],
 ]
 
 [[piece]]
