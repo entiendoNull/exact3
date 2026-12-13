@@ -321,6 +321,8 @@ pub struct Extended {
     pub decoration: u8,
     /// Packed scroll-snap state (low nibble type, high nibble align), kept beside the wire row.
     pub snap: u8,
+    /// Native indicator policy, independent of the scroll port and content extent.
+    pub scrollbar_width: u8,
 }
 impl Extended {
     /// Extra fields kept beside the wire row for change detection and native projection.
@@ -336,12 +338,13 @@ impl Extended {
         self.snap != 0
     }
     /// The nonempty sections, in wire order: border, scroll bounds, typography,
-    /// pointer events.
+    /// pointer events. The indicator width occupies bits 4–5 with no payload.
     pub(crate) fn bits(&self) -> u8 {
         u8::from(self.border.painted())
             | u8::from(self.scroll.is_some()) << 1
             | u8::from(self.typography != Default::default()) << 2
             | u8::from(self.interactive.is_some()) << 3
+            | self.scrollbar_width << 4
     }
     /// The bytes that follow a record's layout for these bits.
     pub(crate) fn wire_size(bits: u8) -> usize {
@@ -533,6 +536,14 @@ impl LayoutRow {
             #[cfg(exact_typography)]
             decoration: self.style.get().effective_decoration(),
             snap: self.style.get().snap(),
+            scrollbar_width: if self.kind == LayoutKind::Scroll {
+                match self.style.get().extension(StylePropId::SCROLLBAR_WIDTH) {
+                    Some(crate::style_ir::StyleValue::Keyword(width)) => width as u8,
+                    _ => 0,
+                }
+            } else {
+                0
+            },
         };
         (e.bits() != 0 || e.has_extra()).then_some(e)
     }

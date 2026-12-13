@@ -686,6 +686,7 @@ fn emit_feature_flags_and_rows(selected: &SelectedPlan, swift: &mut String) {
          let macosHasSceneAdmission: Bool = {}\n\
          let macosHasAppearance: Bool = {}\n\
          let macosHasVisualEffects: Bool = {}\n\
+         let macosHasScrollIndicators: Bool = {}\n\
          let macosHasSnap: Bool = {}\n\
          let macosHasScroll: Bool = {}\n\
          let macosHasTestIdentifiers: Bool = {}\n\
@@ -702,6 +703,7 @@ fn emit_feature_flags_and_rows(selected: &SelectedPlan, swift: &mut String) {
         selected.scene_admission,
         selected.appearance,
         selected.visual_effects,
+        selected.scroll_indicators,
         selected.snap,
         selected.scroll,
         selected.test_identifiers,

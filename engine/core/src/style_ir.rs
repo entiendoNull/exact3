@@ -88,7 +88,8 @@ impl StylePropId {
     pub const GRID_COLUMN: Self = Self(72);
     pub const GRID_ROW: Self = Self(73);
     pub const SAFE_AREA: Self = Self(74);
-    const LAST: Self = Self::SAFE_AREA;
+    pub const SCROLLBAR_WIDTH: Self = Self(75);
+    const LAST: Self = Self::SCROLLBAR_WIDTH;
     pub fn margin_side(self) -> Option<usize> {
         self.0
             .checked_sub(Self::MARGIN_TOP.0)
@@ -223,7 +224,9 @@ impl StylePropId {
             Self::SCROLL_SNAP_TYPE => matches!(v, Keyword(0..=6)),
             Self::SAFE_AREA => matches!(v, Keyword(0..=63)),
             Self::SCROLL_SNAP_ALIGN => matches!(v, Keyword(0..=15)),
-            Self::OVERFLOW_WRAP | Self::HYPHENS => matches!(v, Keyword(0..=2)),
+            Self::SCROLLBAR_WIDTH | Self::OVERFLOW_WRAP | Self::HYPHENS => {
+                matches!(v, Keyword(0..=2))
+            }
             Self::TEXT_WRAP_STYLE => matches!(v, Keyword(0..=1)),
             Self::TEXT_TRANSFORM => matches!(v, Keyword(0..=3)),
             Self::ASPECT_RATIO => match v {
@@ -1429,6 +1432,7 @@ impl ComputedStyle {
                 | P::TEXT_OVERFLOW
                 | P::TEXT_DECORATION
                 | P::POINTER_EVENTS
+                | P::SCROLLBAR_WIDTH
                 | P::SCROLL_SNAP_TYPE
                 | P::SAFE_AREA
                 | P::SCROLL_SNAP_ALIGN

@@ -275,6 +275,11 @@ func updateAppScrollExtent(_ view: NSView, _ extent: CGSize) {
 func configureMacScrollView(_ view: NSView, _ id: UInt32, _ snapshot: Snapshot, _ host: SessionView, _ testId: String?) -> Bool {
   guard let scroll = view as? SceneScrollView else { return false }
   scroll.host = host
+  if macosHasScrollIndicators, let node = snapshot.node(id) {
+    scroll.setIndicators(
+      hidden: node.flags & SceneFlag.scrollbarHidden != 0,
+      thin: node.flags & SceneFlag.scrollbarThin != 0)
+  }
   if macosHasSnap, let snap = snapshotSnapPortRow(snapshot, id) {
     scroll.snapAxis = snap.axes
   } else {

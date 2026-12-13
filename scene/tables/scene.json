@@ -71,7 +71,9 @@
     "fieldMultiline",
     "imageLazy",
     "autofocus",
-    "nativeContextMenu"
+    "nativeContextMenu",
+    "scrollbarHidden",
+    "scrollbarThin"
   ],
   "roles": [
     {
@@ -4314,6 +4316,7 @@
     "placeholder_color": "fields",
     "opacity": "effects",
     "pointer_events": "effects",
+    "scrollbar_width": "indicators",
     "scroll_snap_type": "snap",
     "scroll_snap_align": "snap",
     "glass_tint": "material",

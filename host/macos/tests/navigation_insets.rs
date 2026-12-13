@@ -40,6 +40,11 @@ fn navigation_scroll_insets_link_only_for_native_viewport_sessions() {
     let (_, swift) = emit_links(&selected);
     assert!(swift.contains("exact_session_scroll_clearance("));
     assert!(swift.contains("row.scroll != 0"));
+    assert!(selected.scroll_indicators);
+    let plain =
+        contract::compile("component App\n  view\n    scroll height=120\n      text \"Plain\"\n")
+            .unwrap();
+    assert!(!select_for_plan(&plain, &cfg, true).scroll_indicators);
     let mut origin = selected;
     origin.origin = true;
     assert!(!emit_links(&origin)

@@ -550,6 +550,7 @@ extension SessionView {
         applySearchGate(view, snapshot, n)
         continue
       }
+      applyScrollIndicators(view, n)
       worked("gates", id)
       let enabled = !inputInert(id) && n.flags & SceneFlag.disabled == 0
       #if FIELD_CHANGE && (CAPTURED_SHOWN || CANVAS_FIELD_EVENTS)

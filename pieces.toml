@@ -596,6 +596,7 @@ grow = [
   [49, "Keep HTTP and application replies until the worker can accept them (LLP 1250.001 D2 and LLP 1252 section 8)."],
   [131, "Share the app across window owners and transfer committed window requests (LLP 1250.001 D2 and LLP 1252 section 8)."],
   [42, "Preserve newer native edits and check outstanding work before Mac close review (LLP 1250.001 D2 and LLP 1252 section 8)."],
+  [17, "Select UIKit indicator writes for scroll views with an authored width (LLP 1245.000 S3)."],
 ]
 
 [[piece]]
@@ -890,6 +891,7 @@ grow = [
   [22, "Stamp published frames and report pending turns without blocking the window (LLP 1250.001 D2 and LLP 1252 section 8)."],
   [3, "Share development links between preview startup and strict checking"],
   [23, "Identify the resource behind a host fact or signature refusal during admission"],
+  [14, "Map the scrollbar width to native scene flags (LLP 1190)."],
 ]
 
 [[piece]]
@@ -1780,6 +1782,7 @@ grow = [
   [6, "Keep the measured keyboard depth with the controller allocation (LLP 1263.001 D2)."],
   [6, "Track the active owner regions and sparse child declaration (LLP 1263.001 D2)."],
   [7, "Carry fixed pane axes alongside the host allocation (LLP 1263.000 D4)."],
+  [23, "Track indicator changes without invalidating the scroll layout (LLP 1190)."],
 ]
 
 [[piece]]
@@ -2142,6 +2145,7 @@ grow = [
   [48, "Route multi-window lists through the worker and follow the current destination (LLP 1250.001 D2 and LLP 1252 section 8)."],
   [-20, "Share view removal across AppKit scene kinds and retire list players at removal (LLP 1253.000 D1 and LLP 1252 section 8)."],
   [49, "Keep the workspace responsive and wait for edits before reviewing drafts (LLP 1250.001 D2 and LLP 1252 section 8)."],
+  [19, "Apply visibility and size to native scrollers (LLP 1252 D3)."],
 ]
 
 [[piece]]
