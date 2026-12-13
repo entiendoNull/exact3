@@ -9,7 +9,11 @@ import android.view.MotionEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.accessibility.AccessibilityNodeProvider
+import exact.android.ExactCanvasView.Companion.SCROLL_AXIS_NONE
+import exact.android.ExactCanvasView.Companion.SCROLL_AXIS_X
+import exact.android.ExactCanvasView.Companion.SCROLL_AXIS_Y
 import kotlin.math.roundToInt
 
 /**
@@ -23,13 +27,14 @@ internal class CanvasAccessibility(
     private val scene: SceneState,
     private val gestures: GestureController,
     private val onPress: (Long, Int, Int) -> Unit,
-    private val onScrollAction: (SceneNode, Boolean) -> Boolean = { _, _ -> false },
+    private val onScrollAction: (SceneNode, ExactCanvasView.ScrollStepResult) -> Unit,
 ) : AccessibilityNodeProvider() {
+    private class VisibleRect(val parent: Int, val bounds: Rect)
+
     private val density = view.resources.displayMetrics.density
     private val axManager = view.context.getSystemService(AccessibilityManager::class.java)
     private val screenLoc = IntArray(2)
-    private val visibleIds = ArrayList<Int>(256)
-    private val absRects = HashMap<Int, Rect>(256)
+    private val absRects = HashMap<Int, VisibleRect>(256)
     private val childIds = HashMap<Int, ArrayList<Int>>(256)
     private val reorderTargets = HashMap<Int, ArrayList<Pair<Long, String>>>(16)
     private var lastAxRevision = -1L
@@ -86,6 +91,7 @@ internal class CanvasAccessibility(
     fun contentChanged() = contentChange.request()
 
     fun scrolled(node: SceneNode) {
+        stale = true
         scrolledId = node.id
         scrollChange.request()
     }
@@ -93,7 +99,6 @@ internal class CanvasAccessibility(
     private fun rebuildVisibleIndex() {
         stale = false
         lastAxRevision = scene.revision
-        visibleIds.clear()
         absRects.clear()
         childIds.clear()
         view.getLocationOnScreen(screenLoc)
@@ -195,8 +200,8 @@ internal class CanvasAccessibility(
             )
 
         val nextAxParent = if (expose) {
-            visibleIds.add(node.id)
-            absRects[node.id] = Rect(screenLoc[0] + vl, screenLoc[1] + vt, screenLoc[0] + vr, screenLoc[1] + vb)
+            val bounds = Rect(screenLoc[0] + vl, screenLoc[1] + vt, screenLoc[0] + vr, screenLoc[1] + vb)
+            absRects[node.id] = VisibleRect(axParent, bounds)
             childIds.getOrPut(axParent) { ArrayList() }.add(node.id)
             node.id
         } else {
@@ -297,21 +302,23 @@ internal class CanvasAccessibility(
         }
         refresh()
         val node = scene.nodes[virtualViewId] ?: return null
-        val rect = absRects[virtualViewId] ?: return null
+        val entry = absRects[virtualViewId] ?: return null
         @Suppress("DEPRECATION")
         val info = AccessibilityNodeInfo.obtain(view, virtualViewId)
         info.packageName = view.context.packageName
         info.setSource(view, virtualViewId)
-        info.setBoundsInScreen(rect)
+        // Layout-only ancestors were skipped when we added this child.
+        info.setParent(view, entry.parent)
+        info.setBoundsInScreen(entry.bounds)
         info.isVisibleToUser = true
         applyNodeSemantics(info, node)
         val focused = axFocusedId == virtualViewId
         info.isAccessibilityFocused = focused
         info.addAction(
             if (focused) {
-                AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS
+                AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS
             } else {
-                AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS
+                AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS
             },
         )
         if (node.testId.isNotEmpty()) {
@@ -329,12 +336,11 @@ internal class CanvasAccessibility(
         } else if (node.testId.isNotEmpty() && info.text.isNullOrEmpty()) {
             info.contentDescription = node.testId
         }
-        if (info.isClickable) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
-        if (canScrollForward(node)) {
-            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
-        }
-        if (canScrollBackward(node)) {
-            info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+        if (info.isClickable) info.addAction(AccessibilityAction.ACTION_CLICK)
+        if (info.isScrollable) {
+            for (scroll in Scroll.entries) {
+                if (scroll.available(node)) info.addAction(scroll.action)
+            }
         }
         if (node.isReorderHandle && !node.reorderHandleDisabled) addReorderActions(info, node)
         for (cid in childIds[virtualViewId].orEmpty()) info.addChild(view, cid)
@@ -345,8 +351,8 @@ internal class CanvasAccessibility(
         val raw = gestures.reorderAvailableActions(node.id)
         if (raw == null || raw.isEmpty()) return
         val bits = raw[0].toIntOrNull() ?: 0
-        if ((bits and 1) != 0) info.addAction(AccessibilityNodeInfo.AccessibilityAction(AX_REORDER_UP, "Move up"))
-        if ((bits and 2) != 0) info.addAction(AccessibilityNodeInfo.AccessibilityAction(AX_REORDER_DOWN, "Move down"))
+        if ((bits and 1) != 0) info.addAction(AccessibilityAction(AX_REORDER_UP, "Move up"))
+        if ((bits and 2) != 0) info.addAction(AccessibilityAction(AX_REORDER_DOWN, "Move down"))
         val targets = ArrayList<Pair<Long, String>>()
         var idx = 1
         while (idx + 1 < raw.size) {
@@ -354,7 +360,7 @@ internal class CanvasAccessibility(
             val lidName = raw[idx + 1]
             if (lid != null) {
                 val action = AX_REORDER_LIST_BASE + targets.size
-                info.addAction(AccessibilityNodeInfo.AccessibilityAction(action, "Move to $lidName"))
+                info.addAction(AccessibilityAction(action, "Move to $lidName"))
                 targets.add(lid to lidName)
             }
             idx += 2
@@ -412,21 +418,14 @@ internal class CanvasAccessibility(
             }
         }
         val node = exposed(virtualViewId) ?: return false
-        if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) {
-            return canScrollForward(node) && onScrollAction(node, true)
-        }
-        if (action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) {
-            return canScrollBackward(node) && onScrollAction(node, false)
-        }
-        if (action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id ||
-            action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id
-        ) {
-            return canScrollBackward(node) && onScrollAction(node, false)
-        }
-        if (action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id ||
-            action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id
-        ) {
-            return canScrollForward(node) && onScrollAction(node, true)
+        if (node.isScrollable) {
+            val scroll = Scroll.entries.firstOrNull { it.action.id == action }
+            if (scroll != null) {
+                val step = ExactCanvasView.computeAccessibilityScrollStep(node, scroll.forward, scroll.axis)
+                    ?: return false
+                onScrollAction(node, step)
+                return true
+            }
         }
         if (actionable(virtualViewId) == null) return false
         if (action == AccessibilityNodeInfo.ACTION_CLICK) {
@@ -452,6 +451,18 @@ internal class CanvasAccessibility(
             }
         }
         return false
+    }
+
+    private enum class Scroll(val action: AccessibilityAction, val forward: Boolean, val axis: Int) {
+        FORWARD(AccessibilityAction.ACTION_SCROLL_FORWARD, true, SCROLL_AXIS_NONE),
+        BACKWARD(AccessibilityAction.ACTION_SCROLL_BACKWARD, false, SCROLL_AXIS_NONE),
+        UP(AccessibilityAction.ACTION_SCROLL_UP, false, SCROLL_AXIS_Y),
+        DOWN(AccessibilityAction.ACTION_SCROLL_DOWN, true, SCROLL_AXIS_Y),
+        LEFT(AccessibilityAction.ACTION_SCROLL_LEFT, false, SCROLL_AXIS_X),
+        RIGHT(AccessibilityAction.ACTION_SCROLL_RIGHT, true, SCROLL_AXIS_X);
+
+        fun available(node: SceneNode): Boolean =
+            ExactCanvasView.accessibilityScrollAxis(node, forward, axis) != SCROLL_AXIS_NONE
     }
 
     internal companion object {
@@ -480,21 +491,6 @@ internal class CanvasAccessibility(
             -> true
             else -> false
         }
-
-        fun isScrollableNode(node: SceneNode): Boolean =
-            node.isScrollable && (node.maxScrollY > 0.5f || node.maxScrollX > 0.5f)
-
-        fun canScrollForward(node: SceneNode): Boolean =
-            node.isScrollable && (
-                (node.maxScrollY > 0.5f && node.scrollY < node.maxScrollY - 0.5f) ||
-                    (node.maxScrollX > 0.5f && node.scrollX < node.maxScrollX - 0.5f)
-                )
-
-        fun canScrollBackward(node: SceneNode): Boolean =
-            node.isScrollable && (
-                (node.maxScrollY > 0.5f && node.scrollY > 0.5f) ||
-                    (node.maxScrollX > 0.5f && node.scrollX > 0.5f)
-                )
 
         fun isExposableNode(node: SceneNode): Boolean = !node.isEditable && (
             node.testId.isNotEmpty() ||
@@ -695,7 +691,7 @@ internal class CanvasAccessibility(
         fun applyNodeSemantics(info: AccessibilityNodeInfo, node: SceneNode) {
             info.isEnabled = !node.isDisabled
             info.isClickable = node.isPressable && !node.isDisabled
-            info.isScrollable = isScrollableNode(node)
+            info.isScrollable = node.canScrollX || node.canScrollY
             info.className = classNameOf(node)
             info.isHeading = node.role == ROLE_HEADING
             info.isSelected = node.isAxSelected || node.isAxPressed

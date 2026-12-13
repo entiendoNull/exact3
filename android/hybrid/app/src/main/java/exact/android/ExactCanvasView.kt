@@ -63,7 +63,7 @@ class ExactCanvasView(
         scene,
         gestures,
         onPress,
-        onScrollAction = { node, forward -> performAccessibilityScroll(node, forward) },
+        onScrollAction = ::performAccessibilityScroll,
     )
 
     private val primitives = CanvasPrimitives(density, measurer)
@@ -134,8 +134,7 @@ class ExactCanvasView(
         if (rippleNodeId != 0) clearPressRipple()
     }
 
-    private fun performAccessibilityScroll(node: SceneNode, forward: Boolean): Boolean {
-        val step = computeAccessibilityScrollStep(node, forward) ?: return false
+    private fun performAccessibilityScroll(node: SceneNode, step: ScrollStepResult) {
         if (flinging) {
             flinging = false
             scroller.abortAnimation()
@@ -147,7 +146,6 @@ class ExactCanvasView(
         scrolledLocally(node)
         if (movedY) maybeReportScroll(node, force = true)
         invalidate()
-        return true
     }
 
     fun destroyGestures() {
@@ -1068,20 +1066,36 @@ class ExactCanvasView(
             return ScrollAxisLock(0, SCROLL_AXIS_NONE)
         }
 
-        fun computeAccessibilityScrollStep(node: SceneNode, forward: Boolean): ScrollStepResult? {
-            if (!node.isScrollable) return null
-            val dir = if (forward) 1f else -1f
-            if (node.maxScrollY > 0.5f) {
-                val page = (node.height * 0.8f).coerceAtLeast(1f)
-                val nextY = (node.scrollY + dir * page).coerceIn(0f, node.maxScrollY)
-                if (nextY != node.scrollY) return ScrollStepResult(node.scrollX, nextY)
+        // Forward and backward prefer a vertical page. A directional request never switches axes.
+        fun accessibilityScrollAxis(node: SceneNode, forward: Boolean, axis: Int): Int {
+            if (axis != SCROLL_AXIS_X && node.canScrollY) {
+                val remaining = if (forward) node.maxScrollY - node.scrollY else node.scrollY
+                if (remaining > 0.5f) return SCROLL_AXIS_Y
             }
-            if (node.maxScrollX > 0.5f) {
-                val page = (node.width * 0.8f).coerceAtLeast(1f)
-                val nextX = (node.scrollX + dir * page).coerceIn(0f, node.maxScrollX)
-                if (nextX != node.scrollX) return ScrollStepResult(nextX, node.scrollY)
+            if (axis != SCROLL_AXIS_Y && node.canScrollX) {
+                val remaining = if (forward) node.maxScrollX - node.scrollX else node.scrollX
+                if (remaining > 0.5f) return SCROLL_AXIS_X
             }
-            return null
+            return SCROLL_AXIS_NONE
+        }
+
+        fun computeAccessibilityScrollStep(
+            node: SceneNode,
+            forward: Boolean,
+            axis: Int = SCROLL_AXIS_NONE,
+        ): ScrollStepResult? {
+            val direction = if (forward) 1f else -1f
+            return when (accessibilityScrollAxis(node, forward, axis)) {
+                SCROLL_AXIS_Y -> {
+                    val page = (node.height * 0.8f).coerceAtLeast(1f)
+                    ScrollStepResult(node.scrollX, (node.scrollY + direction * page).coerceIn(0f, node.maxScrollY))
+                }
+                SCROLL_AXIS_X -> {
+                    val page = (node.width * 0.8f).coerceAtLeast(1f)
+                    ScrollStepResult((node.scrollX + direction * page).coerceIn(0f, node.maxScrollX), node.scrollY)
+                }
+                else -> null
+            }
         }
     }
 }
