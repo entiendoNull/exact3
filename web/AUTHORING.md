@@ -166,6 +166,22 @@ A keyed read can use a declared HTTP source or a pure TypeScript export. Members
 
 To port `copyText(value)`, use the clipboard package’s typed write operation and declare its write grant in `app.json`. See [Copy text on the web](../contract/reference/docs/recipes/native-module.md#copy-text-on-the-web).
 
+### Reads and saves in a routed form
+
+Use the declarative `outlet` when a screen owns the request. A fixed child of a route can declare a resource with arguments supplied by that route. In [the visits example](tests/routes/visits.contract) two copies of the section own different reads. Back restores the surviving visit's values. A conditional section, a hand-written loop or a child-local state key needs a different owner. Put that read on a stable ancestor and pass its result down.
+
+Keep drafts in the editor. For a save that can outlive Back, pass in an action from the root. The [settings example](tests/routes/settings.contract) has four independent edits, one operation in flight and an explicit reload. It sends the loaded revision with each edit. Reload updates the saved snapshot and leaves drafts alone. A forced refresh covers the whole lifted resource family, so this example opens one editor at a time.
+
+Losing a response leaves the write outcome unknown. Prefer retrying with the same operation key and payload if the endpoint supports idempotency. The example exercises a non-idempotent append instead. Its service scopes operation numbers to a single session and can atomically reject a still unseen request. Only use Resolve with that guarantee. A new tab or a page reload needs a new namespace. A durable outbox requires persistence before dispatch.
+
+### Formatted replies and ordered history
+
+Use plain `text` for live editable content. For a formatted response after publication, a service can send ordered runs of `{ text: string, strong: bool, code: bool }`. A Rust producer can call [`exact_markdown::reply_runs`](../markdown/src/reply.rs) on one complete message. It returns literal text for unsupported formatting and declines messages over 2,048 bytes. Render each run as text. Keep the choice of font and weight in the view. A link in a reply grants no action.
+
+The [history example](tests/routes/replies.contract) fetches a page on demand and keeps eight entries. It validates the echoed feed and cursor, sequence order and run bounds before replacing visible state. More fetches the next page. Snapshot explicitly replaces history after expiry. This requires a history API. It cannot subscribe to a server that only sends events. The [browser tests](tests/routed-input-mutation-browser.test.mjs) supply example service responses for all three screens.
+
+For an editor buffer, `exact check --strict --stdin` checks preview admission against that buffer and saved imports. For a web release, also run `exact --static-web build APP --out NEW_DIRECTORY`. A strict preview check alone cannot establish publishability.
+
 ## Read the browser clock and color scheme
 
 Declare `resource clock = exactTime()` in a standalone page. In an action, `clock.epochAtZero + performanceNow()` gives the current Unix time in milliseconds. Each action reads one elapsed sample. The clock also provides the current UTC offset in minutes east of UTC, the language and time zone, and a random seed shared by the page’s clock declarations.

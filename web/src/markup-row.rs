@@ -56,8 +56,9 @@ fn mutable_markdown_refusal(
     let mut diagnostic = crate::diagnostic::refusal(
         crate::diagnostic::STATIC,
         "`markup=\"markdown\"` on static web renders at build time from constant text or a static `data`/baked resource field; it cannot read mutable state",
-        "Use constant Markdown or a static `data` field, or render plain `text` for live editable content",
+        "Keep Markdown static. For live data use plain `text` or render typed text runs with authored styles",
     );
+    diagnostic.doc = "web/AUTHORING.md#formatted-replies-and-ordered-history".into();
     diagnostic.range = crate::provenance::range(map, site, app).ok();
     Box::new(diagnostic)
 }
