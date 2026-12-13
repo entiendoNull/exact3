@@ -56,8 +56,17 @@ internal class ExactFieldHost(
         gen: Int,
         hasFocus: Boolean,
     ) -> Unit,
+    private val suppressFocusRestore: () -> Boolean = { false },
 ) {
+    internal data class SavedFieldFocus(
+        val nodeId: Int,
+        val generation: Int,
+        val selectionStart: Int,
+        val selectionEnd: Int,
+    )
+
     private val bindings = HashMap<Int, FieldBinding>(4)
+    private val savedFocusByScope = HashMap<Long, SavedFieldFocus>(4)
 
     internal class ExactEditText(context: Context) : EditText(context) {
         var onCompositionChanged: (() -> Unit)? = null
@@ -184,6 +193,7 @@ internal class ExactFieldHost(
     ) {
         val live = HashSet<Int>(scene.editableIds.size)
         var promptStackY = 0f
+        var existingLiveFocused = false
 
         val orderedIds = if (promptOnly) {
             val found = ArrayList<Int>(4)
@@ -243,6 +253,10 @@ internal class ExactFieldHost(
             live.add(id)
             val isNewBinding = !bindings.containsKey(id)
             val binding = bindings.getOrPut(id) { createBinding(id, node, density) }
+            if (!isNewBinding && binding.view.isFocused) {
+                existingLiveFocused = true
+                savedFocusByScope.remove(scene.enclosingEntryVisit(id))
+            }
 
             if (binding.generation != node.generation) {
                 binding.generation = node.generation
@@ -273,7 +287,11 @@ internal class ExactFieldHost(
             }
         }
 
-        retireExcept(live)
+        retireExcept(live, rootOverride, promptOnly)
+        pruneStaleFocusScopes()
+        if (!promptOnly && !existingLiveFocused && !suppressFocusRestore()) {
+            restoreSavedFocusIfEligible(live)
+        }
     }
 
     private fun collectPromptFieldsInOrder(nodeId: Int, out: MutableList<Int>, depth: Int) {
@@ -850,13 +868,111 @@ internal class ExactFieldHost(
         }
     }
 
-    fun destroy() = retireExcept(emptySet())
+    fun focusedField(): SavedFieldFocus? {
+        for ((id, binding) in bindings) {
+            val edit = binding.view
+            if (edit.isFocused) {
+                return SavedFieldFocus(
+                    nodeId = id,
+                    generation = binding.generation,
+                    selectionStart = edit.selectionStart.coerceAtLeast(0),
+                    selectionEnd = edit.selectionEnd.coerceAtLeast(0),
+                )
+            }
+        }
+        return null
+    }
 
-    private fun retireExcept(live: Set<Int>) {
+    fun restoreDeferredFocus() {
+        pruneStaleFocusScopes()
+        if (suppressFocusRestore() || bindings.isEmpty() || savedFocusByScope.isEmpty()) return
+        for (binding in bindings.values) {
+            if (binding.view.isFocused) return
+        }
+        restoreSavedFocusIfEligible(bindings.keys)
+    }
+
+    fun restoreFocusIfLive(saved: SavedFieldFocus): Boolean {
+        if (suppressFocusRestore()) return false
+        for (binding in bindings.values) {
+            if (binding.view.isFocused) return false
+        }
+        val binding = bindings[saved.nodeId] ?: return false
+        val node = scene.nodes[saved.nodeId] ?: return false
+        if (binding.generation != saved.generation || node.generation != saved.generation ||
+            node.isDisabled || node.inert || node.isCovered
+        ) {
+            return false
+        }
+        savedFocusByScope.remove(scene.enclosingEntryVisit(saved.nodeId))
+        applyRestoredFocus(binding, saved.selectionStart, saved.selectionEnd)
+        return true
+    }
+
+    private fun pruneStaleFocusScopes() {
+        if (savedFocusByScope.isEmpty()) return
+        savedFocusByScope.entries.removeIf { (visit, saved) ->
+            (visit != 0L && !scene.hasEntryVisit(visit)) ||
+                scene.nodes[saved.nodeId]?.generation != saved.generation
+        }
+    }
+
+    private fun restoreSavedFocusIfEligible(live: Set<Int>) {
+        if (savedFocusByScope.isEmpty() || live.isEmpty()) return
+        for (id in live) {
+            val binding = bindings[id] ?: continue
+            val node = scene.nodes[id] ?: continue
+            val scope = scene.enclosingEntryVisit(id)
+            val saved = savedFocusByScope[scope] ?: continue
+            if (saved.nodeId != id) continue
+            savedFocusByScope.remove(scope)
+            if (binding.generation != saved.generation || node.generation != saved.generation ||
+                node.isDisabled || node.inert || node.isCovered
+            ) {
+                continue
+            }
+            applyRestoredFocus(binding, saved.selectionStart, saved.selectionEnd)
+            return
+        }
+    }
+
+    private fun applyRestoredFocus(binding: FieldBinding, selStart: Int, selEnd: Int) {
+        val edit = binding.view
+        val len = edit.text?.length ?: 0
+        val start = selStart.coerceIn(0, len)
+        val end = selEnd.coerceIn(start, len)
+        if (edit.selectionStart != start || edit.selectionEnd != end) {
+            edit.setSelection(start, end)
+        }
+        edit.requestFocus()
+    }
+
+    fun destroy() {
+        savedFocusByScope.clear()
+        retireExcept(emptySet(), 0, promptOnly = true)
+    }
+
+    private fun retireExcept(live: Set<Int>, rootOverride: Int, promptOnly: Boolean) {
         bindings.entries.removeIf { (id, binding) ->
             if (id in live) return@removeIf false
             val edit = binding.view
             if (edit.isFocused) {
+                if (!promptOnly) {
+                    val node = scene.nodes[id]
+                    if (node != null && node.generation == binding.generation && node.isEditable &&
+                        !node.isDisabled && scene.isHiddenByCoverOrInert(id, rootOverride)
+                    ) {
+                        val scope = scene.enclosingEntryVisit(id)
+                        if (scope == 0L || scene.hasEntryVisit(scope)) {
+                            savedFocusByScope[scope] = SavedFieldFocus(
+                                nodeId = id,
+                                generation = binding.generation,
+                                selectionStart = edit.selectionStart.coerceAtLeast(0),
+                                selectionEnd = edit.selectionEnd.coerceAtLeast(0),
+                            )
+                        }
+                    }
+                }
                 context.getSystemService(InputMethodManager::class.java)
                     ?.hideSoftInputFromWindow(edit.windowToken, 0)
             }

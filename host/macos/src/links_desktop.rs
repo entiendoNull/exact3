@@ -53,6 +53,12 @@ fn emit_video_and_world_links(selected: &SelectedPlan, swift: &mut String) {
             r#"@inline(__always) func isVideoSceneKind(_ kind: UInt32) -> Bool { kind == SceneKind.video.rawValue }
 func makeMacVideoView(_ id: UInt32) -> NSView { SceneVideoView(nodeId: id, frame: .zero) }
 func isMacVideoView(_ view: NSView) -> Bool { view is SceneVideoView }
+func retireMacVideo(_ view: NSView) {
+  (view as? SceneVideoView)?.stopPlayback()
+}
+func closeMacVideos(_ host: SessionView) {
+  for case let view as SceneVideoView in host.views.values { view.stopPlayback() }
+}
 func resetRecycledMacVideo(_ view: NSView, newId: UInt32) {
   (view as? SceneVideoView)?.resetForRecycle(newId: newId)
 }
@@ -79,6 +85,8 @@ func prepareMacVideoSnapshot(_ view: NSView) {
             r#"@inline(__always) func isVideoSceneKind(_ kind: UInt32) -> Bool { false }
 @inline(__always) func makeMacVideoView(_ id: UInt32) -> NSView { SceneBoxView(nodeId: id, frame: .zero) }
 @inline(__always) func isMacVideoView(_ view: NSView) -> Bool { false }
+@inline(__always) func retireMacVideo(_ view: NSView) {}
+@inline(__always) func closeMacVideos(_ host: SessionView) {}
 @inline(__always) func resetRecycledMacVideo(_ view: NSView, newId: UInt32) {}
 @inline(__always) func configureMacVideoView(_ view: NSView, _ id: UInt32, _ snapshot: Snapshot, _ testId: String?) -> Bool { false }
 @inline(__always) func prepareMacVideoSnapshot(_ view: NSView) {}

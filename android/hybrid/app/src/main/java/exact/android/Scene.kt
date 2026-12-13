@@ -877,6 +877,39 @@ class SceneState {
     /** The split column `id`'s entry is drawn in (its offset and width), or null. */
     fun columnOf(id: Int): SceneEntry? = entryByNode[id]?.takeIf { it.colW > 0f && it.modalGroup == 0 }
 
+    /** The visit identifier of the nearest enclosing `SceneEntry` for `nodeId`, or `0L` if unrouted. */
+    fun enclosingEntryVisit(nodeId: Int): Long {
+        var cur = nodeId
+        var depth = 0
+        while (cur != 0 && depth < MAX_SCENE_DEPTH) {
+            entryByNode[cur]?.let { return it.visit }
+            cur = nodes[cur]?.parentId ?: 0
+            depth++
+        }
+        return 0L
+    }
+
+    fun hasEntryVisit(visit: Long): Boolean {
+        if (visit == 0L) return false
+        for (i in 0 until entries.size) {
+            if (entries[i].visit == visit) return true
+        }
+        return false
+    }
+
+    fun isHiddenByCoverOrInert(nodeId: Int, rootOverride: Int = 0): Boolean {
+        var cur = nodeId
+        var depth = 0
+        while (cur != 0 && depth < MAX_SCENE_DEPTH) {
+            val n = nodes[cur] ?: return false
+            if (n.isCovered || n.inert) return true
+            if (rootOverride != 0 && cur == rootOverride) break
+            cur = n.parentId
+            depth++
+        }
+        return false
+    }
+
     /**
      * Whether a later opaque sibling of `id` or of one of its ancestors (or an opaque node
      * within four levels of one) covers the rectangle `[l, t, r, b]` in view dp: a pushed

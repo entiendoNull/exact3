@@ -70,12 +70,11 @@ extension SessionView {
     if whole {
       keyListenerIds.removeAll(keepingCapacity: true)
       keyListenerSet.removeAll(keepingCapacity: true)
-      for (id, view) in views where snapshot.node(id) == nil {
+      for id in views.keys where snapshot.node(id) == nil {
         if hoveredNode == id { hoveredNode = nil }
         if pendingFocusOutNode == id { pendingFocusOutNode = nil }
         retireAppBoxShadow(self, id)
-        view.removeFromSuperview()
-        views.removeValue(forKey: id)
+        retireView(id)
       }
     } else {
       for id in removed {
@@ -85,9 +84,7 @@ extension SessionView {
         if keyListenerSet.remove(id) != nil {
           keyListenerIds.removeAll { $0 == id }
         }
-        if let view = views.removeValue(forKey: id) {
-          view.removeFromSuperview()
-        }
+        retireView(id)
       }
     }
     adoptAppRecycledViews(self, detachedRecycled)
@@ -168,12 +165,12 @@ extension SessionView {
       }
       let tier = routeRoots.contains(id) ? SceneTier.view : snapshot.tier(node)
       if tier == .nothing {
-        if let old = views.removeValue(forKey: id) {
+        if let old = views[id] {
           retireAppBoxShadow(self, id)
           if let oldParent = old.superview {
             dirtyParentViews[ObjectIdentifier(oldParent)] = oldParent
           }
-          old.removeFromSuperview()
+          retireView(id)
           focusTopologyChanged = true
         }
         continue
@@ -286,15 +283,18 @@ extension SessionView {
     }
   }
 
+  private func retireView(_ id: UInt32) {
+    guard let view = views.removeValue(forKey: id) else { return }
+    retireMacVideo(view)
+    view.removeFromSuperview()
+  }
+
   private func ensureView(
     for id: UInt32, node: ExactSceneNode, focusChanged: inout Bool
   ) -> NSView {
     if isImageSceneKind(node.kind) {
       if let existing = views[id], isMacImageView(existing) { return existing }
-      if let old = views.removeValue(forKey: id) {
-        old.removeFromSuperview()
-        focusChanged = true
-      }
+      retireView(id)
       let created = makeMacImageView(id)
       views[id] = created
       createdViewCount += 1
@@ -303,10 +303,7 @@ extension SessionView {
     }
     if isSvgSceneKind(node.kind) {
       if let existing = views[id], isMacVectorView(existing) { return existing }
-      if let old = views.removeValue(forKey: id) {
-        old.removeFromSuperview()
-        focusChanged = true
-      }
+      retireView(id)
       let created = makeMacVectorView(id)
       views[id] = created
       createdViewCount += 1
@@ -315,7 +312,7 @@ extension SessionView {
     }
     if let reader = macReaderView(node.kind, views[id]) {
       if views[id] !== reader {
-        views[id]?.removeFromSuperview()
+        retireView(id)
         views[id] = reader
         createdViewCount += 1
         focusChanged = true
@@ -324,10 +321,7 @@ extension SessionView {
     }
     if isVideoSceneKind(node.kind) {
       if let existing = views[id], isMacVideoView(existing) { return existing }
-      if let old = views.removeValue(forKey: id) {
-        old.removeFromSuperview()
-        focusChanged = true
-      }
+      retireView(id)
       let created = makeMacVideoView(id)
       views[id] = created
       createdViewCount += 1
@@ -336,10 +330,7 @@ extension SessionView {
     }
     if isWorldSceneKind(node.kind) {
       if let existing = views[id], isMacWorldView(existing) { return existing }
-      if let old = views.removeValue(forKey: id) {
-        old.removeFromSuperview()
-        focusChanged = true
-      }
+      retireView(id)
       let created = makeMacWorldView()
       views[id] = created
       createdViewCount += 1
@@ -350,10 +341,7 @@ extension SessionView {
       if let existing = views[id], matchesMacFormControlView(existing, kind: node.kind) {
         return existing
       }
-      if let old = views.removeValue(forKey: id) {
-        old.removeFromSuperview()
-        focusChanged = true
-      }
+      retireView(id)
       let created = makeMacFormControlView(id, kind: node.kind, host: self)
       views[id] = created
       createdViewCount += 1
@@ -367,10 +355,7 @@ extension SessionView {
       let isInteractiveText = (node.flags & SceneFlag.pressable) != 0
       if isInteractiveText {
         if let existing = views[id], existing is SceneLinkTextView { return existing }
-        if let old = views.removeValue(forKey: id) {
-          old.removeFromSuperview()
-          focusChanged = true
-        }
+        retireView(id)
         let created = SceneLinkTextView(nodeId: id, frame: .zero)
         views[id] = created
         createdViewCount += 1
@@ -382,10 +367,7 @@ extension SessionView {
         if wantGlyph && isMacGlyphTextView(existing) { return existing }
         if !wantGlyph && existing is SceneTextView { return existing }
       }
-      if let old = views.removeValue(forKey: id) {
-        old.removeFromSuperview()
-        focusChanged = true
-      }
+      retireView(id)
       let created = wantGlyph ? makeMacGlyphTextView() : SceneTextView(frame: .zero)
       views[id] = created
       createdViewCount += 1
@@ -399,10 +381,7 @@ extension SessionView {
       {
         return existing
       }
-      if let old = views.removeValue(forKey: id) {
-        old.removeFromSuperview()
-        focusChanged = true
-      }
+      retireView(id)
       let created = makeMacFieldView(id, multiline: multiline, hints: hints, host: self)
       views[id] = created
       createdViewCount += 1
@@ -410,10 +389,7 @@ extension SessionView {
       return created
     case .scroll:
       if let existing = views[id], isMacScrollView(existing) { return existing }
-      if let old = views.removeValue(forKey: id) {
-        old.removeFromSuperview()
-        focusChanged = true
-      }
+      retireView(id)
       let created = makeMacScrollView(id, host: self)
       views[id] = created
       createdViewCount += 1
@@ -431,10 +407,7 @@ extension SessionView {
     if let existing = views[id], type(of: existing) == wantedType {
       return existing
     }
-    if let old = views.removeValue(forKey: id) {
-      old.removeFromSuperview()
-      focusChanged = true
-    }
+    retireView(id)
     let created: NSView
     switch kind {
     case .text:

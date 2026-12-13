@@ -213,6 +213,7 @@ grow = [
   [6, "Evaluate fixed Markdown with the same state and derive rules as other static bindings."],
   [6, "Locate Markdown whose value can change on hydration or after an asynchronous write."],
   [6, "Keep control colors and their Forma mode declarations together on every page."],
+  [7, "Retire surfaces and controls on the physical elements of removed viewport rows."],
 ]
 
 [[piece]]
@@ -1480,6 +1481,7 @@ grow = [
     [34, "Reject bridge names and payloads that the page cannot decode unambiguously or report in a packet (LLP 1183.011 B8)."],
     [290, "Run a typed game publication in an offline Canvas 2D page and replay the same inputs natively."],
   [15, "Select the canvas wheel listener and its Wasm entry point independently of pointer lock."],
+  [5, "Keep standalone example sources outside the shared web runtime budget."],
 ]
 
 [[piece]]
@@ -2109,6 +2111,7 @@ grow = [
   [10, "Connect network lists to the worker and save kept answers on publication (LLP 1250.001 D2 and LLP 1252 section 8)."],
   [99, "Let AppKit draw and measure symbol captions in the native control (LLP 1258.003 D1)."],
   [48, "Route multi-window lists through the worker and follow the current destination (LLP 1250.001 D2 and LLP 1252 section 8)."],
+  [-20, "Share view removal across AppKit scene kinds and retire list players at removal (LLP 1253.000 D1 and LLP 1252 section 8)."],
 ]
 
 [[piece]]

@@ -45,8 +45,10 @@ object AndroidHybridRegressionTest {
         testFontStackGenericBeforeBundledDoesNotInvert()
         testImageFlightCancelBeforeHandleInstallAndLateDemandHandshake()
         testWorldHostDistinguishesUnattachedFromClosed()
+        testFocusScopeAndCoverDetection()
+        testQuietScrollWakeSuppression()
         testBidiUtf16SelectionPreservation()
-        println("AndroidHybridRegressionTest: all 8 suites passed")
+        println("AndroidHybridRegressionTest: all 10 suites passed")
     }
 
     private fun emptyScene(): ByteBuffer {
@@ -324,5 +326,67 @@ object AndroidHybridRegressionTest {
             ExactFieldHost.clampSelectionUtf16(withEmoji, 8),
             "post-surrogate code point boundary preserved",
         )
+    }
+
+    private fun testQuietScrollWakeSuppression() {
+        val negInf = Float.NEGATIVE_INFINITY
+        val posInf = Float.POSITIVE_INFINITY
+        requireEquals(true, ExactCanvasView.isUnboundedQuiet(negInf, posInf), "unbounded quiet interval recognized")
+        requireEquals(false, ExactCanvasView.isUnboundedQuiet(negInf, 400f), "finite upper bound is bounded")
+        requireEquals(false, ExactCanvasView.isUnboundedQuiet(posInf, negInf), "empty interval is not quiet")
+
+        // Unbounded quiet scroller must never wake during drag or on settle.
+        requireEquals(false, ExactCanvasView.shouldWakeForScroll(120f, negInf, posInf, force = false), "unbounded quiet skips drag wake")
+        requireEquals(false, ExactCanvasView.shouldWakeForScroll(120f, negInf, posInf, force = true), "unbounded quiet skips settle wake")
+
+        // Finite virtualized quiet window suppresses mid-drag wakes inside [lo, hi], wakes outside or on settle.
+        requireEquals(false, ExactCanvasView.shouldWakeForScroll(180f, 50f, 350f, force = false), "inside finite quiet skips drag wake")
+        requireEquals(true, ExactCanvasView.shouldWakeForScroll(380f, 50f, 350f, force = false), "crossing upper bound wakes immediately")
+        requireEquals(true, ExactCanvasView.shouldWakeForScroll(20f, 50f, 350f, force = false), "crossing lower bound wakes immediately")
+        requireEquals(true, ExactCanvasView.shouldWakeForScroll(180f, 50f, 350f, force = true), "settle on finite virtualized window reports once")
+
+        // Unknown/empty interval (+Inf, -Inf) wakes normally.
+        requireEquals(true, ExactCanvasView.shouldWakeForScroll(10f, posInf, negInf, force = false), "unknown interval wakes")
+    }
+
+    private fun testFocusScopeAndCoverDetection() {
+        val scene = SceneState()
+        val root = SceneNode(1)
+        val homeEntry = SceneNode(2).apply {
+            parentId = 1
+            flags = FLAG_COVERED
+            inert = true
+        }
+        val homeField = SceneNode(3).apply { parentId = 2 }
+        val unroutedField = SceneNode(4).apply { parentId = 1 }
+        scene.nodes[1] = root
+        scene.nodes[2] = homeEntry
+        scene.nodes[3] = homeField
+        scene.nodes[4] = unroutedField
+        val entry = SceneEntry(
+            visit = 42L,
+            nodeId = 2,
+            outlet = 1,
+            colX = 0f,
+            colW = 0f,
+            order = 0,
+            modalGroup = 0,
+            column = 0,
+            presentation = 0,
+            selected = true,
+            backGuarded = false,
+            isPlaceholder = false,
+        )
+        scene.entries.add(entry)
+        scene.entryByNode[2] = entry
+
+        requireEquals(42L, scene.enclosingEntryVisit(3), "routed field resolves enclosing visit")
+        requireEquals(0L, scene.enclosingEntryVisit(4), "unrouted field resolves root scope 0")
+        requireEquals(true, scene.hasEntryVisit(42L), "present visit reported live")
+        requireEquals(false, scene.hasEntryVisit(99L), "popped visit reported absent")
+        requireEquals(true, scene.isHiddenByCoverOrInert(3), "descendant of covered route is hidden")
+        requireEquals(false, scene.isHiddenByCoverOrInert(4), "uncovered unrouted field is visible")
+        unroutedField.inert = true
+        requireEquals(true, scene.isHiddenByCoverOrInert(4), "inert unrouted field is hidden")
     }
 }

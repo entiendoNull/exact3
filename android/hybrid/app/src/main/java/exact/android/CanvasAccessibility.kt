@@ -40,6 +40,7 @@ internal class CanvasAccessibility(
     private var lastAxRevision = -1L
     private var axFocusedId: Int = HOST_VIEW_ID
     private var hoveredVirtualId: Int = HOST_VIEW_ID
+    private val savedAxFocusByVisit = HashMap<Long, Long>(4)
 
     // Set by every draw (a scroll, a fling, a gesture or a new revision moves what is shown):
     // the next accessibility query rebuilds the tree from what is on screen.
@@ -121,10 +122,65 @@ internal class CanvasAccessibility(
         reorderTargets.keys.retainAll(absRects.keys)
         if (axFocusedId != HOST_VIEW_ID && !absRects.containsKey(axFocusedId)) {
             val lost = axFocusedId
+            if (view.renderRootOverride == 0) {
+                val lostNode = scene.nodes[lost]
+                if (lostNode != null && scene.isHiddenByCoverOrInert(lost)) {
+                    val visit = scene.enclosingEntryVisit(lost)
+                    if (visit != 0L && scene.hasEntryVisit(visit)) {
+                        savedAxFocusByVisit[visit] = packTarget(lost, lostNode.generation)
+                    }
+                }
+            }
             axFocusedId = HOST_VIEW_ID
             sendVirtual(lost, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
         }
+        if (savedAxFocusByVisit.isNotEmpty()) {
+            savedAxFocusByVisit.entries.removeIf { (visit, packed) ->
+                val nid = (packed ushr 32).toInt()
+                val gen = packed.toInt()
+                !scene.hasEntryVisit(visit) || scene.nodes[nid]?.generation != gen
+            }
+            if (axFocusedId == HOST_VIEW_ID && view.renderRootOverride == 0) {
+                val iter = savedAxFocusByVisit.entries.iterator()
+                while (iter.hasNext()) {
+                    val (_, packed) = iter.next()
+                    val nid = (packed ushr 32).toInt()
+                    val gen = packed.toInt()
+                    val n = scene.nodes[nid]
+                    if (n != null && n.generation == gen && absRects.containsKey(nid)) {
+                        iter.remove()
+                        axFocusedId = nid
+                        sendVirtual(nid, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+                        view.invalidate()
+                        break
+                    }
+                }
+            }
+        }
     }
+
+    fun focusedTarget(): Long {
+        val id = axFocusedId
+        if (id == HOST_VIEW_ID) return 0L
+        val gen = scene.nodes[id]?.generation ?: return 0L
+        return packTarget(id, gen)
+    }
+
+    fun restoreFocusTarget(packed: Long): Boolean {
+        if (packed == 0L || axFocusedId != HOST_VIEW_ID) return false
+        val nid = (packed ushr 32).toInt()
+        val gen = packed.toInt()
+        refresh()
+        val node = exposed(nid) ?: return false
+        if (node.generation != gen) return false
+        axFocusedId = nid
+        sendVirtual(nid, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+        view.invalidate()
+        return true
+    }
+
+    private fun packTarget(nodeId: Int, generation: Int): Long =
+        (nodeId.toLong() shl 32) or (generation.toLong() and 0xFFFFFFFFL)
 
     private fun refresh() {
         if (stale || lastAxRevision != scene.revision) rebuildVisibleIndex()
@@ -399,6 +455,9 @@ internal class CanvasAccessibility(
         when (action) {
             AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
                 exposed(virtualViewId) ?: return false
+                if (savedAxFocusByVisit.isNotEmpty()) {
+                    savedAxFocusByVisit.remove(scene.enclosingEntryVisit(virtualViewId))
+                }
                 if (axFocusedId == virtualViewId) return true
                 val previous = axFocusedId
                 axFocusedId = virtualViewId
