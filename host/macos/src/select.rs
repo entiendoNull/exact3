@@ -342,7 +342,6 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         && !tier2
         && !video
         && !webview
-        && !dialogs
         && !context_menus
         && !hover
         && !form_controls

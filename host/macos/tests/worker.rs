@@ -23,6 +23,8 @@ fn worker_mail_links_have_one_owner_and_no_direct_session_borrows() {
         "exact_worker_submit",
         "exact_worker_scrolled",
         "exact_worker_acknowledge",
+        "exact_worker_take_dialogs",
+        "exact_worker_set_presented_dialogs",
         "WorkerSessionHost.attach",
     ] {
         assert!(swift.contains(hook), "missing {hook}");
@@ -31,6 +33,7 @@ fn worker_mail_links_have_one_owner_and_no_direct_session_borrows() {
         !swift.contains("exact_clock_shown_"),
         "mixed worker and direct session pointers"
     );
+    assert!(!swift.contains("exact_session_native_decision"));
     for other in [
         select_for_plan(&plan, &opt, false),
         select_for_plan(&plan, &direct, true),
@@ -80,6 +83,7 @@ fn only_virtualized_local_lists_select_the_worker_without_a_store() {
     let (_, links) = emit_links(&selected);
     assert!(links.contains("exact_worker_scrolled"));
     assert!(!links.contains("exact_worker_mac_calls_pump"));
+    assert!(!links.contains("exact_worker_take_dialogs"));
     let (_, args) = exact_macos::build::preview_recipe_args(&plan, &opt, true).unwrap();
     assert!(!args
         .iter()

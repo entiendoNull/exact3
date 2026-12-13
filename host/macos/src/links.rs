@@ -161,8 +161,9 @@ func acknowledgeAppRevision(_ host: SessionView, _ session: UnsafeMutableRawPoin
   }
   return ok
 }
-func publishAppDialogStack(_ session: UnsafeMutableRawPointer, _ open: [UInt32]) {
+func publishAppDialogStack(_ session: UnsafeMutableRawPointer, _ open: [UInt32]) -> Bool {
   open.withUnsafeBufferPointer { exact_origin_view_set_presented_dialogs(session, $0.baseAddress, $0.count) }
+  return true
 }
 "#,
             );
@@ -173,7 +174,7 @@ func publishAppDialogStack(_ session: UnsafeMutableRawPointer, _ open: [UInt32])
 func acknowledgeAppRevision(_ host: SessionView, _ session: UnsafeMutableRawPointer, _ ack: inout ExactSceneAcknowledgement) -> Bool {
   exact_session_acknowledge(session, &ack)
 }
-@inline(__always) func publishAppDialogStack(_ session: UnsafeMutableRawPointer, _ open: [UInt32]) {}
+@inline(__always) func publishAppDialogStack(_ session: UnsafeMutableRawPointer, _ open: [UInt32]) -> Bool { true }
 "#,
             );
         }
@@ -216,7 +217,9 @@ func createAppSession(_ b: UnsafePointer<UInt8>?, _ n: Int, _ id: UInt64, _ w: F
                 "let exact_session_create = {prefix}create{create_suffix}\n"
             ));
         }
-        if selected.dialog_commands && selected.archive_plan.piece == "inputs" {
+        if selected.worker_engine && selected.dialogs {
+            crate::links_optional::emit_worker_dialogs(header, swift);
+        } else if selected.dialog_commands && selected.archive_plan.piece == "inputs" {
             header.push_str(&format!(
                 "bool {prefix}acknowledge_dialogs(void *, const ExactSceneAcknowledgement *, void *, void (*)(void *, uint32_t, bool));\n\
                  void {prefix}set_presented_dialogs(void *, const uint32_t *, size_t);\n"
@@ -234,8 +237,9 @@ func createAppSession(_ b: UnsafePointer<UInt8>?, _ n: Int, _ id: UInt64, _ w: F
   }}
   return ok
 }}
-func publishAppDialogStack(_ session: UnsafeMutableRawPointer, _ open: [UInt32]) {{
+func publishAppDialogStack(_ session: UnsafeMutableRawPointer, _ open: [UInt32]) -> Bool {{
   open.withUnsafeBufferPointer {{ {prefix}set_presented_dialogs(session, $0.baseAddress, $0.count) }}
+  return true
 }}
 "#
             ));
@@ -244,7 +248,7 @@ func publishAppDialogStack(_ session: UnsafeMutableRawPointer, _ open: [UInt32])
                 r#"func acknowledgeAppRevision(_ host: SessionView, _ session: UnsafeMutableRawPointer, _ ack: inout ExactSceneAcknowledgement) -> Bool {
   exact_session_acknowledge(session, &ack)
 }
-@inline(__always) func publishAppDialogStack(_ session: UnsafeMutableRawPointer, _ open: [UInt32]) {}
+@inline(__always) func publishAppDialogStack(_ session: UnsafeMutableRawPointer, _ open: [UInt32]) -> Bool { true }
 "#,
             );
         }
@@ -360,7 +364,7 @@ func postAppText(_ session: UnsafeMutableRawPointer, _ target: ExactSceneTarget,
 func acknowledgeAppRevision(_ host: SessionView, _ session: UnsafeMutableRawPointer, _ ack: inout ExactSceneAcknowledgement) -> Bool {
   exact_session_acknowledge(session, &ack)
 }
-@inline(__always) func publishAppDialogStack(_ session: UnsafeMutableRawPointer, _ open: [UInt32]) {}
+@inline(__always) func publishAppDialogStack(_ session: UnsafeMutableRawPointer, _ open: [UInt32]) -> Bool { true }
 "#,
         );
     }

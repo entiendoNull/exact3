@@ -545,6 +545,36 @@ extension ExactMacAppDelegate {
       }
       until("burst " + direction) { text("cursor") == "Thread \(row)" }
     }
+    func showHelp() -> NSPanel {
+      precondition(host.performAccessiblePress(find("help")!))
+      until("acknowledged showModal") { appOpenDialogsCount(host) == 1 }
+      let panel = host.views[find("shortcuts")!]!.window as! NSPanel
+      precondition(panel.title == "Keyboard Shortcuts" && panel.canBecomeKey)
+      if visible { until("attached help panel") { panel.sheetParent === window } }
+      return panel
+    }
+    let help = showHelp()
+    help.cancelOperation(nil)
+    until("preventDefault") { text("hint") == "Press Escape to dismiss" }
+    precondition(appOpenDialogsCount(host) == 1 && macInputWindow(host) === help)
+    help.cancelOperation(nil)
+    until("close without a cancel edit") {
+      appOpenDialogsCount(host) == 0 && text("help-closes") == "Closed 1"
+    }
+    let reopened = showHelp()
+    help.cancelOperation(nil)
+    if macCoreOffMain {
+      let node = find("shortcuts")!
+      let dialogs = host.dialogHostStorage as! MacDialogHost
+      dialogs.resolveClose(
+        node, request: 2, generation: host.snapshot!.node(node)!.generation, allowed: true)
+    }
+    precondition(macInputWindow(host) === reopened && reopened !== help)
+    precondition(host.performAccessiblePress(find("done-help")!))
+    until("acknowledged close") {
+      appOpenDialogsCount(host) == 0 && text("help-closes") == "Closed 2"
+    }
+    print("Checked dialog commands, cancel veto, dismissal and reopen on the mail window")
     // A layout may produce different characters at the same physical key position.
     // Check this after the cold shortcut measurement to avoid initializing keyboard services.
     let chords: [(String, String, NSEvent.ModifierFlags, String)] = [

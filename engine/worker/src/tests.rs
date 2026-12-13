@@ -140,7 +140,7 @@ fn harness(capacity: usize, slow: bool, seed: Seed) -> Harness {
     let (log_tx, log) = channel();
     let (enter, entered) = channel();
     let (release, released) = channel();
-    let worker = Worker::start_with_window_focus(
+    let worker = Worker::start_with_window_events(
         capacity,
         move || Probe {
             log: log_tx,
@@ -159,7 +159,10 @@ fn harness(capacity: usize, slow: bool, seed: Seed) -> Harness {
         move || {
             let _ = wake.send(());
         },
-        Some(|probe: &mut Probe, key| probe.record(format!("focus {key}"))),
+        Some(|probe: &mut Probe, event| match event {
+            WindowEvent::Focus(key) => probe.record(format!("focus {key}")),
+            WindowEvent::PresentedDialogs(stack) => probe.record(format!("dialogs {stack:?}")),
+        }),
     )
     .unwrap();
     worker.mailbox.shared.state.lock().unwrap().seed = seed;
@@ -286,6 +289,7 @@ fn bounded(seed: Seed) -> bool {
     let start = Instant::now();
     let full = h.worker.post(Event::Press { node: 3 });
     let focus = h.worker.set_window_focus(false);
+    let dialogs = h.worker.set_presented_dialogs(vec![1]);
     let elapsed = start.elapsed();
     h.release.send(()).unwrap();
     barrier(&h.worker);
@@ -293,6 +297,7 @@ fn bounded(seed: Seed) -> bool {
     let log: Vec<_> = h.log.try_iter().collect();
     full == Err(Verdict::QueueFull)
         && focus == Err(Verdict::QueueFull)
+        && dialogs == Err(Verdict::QueueFull)
         && elapsed < Duration::from_millis(5)
         && log == ["Back", "Press { node: 1 }", "Press { node: 2 }"]
         && [first, second].iter().all(|s| {
@@ -369,6 +374,8 @@ fn ordered(seed: Seed) -> bool {
                     let key = i % 2 == 0;
                     h.worker.set_window_focus(key).unwrap();
                     expected.push(format!("focus {key}"));
+                    h.worker.set_presented_dialogs(vec![i, i + 1]).unwrap();
+                    expected.push(format!("dialogs [{i}, {}]", i + 1));
                 }
                 _ => {
                     h.worker.resize(viewport(i)).unwrap();

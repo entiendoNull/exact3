@@ -156,6 +156,8 @@ struct WorkerCore {
     pending_kept_seed: Arc<Mutex<Option<Vec<u8>>>>,
     #[cfg(exact_canvas_images)]
     pending_image_sizes: Arc<Mutex<VecDeque<Vec<exact_apple_session::ImageSize>>>>,
+    #[cfg(all(exact_host_appkit, exact_native))]
+    last_close_request: u64,
     live_scroll_nodes: Vec<u32>,
     live_exchanges: BTreeMap<Ticket, Exchange>,
 }
@@ -329,6 +331,8 @@ impl Engine for WorkerCore {
         self.apply_pending_fixtures();
         self.advance_loader_clock();
         let v = self.loaded.run();
+        #[cfg(all(exact_host_appkit, exact_native))]
+        self.publish_close_decision();
         let now = self.loaded.now();
         self.loaded.settle(now);
         self.loaded.forget_turns(self.loaded.next_turn_index());
@@ -373,6 +377,9 @@ impl Engine for WorkerCore {
     }
 
     fn acknowledge(&mut self, a: Acknowledgement) -> Verdict {
+        #[cfg(all(exact_host_appkit, exact_native))]
+        let v = self.acknowledge_dialogs(a);
+        #[cfg(not(all(exact_host_appkit, exact_native)))]
         let v = self.loaded.acknowledge(a);
         self.refresh_meta();
         v
@@ -541,7 +548,7 @@ impl WorkerSession {
         let image_sizes_construct = pending_image_sizes.clone();
         let meta_wake = meta.clone();
 
-        let started = Worker::start_with_window_focus(
+        let started = Worker::start_with_window_events(
             WORKER_QUEUE_CAPACITY,
             move || {
                 // Run the dedicated engine thread at QOS_CLASS_USER_INTERACTIVE (0x21)
@@ -553,7 +560,10 @@ impl WorkerSession {
                     }
                     let _ = pthread_set_qos_class_self_np(0x21, 0);
                 }
-                let engine = match construct() {
+                let engine = construct();
+                #[cfg(all(exact_host_appkit, exact_native))]
+                let engine = engine.and_then(|e| mac::install_inputs(e, &meta_construct));
+                let engine = match engine {
                     Ok(mut e) => {
                         let _ = e
                             .live_clock(Box::new(move || clock_construct.lock().unwrap().sample()));
@@ -567,8 +577,6 @@ impl WorkerSession {
                         panic!("worker core construction failed");
                     }
                 };
-                #[cfg(all(exact_host_appkit, exact_native))]
-                let engine = mac::install_inputs(engine, &meta_construct);
                 let mut loaded: SessionLoader<CoreEngine> =
                     Loaded::with_turn_count(engine, Faults::default(), BODY_CEILING, |e| {
                         e.next_turn_index() as usize
@@ -597,6 +605,8 @@ impl WorkerSession {
                     pending_kept_seed: kept_construct,
                     #[cfg(exact_canvas_images)]
                     pending_image_sizes: image_sizes_construct,
+                    #[cfg(all(exact_host_appkit, exact_native))]
+                    last_close_request: 0,
                     live_scroll_nodes: Vec::new(),
                     live_exchanges: BTreeMap::new(),
                 };
@@ -624,11 +634,7 @@ impl WorkerSession {
                 }
             },
             #[cfg(exact_host_appkit)]
-            if exact_apple_session::PAGE_LINKED {
-                Some(mac::apply_focus)
-            } else {
-                None
-            },
+            Some(mac::apply_window),
             #[cfg(not(exact_host_appkit))]
             None,
         );

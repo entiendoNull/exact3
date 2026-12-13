@@ -40,11 +40,16 @@ impl<C> Default for Published<C> {
         }
     }
 }
+/// Window changes share the input queue so later events see the reported state.
+pub enum WindowEvent {
+    Focus(bool),
+    PresentedDialogs(Vec<Node>),
+}
 enum Call<C> {
     Post(Event, Option<Arrival>),
     Deliver(C, Reply),
     Resize(Viewport),
-    WindowFocus(bool),
+    Window(WindowEvent),
     Acknowledge(Acknowledgement),
     Refuse(Acknowledgement),
     Open(String),
@@ -144,13 +149,13 @@ where
     }
 
     /// Deliver window changes on the owning thread in the same FIFO as typing and opens.
-    pub fn start_with_window_focus(
+    pub fn start_with_window_events(
         capacity: usize,
         construct: impl FnOnce() -> E + Send + 'static,
         wake: impl Fn() + Send + Sync + 'static,
-        focus: Option<fn(&mut E, bool) -> Verdict>,
+        window: Option<fn(&mut E, WindowEvent) -> Verdict>,
     ) -> std::io::Result<Self> {
-        Self::start_worker(capacity, construct, wake, None, None, focus)
+        Self::start_worker(capacity, construct, wake, None, None, window)
     }
 
     /// Start a worker whose posts carry the host's clock reading at admission.
@@ -179,7 +184,7 @@ where
         wake: impl Fn() + Send + Sync + 'static,
         sample: Option<Box<dyn Fn() -> f64 + Send + Sync>>,
         post_at: Option<PostAt<E>>,
-        focus: Option<fn(&mut E, bool) -> Verdict>,
+        window: Option<fn(&mut E, WindowEvent) -> Verdict>,
     ) -> std::io::Result<Self> {
         if capacity == 0 {
             return Err(std::io::Error::new(
@@ -255,8 +260,8 @@ where
                             }
                             Call::Deliver(c, r) => e.deliver(&c, r),
                             Call::Resize(v) => e.resize(v),
-                            Call::WindowFocus(key) => {
-                                focus.map_or(Verdict::AppRefused, |apply| apply(&mut e, key))
+                            Call::Window(event) => {
+                                window.map_or(Verdict::AppRefused, |apply| apply(&mut e, event))
                             }
                             Call::Acknowledge(a) => e.acknowledge(a),
                             Call::Refuse(a) => e.refuse(a),
@@ -427,7 +432,14 @@ where
         self.enqueue(Call::Deliver(capability, reply), false, false)
     }
     pub fn set_window_focus(&self, focused: bool) -> Result<Sequence, Verdict> {
-        self.enqueue(Call::WindowFocus(focused), false, false)
+        self.enqueue(Call::Window(WindowEvent::Focus(focused)), false, false)
+    }
+    pub fn set_presented_dialogs(&self, open: Vec<Node>) -> Result<Sequence, Verdict> {
+        self.enqueue(
+            Call::Window(WindowEvent::PresentedDialogs(open)),
+            false,
+            true,
+        )
     }
     pub fn resize(&self, viewport: Viewport) -> Result<Sequence, Verdict> {
         self.enqueue(Call::Resize(viewport), false, false)

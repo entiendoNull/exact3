@@ -400,6 +400,15 @@ fn emit_router_and_href_links(selected: &SelectedPlan, swift: &mut String) {
     }
 }
 
+pub(crate) fn emit_worker_dialogs(header: &mut String, swift: &mut String) {
+    header.push_str(
+        r#"void exact_worker_take_dialogs(void *, void *, void (*)(void *, uint32_t, bool, uint64_t, uint32_t));
+int32_t exact_worker_set_presented_dialogs(void *, const uint32_t *, size_t);
+"#,
+    );
+    swift.push_str(include_str!("../swift/WorkerDialogs.swift"));
+}
+
 fn emit_dialog_and_menu_links(selected: &SelectedPlan, swift: &mut String) {
     if (selected.dialogs || selected.menus || selected.shortcuts || selected.context_menus)
         && selected.native_hints
@@ -512,6 +521,9 @@ private func decodeLenPrefixed3(_ raw: String) -> (String, String, String) {
 "#,
         );
     }
+    if !selected.worker_engine || !selected.dialogs {
+        swift.push_str("@inline(__always) func drainWorkerDialogs(_ host: SessionView) {}\n");
+    }
     if selected.dialogs && selected.native_hints {
         if selected.material {
             swift.push_str(include_str!("../swift/GlassPanel.swift"));
@@ -606,7 +618,11 @@ func snapshotDialogSpec(_ snapshot: Snapshot, _ id: UInt32) -> MacDialogSpec? {
     message: msgParts.joined(separator: "\n"),
     width: CGFloat(node.width), height: CGFloat(node.height), actions: actions)
 }
-func queryAppNativeDecisionAllowed(_ session: UnsafeMutableRawPointer, _ reqId: UInt64, _ nodeId: UInt32) -> Bool {
+"#,
+        );
+        if !selected.worker_engine {
+            swift.push_str(
+                r#"func queryAppNativeDecisionAllowed(_ session: UnsafeMutableRawPointer, _ reqId: UInt64, _ nodeId: UInt32) -> Bool? {
   var dec = ExactSceneNativeDecision()
   guard exact_session_native_decision(session, &dec), dec.request == reqId, dec.node == nodeId else {
     return true
@@ -614,7 +630,8 @@ func queryAppNativeDecisionAllowed(_ session: UnsafeMutableRawPointer, _ reqId: 
   return dec.allowed != 0
 }
 "#,
-        );
+            );
+        }
     } else {
         swift.push_str(
             r#"@inline(__always) func showAppPopover(

@@ -3,12 +3,24 @@ use super::*;
 use exact_apple_session::identifiers;
 
 #[cfg(exact_host_appkit)]
-pub(super) fn apply_focus(core: &mut WorkerCore, focused: bool) -> Verdict {
-    let result = core.loaded.engine.set_window_focus(focused);
-    if result == Verdict::Accepted {
-        core.run()
-    } else {
-        result
+pub(super) fn apply_window(
+    core: &mut WorkerCore,
+    event: exact_engine_worker::WindowEvent,
+) -> Verdict {
+    use exact_engine_worker::WindowEvent;
+    match event {
+        WindowEvent::Focus(focused) if exact_apple_session::PAGE_LINKED => {
+            match core.loaded.engine.set_window_focus(focused) {
+                Verdict::Accepted => core.run(),
+                other => other,
+            }
+        }
+        #[cfg(exact_native)]
+        WindowEvent::PresentedDialogs(open) => {
+            core.loaded.engine.set_presented_dialogs(&open);
+            Verdict::Accepted
+        }
+        _ => Verdict::AppRefused,
     }
 }
 
@@ -31,12 +43,110 @@ pub unsafe extern "C" fn exact_worker_window_focus(raw: *mut c_void, focused: bo
     }
 }
 
+#[cfg(exact_native)]
+enum DialogUpdate {
+    Command(DialogCommand),
+    Decision(exact_scene::NativeDecision),
+}
+
+#[cfg(all(exact_native, exact_host_appkit))]
+impl WorkerCore {
+    pub(super) fn acknowledge_dialogs(&mut self, ack: Acknowledgement) -> Verdict {
+        let commands = match self.loaded.engine.acknowledge_dialogs(ack) {
+            Ok(commands) => commands,
+            Err(verdict) => return verdict,
+        };
+        if !commands.is_empty() {
+            self.publish_dialogs(commands.into_iter().map(DialogUpdate::Command));
+        }
+        Verdict::Accepted
+    }
+
+    pub(super) fn publish_close_decision(&mut self) {
+        let decision = self.loaded.engine.native_decision();
+        if decision.request > self.last_close_request {
+            self.last_close_request = decision.request;
+            self.publish_dialogs([DialogUpdate::Decision(decision)]);
+        }
+    }
+
+    // Neither a successful acknowledgement nor a cancel decision needs a new frame.
+    fn publish_dialogs(&self, updates: impl IntoIterator<Item = DialogUpdate>) {
+        let wake = {
+            let mut meta = self.meta.0.lock().unwrap();
+            let empty = meta.appkit.dialogs.is_empty();
+            meta.appkit.dialogs.extend(updates);
+            if !empty {
+                return;
+            }
+            meta.wake.clone()
+        };
+        if let Some(wake) = wake {
+            wake.call();
+        }
+    }
+}
+
+/// # Safety
+/// Main owns the worker session. The receiver only copies updates during the call.
+/// Request zero denotes an acknowledged command. Close requests start at one.
+#[cfg(exact_native)]
+#[no_mangle]
+pub unsafe extern "C" fn exact_worker_take_dialogs(
+    raw: *mut c_void,
+    ctx: *mut c_void,
+    receive: extern "C" fn(*mut c_void, u32, bool, u64, u32),
+) {
+    let session = &*raw.cast::<WorkerSession>();
+    let updates = std::mem::take(&mut session.meta.0.lock().unwrap().appkit.dialogs);
+    for update in updates {
+        match update {
+            DialogUpdate::Command(c) => {
+                receive(ctx, c.target, c.action == DialogAction::ShowModal, 0, 0)
+            }
+            DialogUpdate::Decision(d) => {
+                receive(ctx, d.node, d.allowed != 0, d.request, d.generation)
+            }
+        }
+    }
+}
+
+/// # Safety
+/// The session is live. A nonempty stack supplies count readable node IDs.
+#[cfg(exact_native)]
+#[no_mangle]
+pub unsafe extern "C" fn exact_worker_set_presented_dialogs(
+    raw: *mut c_void,
+    nodes: *const u32,
+    count: usize,
+) -> i32 {
+    let session = &mut *raw.cast::<WorkerSession>();
+    let Some(worker) = &session.worker else {
+        return 0;
+    };
+    let open = if count == 0 {
+        Vec::new()
+    } else {
+        slice::from_raw_parts(nodes, count).to_vec()
+    };
+    match worker.set_presented_dialogs(open) {
+        Ok(_) => 1,
+        Err(Verdict::QueueFull) => -1,
+        Err(error) => {
+            session.error = format!("dialog stack refused ({error:?})");
+            0
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Projection {
     pub(super) pending: Option<Arc<Frame>>,
     pub(super) visible: Option<Arc<Frame>>,
     #[cfg(exact_native)]
     bound: Option<fn(exact_scene::NativeEvent, usize) -> Result<(), &'static str>>,
+    #[cfg(exact_native)]
+    dialogs: Vec<DialogUpdate>,
     #[cfg(exact_mac_calls)]
     calls: Vec<Call<<CoreEngine as Engine>::Capability>>,
 }
@@ -154,12 +264,13 @@ pub unsafe extern "C" fn exact_worker_mac_calls_pump(
 pub(super) fn install_inputs(
     mut engine: CoreEngine,
     meta: &Arc<(Mutex<PublishedMeta>, Condvar)>,
-) -> CoreEngine {
+) -> Result<CoreEngine, String> {
+    engine.select_dialog_commands()?;
     engine.install_key_receiver();
     engine.install_field_policy();
     engine.install_field_submit();
     meta.0.lock().unwrap().appkit.bound = engine.key_payload_bound();
-    engine
+    Ok(engine)
 }
 
 /// # Safety
