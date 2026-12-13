@@ -10,6 +10,10 @@ pub struct OwnerBlock {
     pub size: Constraints,
     pub band: [i32; 4],
     pub cover: bool,
+    /// Owner-local docked overlap, or None to inherit the document measurement.
+    pub keyboard: Option<i32>,
+    /// Container edges and keyboard actually reserved during route placement.
+    pub reserved: u8,
 }
 
 impl OwnerBlock {
@@ -40,7 +44,13 @@ impl OwnerBlock {
         if band[0] >= size.height - band[2] || band[3] >= size.width - band[1] {
             return None;
         }
-        Some(Self { size, band, cover })
+        Some(Self {
+            size,
+            band,
+            cover,
+            keyboard: None,
+            reserved: 0,
+        })
     }
 }
 

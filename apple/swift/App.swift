@@ -152,19 +152,26 @@ func argument(_ name: String) -> String? {
   else { return nil }
   return CommandLine.arguments[index + 1]
 }
-/// Return the software keyboard's `minY` in `host`'s coordinates only when docked above the
-/// bottom safe-area inset (`P11`). When dismissed on iOS 15+, `keyboardLayoutGuide.layoutFrame`
-/// sits flush with `safeAreaInsets.bottom` (34pt on home-indicator devices) rather than height 0.
+/// A reported docked rectangle can be smaller than the bottom safe area.
+/// Only the unobserved guide needs its resting safe-area band filtered out.
 @MainActor
-func openKeyboardMinY(in host: UIView) -> CGFloat? {
+func dockedKeyboardFrame(in host: UIView) -> CGRect? {
   guard #available(iOS 15.0, *) else { return nil }
-  let kb = observedKeyboardOverlap(host) ?? host.keyboardLayoutGuide.layoutFrame
+  if let observed = observedKeyboardOverlap(host) {
+    return observed.isEmpty ? nil : observed
+  }
+  let kb = host.keyboardLayoutGuide.layoutFrame
   let safeBottom = max(0, host.safeAreaInsets.bottom)
   let safeMaxY = host.safeAreaLayoutGuide.layoutFrame.maxY
   guard kb.height.isFinite, kb.minY.isFinite, safeMaxY.isFinite,
     kb.height > safeBottom + 0.5, kb.minY < safeMaxY - 0.5
   else { return nil }
-  return kb.minY
+  return kb
+}
+
+@MainActor
+func openKeyboardMinY(in host: UIView) -> CGFloat? {
+  dockedKeyboardFrame(in: host)?.minY
 }
 
 final class ScreenController: LaunchScreen {

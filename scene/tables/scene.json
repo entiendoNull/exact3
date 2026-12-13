@@ -1310,7 +1310,10 @@
         "painted": "View",
         "android": "View"
       },
-      "presented": []
+      "presented": [
+        "appkit"
+      ],
+      "uikit_catalogue": "native"
     },
     {
       "name": "Video",
@@ -2087,6 +2090,33 @@
           ]
         ],
         [
+          "multiple",
+          "u32",
+          [
+            0,
+            1
+          ],
+          "LLP 1253.000 D4. A list of addresses in an email field."
+        ],
+        [
+          "markdown",
+          "u32",
+          [
+            0,
+            1
+          ],
+          "LLP 1253.000 D5. Style the source of a Markdown text area."
+        ],
+        [
+          "substitutions_off",
+          "u32",
+          [
+            0,
+            7
+          ],
+          "LLP 1253.000 D3. Disable smart quotes (1), smart dashes (2) or text replacement (4)."
+        ],
+        [
           "secure",
           "u32",
           [
@@ -2570,12 +2600,16 @@
           "u32"
         ],
         [
+          "results",
+          "u32"
+        ],
+        [
           "spec",
           "str"
         ]
       ],
       "rules": {
-        "flags": "bit 0 trailing (0 = leading, 1 = trailing), bit 1 disabled; spec is UTF-8 length-prefixed <tlen>:<title><slen>:<symbol><llen>:<accessibilityLabel>"
+        "flags": "bit 0 trailing (0 = leading, 1 = trailing), bit 1 disabled, bit 2 detail placement for a field; results is the controlled direct child of the route or zero; spec is UTF-8 length-prefixed <tlen>:<title><slen>:<symbol><llen>:<accessibilityLabel>"
       }
     },
     {
@@ -3853,8 +3887,8 @@
       "strikethroughStyle"
     ]
   },
-  "native_version": 41,
-  "admission_version": 42,
+  "native_version": 47,
+  "admission_version": 48,
   "field_traits": {
     "content": [
       [
@@ -4133,6 +4167,11 @@
     "placeholder",
     "autocapitalize",
     "autocomplete",
+    "autocorrect",
+    "spellcheck",
+    "smartQuotes",
+    "smartDashes",
+    "textReplacement",
     "enterKeyHint",
     "inputMode"
   ],
@@ -4396,8 +4435,8 @@
   },
   "vector_version": 107,
   "typography_vector_version": 109,
-  "native_vector_version": 127,
-  "admission_vector_version": 128,
+  "native_vector_version": 133,
+  "admission_vector_version": 134,
   "vector_kinds": [
     {
       "name": "Svg",

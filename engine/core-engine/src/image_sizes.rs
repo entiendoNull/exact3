@@ -71,6 +71,60 @@ where
             .map(|(_, resource)| resource)
     }
 
+    /// Resolve only the reader rows in this revision. Copy new source bytes on the
+    /// owner thread so a delayed measurement can still name the exact document.
+    #[cfg(exact_native)]
+    pub fn webview_grant(&self, node: u32) -> Option<(Target, u32, alloc::sync::Arc<str>)> {
+        let (session, target) = {
+            let scene = self.view.scene.snapshot();
+            let target = Target::new(
+                scene.header.revision,
+                node,
+                scene.item(node)?.node.generation,
+            );
+            (scene.header.session, target)
+        };
+        let document = self.webview_policy(session, target)?;
+        let scene = self.view.scene.snapshot();
+        let (_, source) = scene.row::<exact_scene::WebViewSource>(node)?;
+        Some((target, document, source.as_str().into()))
+    }
+
+    /// The owner may already have replaced the body at the same node and width.
+    #[cfg(exact_native)]
+    pub fn webview_size_for_source(
+        &mut self,
+        session: u64,
+        target: Target,
+        resource: u32,
+        source: &str,
+        width: f32,
+        height: f32,
+    ) -> bool {
+        use exact_core::scene_delta::columns::Value;
+        use exact_core_plan::vocab::PropId;
+        let Some((slot, _)) = self.webview_target(session, target) else {
+            return false;
+        };
+        let Some(loaded) = self.session.as_ref() else {
+            return false;
+        };
+        let reader = loaded.reader();
+        let Some(row) = reader.get(slot) else {
+            return false;
+        };
+        let Some(columns) = row.properties.carried() else {
+            return false;
+        };
+        let Some(Value::Str(current)) = columns.get(PropId::Src as u16) else {
+            return false;
+        };
+        if current.try_string().ok().as_deref() != Some(source) {
+            return false;
+        }
+        self.webview_size(session, target, resource, width, height)
+    }
+
     /// Accept an isolated height observation at the width of this frame (LLP 1253.002 D3).
     pub fn webview_size(
         &mut self,
@@ -290,6 +344,36 @@ where
         Ok((images, vectors))
     }
 
+    /// A recycled row must report its dimensions even if it got the same picture.
+    pub(super) fn retire_image_sizes(&mut self, revision: &Revision) {
+        let sizes = &mut self.host.image_intrinsics;
+        if sizes.is_empty() {
+            return;
+        }
+        if revision.header.whole != 0 {
+            let snapshot = self.view.scene.snapshot();
+            sizes.retain(|&id, (generation, _)| {
+                snapshot
+                    .item(id)
+                    .is_some_and(|row| row.node.generation == *generation)
+            });
+            return;
+        }
+        for gone in &revision.removals {
+            if gone.table == exact_scene::Table::Node as u32 {
+                sizes.remove(&(gone.key as u32));
+            }
+        }
+        for node in &revision.nodes {
+            if sizes
+                .get(&node.node)
+                .is_some_and(|(generation, _)| *generation != node.generation)
+            {
+                sizes.remove(&node.node);
+            }
+        }
+    }
+
     /// Validate and apply a batch of host-reported natural image sizes against the shown scene.
     pub fn image_sizes(&mut self, sizes: &[ImageSize]) -> Verdict {
         let header = self.view.scene.snapshot().header;
@@ -461,9 +545,9 @@ where
                 let existing = self
                     .host
                     .image_intrinsics
-                    .get(&(size.node, size.generation))
-                    .copied()
-                    .flatten();
+                    .get(&size.node)
+                    .filter(|(generation, _)| *generation == size.generation)
+                    .map(|(_, dimensions)| *dimensions);
                 if existing != dimensions {
                     updates.push((slot, size.node, size.generation, dimensions));
                 }
@@ -478,18 +562,17 @@ where
         let Some(session) = self.session.as_mut() else {
             return Verdict::Ended;
         };
-        for &(slot, node, generation, dimensions) in &updates {
-            if session.set_intrinsic_size(slot, dimensions).is_err() {
-                return Verdict::AppRefused;
-            }
+        let sizes = updates.iter().map(|&(slot, _, _, size)| (slot, size));
+        if session.set_intrinsic_sizes(sizes).is_err() {
+            return Verdict::AppRefused;
+        }
+        for &(_, node, generation, dimensions) in &updates {
             match dimensions {
                 Some(dim) => {
-                    self.host
-                        .image_intrinsics
-                        .insert((node, generation), Some(dim));
+                    self.host.image_intrinsics.insert(node, (generation, dim));
                 }
                 None => {
-                    self.host.image_intrinsics.remove(&(node, generation));
+                    self.host.image_intrinsics.remove(&node);
                 }
             }
         }

@@ -126,6 +126,7 @@ pub(crate) const fn disposition(kind: EventKind) -> Disposition {
         E::Focusout => Disposition::Lowered(Lowered { dom: "focusout", inline: false, carried: Carried::None, attachment: Attachment::Listener }),
         E::Close => Disposition::Refused("close needs its own web delivery mechanism"),
         E::Toggle => Disposition::Refused("toggle needs its own web delivery mechanism"),
+        E::Keyboardgeometrychange => Disposition::Refused("keyboardgeometrychange requires a host keyboard geometry source"),
         E::Scrollend => Disposition::Refused("scrollend needs its own web delivery mechanism"),
         E::Beforeinput => Disposition::Refused("beforeinput needs its own web delivery mechanism"),
         E::Midimessage => Disposition::Refused("midimessage needs its own web delivery mechanism"),

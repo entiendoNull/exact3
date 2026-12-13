@@ -118,12 +118,31 @@ where
 {
     /// Supply a mounted route's allocation, or withdraw it to resume projected sizing.
     pub fn update_owner(&mut self, owner: ContentOwnerId, report: Option<OwnerSample>) -> Verdict {
+        self.report_owner(owner, report, None)
+    }
+
+    /// Report physical occupancy in the mounted controller's own coordinates.
+    pub fn update_owner_with_keyboard(
+        &mut self,
+        owner: ContentOwnerId,
+        report: Option<OwnerSample>,
+        keyboard: f32,
+    ) -> Verdict {
+        self.report_owner(owner, report, Some(keyboard))
+    }
+
+    fn report_owner(
+        &mut self,
+        owner: ContentOwnerId,
+        report: Option<OwnerSample>,
+        keyboard: Option<f32>,
+    ) -> Verdict {
         let next = if let Some(sample) = report {
             if sample.cover > 1 {
                 return Verdict::AppRefused;
             }
             let a = sample.safe_area;
-            let Some(block) = exact_core_plan::OwnerBlock::from_points(
+            let Some(mut block) = exact_core_plan::OwnerBlock::from_points(
                 sample.width,
                 sample.height,
                 [a.top, a.right, a.bottom, a.left],
@@ -131,10 +150,21 @@ where
             ) else {
                 return Verdict::AppRefused;
             };
+            if let Some(height) = keyboard {
+                if !height.is_finite() || height < 0. || height > sample.height {
+                    return Verdict::AppRefused;
+                }
+                block.keyboard = Some((f64::from(height) * 64. + 0.5) as i32);
+            }
             Some(block)
         } else {
             None
         };
+        let resize_content = keyboard.is_some()
+            && matches!(
+                self.keyboard_policy(),
+                None | Some(KeyboardPolicy::ResizeContent)
+            );
         self.drain();
         let Some(session) = &mut self.session else {
             return Verdict::Idle;
@@ -147,13 +177,23 @@ where
         let Some(row) = reader.get(slot) else {
             return Verdict::AppRefused;
         };
-        if row.layout.and_then(|l| l.parent).is_none()
-            || !matches!(
-                row.properties
-                    .owned(exact_core::scene_delta::StringProperty::NavigationKey),
-                Ok(Some(_))
-            )
-        {
+        let mounted = matches!(
+            row.properties
+                .owned(exact_core::scene_delta::StringProperty::NavigationKey),
+            Ok(Some(_))
+        );
+        #[cfg(exact_native)]
+        let mounted = mounted
+            || (next.is_none() && session.has_content_owner(slot))
+            || (owner.node != 0
+                && self
+                    .view
+                    .scene
+                    .snapshot()
+                    .rows::<exact_scene::ChromeItem>()
+                    .values()
+                    .any(|(item, _)| item.results == owner.node));
+        if !mounted || row.layout.and_then(|l| l.parent).is_none() {
             return Verdict::AppRefused;
         }
         let epoch = reader.epoch();
@@ -165,7 +205,7 @@ where
             .values()
             .find(|(entry, _)| entry.node == owner.node && entry.modal_group != 0)
             .map(|(entry, _)| entry.route);
-        match session.update_owner(slot, next, modal_route) {
+        match session.update_owner(slot, next, modal_route, resize_content) {
             Ok(true) if session.reader().epoch() != epoch => {
                 self.view.status.changed(false);
                 Verdict::Accepted
@@ -256,11 +296,22 @@ where
             env.safe_area,
             true,
         )?;
-        let (overlap, reach, gap) = session.port_observation(slot, Some(document))?;
+        let (overlap, reach, gap, local) = session.port_observation(slot, Some(document))?;
         let mut keyboard = SafeAreaInsets::default();
-        if env.keyboard_height > 0. && self.keyboard_policy() == Some(KeyboardPolicy::ResizeVisual)
-        {
-            keyboard.bottom = (env.keyboard_height - gap as f32 / 64.).max(0.);
+        let height = local.map_or(env.keyboard_height - env.keyboard_gap, |depth| {
+            depth as f32 / 64.
+        });
+        if height > 0. {
+            // A route may retain its frame behind the keyboard. Only the
+            // overlap still reaching the port needs a scrolling allowance.
+            let adjust = match self.keyboard_policy() {
+                Some(KeyboardPolicy::Overlay) => false,
+                Some(KeyboardPolicy::ResizeVisual) => true,
+                _ => local.is_some(),
+            };
+            if adjust {
+                keyboard.bottom = (height - gap as f32 / 64.).max(0.);
+            }
         }
         let points = |edges: [i32; 4]| {
             let [top, right, bottom, left] = edges.map(|v| v as f32 / 64.);
@@ -635,6 +686,11 @@ where
             || self.window.env.is_some()
         {
             self.window.env = Some(Box::new(state::BoxedEnv {
+                announced_keyboard: self
+                    .window
+                    .env
+                    .as_ref()
+                    .map_or(0., |v| v.announced_keyboard),
                 env: core_env,
                 font: sample_in.font,
             }));
@@ -644,6 +700,41 @@ where
         } else {
             Verdict::Idle
         }
+    }
+
+    /// LLP 1263.002 D2. Movement changes layout. Only a matching host completion
+    /// may report the committed overlap, including the part cleared by placement.
+    pub fn keyboard_settled(&mut self, height: f32) -> Verdict {
+        if !height.is_finite() || height < 0. {
+            return Verdict::AppRefused;
+        }
+        let Some(env) = self.window.env.as_ref() else {
+            return Verdict::Idle;
+        };
+        if env.env.keyboard_height != height || env.announced_keyboard == height {
+            return Verdict::Idle;
+        }
+        let kind = exact_plan::EventKind::Keyboardgeometrychange;
+        let Some(&root) = self.view.sites.roots.first() else {
+            return Verdict::Idle;
+        };
+        if self
+            .session
+            .as_ref()
+            .and_then(|s| s.handler(root, kind))
+            .is_none()
+        {
+            return Verdict::Idle;
+        }
+        use exact_plan::Value;
+        let payload = Value::record(vec![Value::Number(f64::from(height))]);
+        let result = self.deliver_action(root, kind, Some(payload), &mut Vec::new());
+        if result == Verdict::Accepted {
+            if let Some(env) = self.window.env.as_mut() {
+                env.announced_keyboard = height;
+            }
+        }
+        result
     }
 
     /// Return the current committed [`ViewportSample`] held by this engine (`LLP 1245.000` S1).

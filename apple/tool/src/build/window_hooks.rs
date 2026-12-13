@@ -281,6 +281,8 @@ pub(super) fn emit_app_hooks(out: &mut String, window_host: bool, in_app_abi: bo
 pub(crate) struct OwnerPolicy {
     pub enabled: bool,
     pub keep_height: bool,
+    pub owner_keyboard: bool,
+    pub search_detail: bool,
     pub inset_padding: bool,
     pub routed: bool,
 }
@@ -297,23 +299,61 @@ pub(crate) fn owner_policy(plan: &exact_plan::Plan) -> OwnerPolicy {
     let local = crate::selection::style_reads(plan, |s| {
         s.contains("--exact-safe-area-inset-") || s.contains("--exact-keyboard-inset-bottom")
     });
+    let routed = plan.router.is_some()
+        && plan.bindings.iter().any(|b| {
+            b.kind == exact_plan::BindingKind::Prop
+                && b.id == exact_schema::PropId::NavigationBack as u16
+        });
+    let owner_keyboard = routed
+        && (crate::selection::header_search(plan)
+            || plan.bindings.iter().any(|b| {
+                b.kind == exact_plan::BindingKind::Style
+                    && b.id == exact_schema::StyleId::SafeArea as u16
+            }));
     OwnerPolicy {
-        enabled: widget.is_some() || local,
-        routed: plan.router.is_some()
+        enabled: widget.is_some() || local || owner_keyboard,
+        routed,
+        owner_keyboard,
+        search_detail: owner_keyboard
             && plan.bindings.iter().any(|b| {
                 b.kind == exact_plan::BindingKind::Prop
-                    && b.id == exact_schema::PropId::NavigationBack as u16
+                    && b.id == exact_schema::PropId::SearchResultsPlacement as u16
             }),
         inset_padding: local
             || crate::selection::style_reads(plan, |s| s.contains("env(safe-area-inset-")),
-        keep_height: matches!(widget, Some("overlays-content" | "resizes-visual")),
+        keep_height: owner_keyboard
+            || matches!(widget, Some("overlays-content" | "resizes-visual")),
     }
 }
 
 pub(super) fn emit_owner_hooks(out: &mut String, hooks: &super::SwiftHooks) {
     let owner = hooks.owner.enabled;
+    if !(hooks.header_search && hooks.owner.search_detail) {
+        out.push_str(r#"@MainActor @inline(__always) func bindSearchPanes(_ host: SessionView, _ scene: Snapshot, _ geometry: inout [UInt32]) {}
+@MainActor @inline(__always) func resultParent(_ host: SessionView, _ id: UInt32) -> UIView? { nil }
+@MainActor @inline(__always) func replacedSearchRoot(_ host: SessionView, _ scene: Snapshot) -> Bool { false }
+@MainActor @inline(__always) func layoutSearchPanes(_ host: SessionView) {}
+@MainActor @inline(__always) func reportSearchKeyboards(_ host: SessionView) {}
+@MainActor @inline(__always) func revealSearchResults(_ host: SessionView, _ bar: UISearchBar) {}
+@MainActor @inline(__always) func searchSidebar(_ host: SessionView, _ outlet: UInt32, _ frame: CGRect) -> CGRect { frame }
+"#);
+    }
     if owner && hooks.window_host && hooks.owner.routed {
         out.push_str("@MainActor func usesOwnerViewport(_ view: SessionView) -> Bool { true }\n");
+    }
+    if hooks.owner.owner_keyboard && hooks.window_host {
+        out.push_str(
+            r#"@MainActor func usesOwnerKeyboard(_ view: SessionView) -> Bool { true }
+@MainActor func refreshOwnerKeyboards(_ view: SessionView) {
+  reportSearchKeyboards(view)
+  for controller in view.controllers.values {
+    if let content = controller.viewIfLoaded as? SceneContent, content.window != nil {
+      view.scheduleOwnerReport(content)
+    }
+  }
+}
+"#,
+        );
     }
     if hooks.owner.keep_height {
         out.push_str("@MainActor func keepsViewportHeight(_ view: SessionView) -> Bool { true }\n");
@@ -378,5 +418,40 @@ pub(super) fn emit_owner_hooks(out: &mut String, hooks: &super::SwiftHooks) {
     }
     if owner {
         out.push_str("@MainActor func acceptsOwner(_ view: SessionView, _ route: UInt32) -> Bool { route != 0 }\n");
+    }
+}
+
+impl super::SwiftHooks {
+    pub(super) fn emit_viewport_hooks(&self, out: &mut String) {
+        if self.fold_env {
+            out.push_str(
+                "@MainActor func prepareFoldHost(_ view: SessionView) { FoldHost.ensure(on: view) }\n\
+                 @MainActor func foldSampleNeedsReport(_ view: SessionView) -> Bool { FoldHost.ensure(on: view).needsReport(for: view) }\n\
+                 @MainActor func sendViewportSample(_ view: SessionView, _ session: UnsafeMutableRawPointer, _ size: CGSize, _ font: Float, _ insets: ExactSafeAreaInsets) -> Int32 { FoldHost.ensure(on: view).sendSample(session: session, view: view, size: size, font: font, insets: insets) }\n\
+                 @MainActor func engineSplitColumnFrames(_ view: SessionView, activeCols: [UInt32], height: CGFloat) -> [CGRect] { FoldHost.columnFrames(session: view.session, activeCols: activeCols, height: height) }\n\
+                 @MainActor func closeFoldHost(_ view: SessionView) { FoldHost.detach(from: view) }\n",
+            );
+        }
+        if self.field || self.fold_env || self.native_views {
+            if self.keyboard_geometry {
+                out.push_str(
+                    r#"@MainActor func prepareKeyboardHost(_ screen: ScreenController) {
+  KeyboardHost.ensure(on: screen) { view in
+    guard let session = view.session else { return }
+    let result = exact_session_keyboard_settled(session, FoldHost.sampleKeyboardHeight(of: view))
+    if result > 0 { view.take() }
+    if result < 0 { view.refuse(view.sessionError()) }
+  }
+}
+"#,
+                );
+            } else {
+                out.push_str("@MainActor @inline(__always) func prepareKeyboardHost(_ screen: ScreenController) { KeyboardHost.ensure(on: screen) }\n");
+            }
+            out.push_str(
+                "@MainActor @inline(__always) func recordKeyboardLayout(_ screen: ScreenController, _ base: CGRect, _ minY: CGFloat?) { KeyboardHost.recordLayout(on: screen, base: base, minY: minY) }\n\
+                 @MainActor @inline(__always) func observedKeyboardOverlap(_ host: UIView) -> CGRect? { KeyboardHost.overlapRect(in: host) }\n",
+            );
+        }
     }
 }

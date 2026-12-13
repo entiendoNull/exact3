@@ -5,11 +5,46 @@
 use crate::build::SelectedPlan;
 
 pub(crate) fn emit_desktop_links(selected: &SelectedPlan, header: &mut String, swift: &mut String) {
+    emit_window_focus(selected, header, swift);
     emit_video_and_world_links(selected, swift);
     emit_form_control_links(selected, swift);
     emit_box_shadow_links(selected, swift);
     emit_shortcut_and_context_menu_links(selected, swift);
     emit_multi_window_and_host_command_links(selected, header, swift);
+}
+
+fn emit_window_focus(selected: &SelectedPlan, header: &mut String, swift: &mut String) {
+    if !selected.window_focus {
+        swift.push_str("@inline(__always) func publishWindowFocus(_ host: SessionView) {}\n");
+        return;
+    }
+    let entry = if selected.worker_engine {
+        "exact_worker_window_focus"
+    } else {
+        "exact_mac_window_focus"
+    };
+    header.push_str(&format!("int32_t {entry}(void *, bool);\n"));
+    swift.push_str(&format!(
+        r#"
+func publishWindowFocus(_ host: SessionView) {{
+  guard !host.retired, let raw = host.session else {{ return }}
+  let key = host.isWindowKey
+  let status = {entry}(raw, key)
+  if status < 0 {{
+    // A full input queue must not leave the final activation unreported.
+    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(8)) {{ [weak host] in
+      guard let host, host.isWindowKey == key else {{ return }}
+      publishWindowFocus(host)
+    }}
+  }} else if status == 0 {{
+    host.presentRefusal(host.sessionError())
+  }} else if !macCoreOffMain {{
+    // A key change can arrive inside take() while installing a child window.
+    DispatchQueue.main.async {{ [weak host] in host?.take() }}
+  }}
+}}
+"#
+    ));
 }
 
 fn emit_video_and_world_links(selected: &SelectedPlan, swift: &mut String) {
@@ -563,7 +598,23 @@ func drainAppWindowIntents(_ host: SessionView) {
         );
     }
 
-    if selected.host_commands && !selected.origin && !selected.no_std {
+    if selected.worker_engine && (selected.host_commands || selected.dialogs) {
+        header.push_str("void exact_worker_take_window_updates(void *, void *, void (*)(void *, uint32_t, uint32_t, bool, uint64_t, uint32_t));\n");
+        swift.push_str(include_str!("../swift/WorkerWindowUpdates.swift"));
+        if !selected.dialogs {
+            swift.push_str("@inline(__always) func applyWorkerDialog(_ host: SessionView, _ update: AppWindowUpdates.Update) {}\n");
+        }
+        let apply = if selected.host_commands {
+            "host.applyMacHostCommands([(update.kind, update.arg)])"
+        } else {
+            ""
+        };
+        swift.push_str(&format!("func applyWorkerHostCommand(_ host: SessionView, _ update: AppWindowUpdates.Update) {{ {apply} }}\n"));
+    } else {
+        swift.push_str("struct AppWindowUpdates { @inline(__always) func drain(_ host: SessionView, _ session: UnsafeMutableRawPointer) -> Bool { true } }\n");
+    }
+
+    if selected.host_commands && !selected.worker_engine && !selected.origin && !selected.no_std {
         let (take_sym, ack_sym) = if let Some(captured) = selected.captured {
             let prefix = captured.prefix();
             let t = format!("{prefix}take_host_commands");

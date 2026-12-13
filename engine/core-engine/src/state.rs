@@ -10,6 +10,7 @@ use super::*;
 /// Allocated lazily on non-default regions/fold/keyboard so `apps/hello` pays `+0 B`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct BoxedEnv {
+    pub(super) announced_keyboard: f32,
     pub(super) env: exact_core::layout_seam::LayoutEnv,
     pub(super) font: f32,
 }
@@ -181,7 +182,7 @@ pub(super) struct HostConfig {
     /// The kernel text-style table column the host selected.
     pub(super) column: usize,
     #[cfg(not(exact_core_no_std))]
-    pub(super) image_intrinsics: alloc::collections::BTreeMap<(u32, u32), Option<(f32, f32)>>,
+    pub(super) image_intrinsics: alloc::collections::BTreeMap<u32, (u32, (f32, f32))>,
     #[cfg(not(exact_core_no_std))]
     pub(super) platform_dark: bool,
     pub(super) native_button_sizing: bool,

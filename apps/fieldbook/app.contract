@@ -1,6 +1,8 @@
 routes nav:
   library "/"
 
+type Page = { hasFocus: bool }
+
 type Note = {
   id: number,
   revision: number,
@@ -54,6 +56,7 @@ fn snippet(body: string) -> string:
 type WritingStats = {
   words: number,
   minutes: number,
+  characters: number,
 }
 
 fn formatTimer(secs: number) -> string:
@@ -65,41 +68,6 @@ fn formatTimer(secs: number) -> string:
 
 fn formatProgress(secs: number, total: number) -> string:
   total <= 0 ? "0" : `${(total - secs) / total}`
-
-type PreviewLine = {
-  idx: number,
-  kind: string,
-  marker: string,
-  text: string,
-}
-
-fn parsePreviewLine(raw: string, i: number) -> PreviewLine:
-  let s = raw.trim()
-  if s == "":
-    PreviewLine(idx=i, kind="blank", marker="", text="")
-  elif s.startsWith("### "):
-    PreviewLine(idx=i, kind="h3", marker="", text=s.slice(4))
-  elif s.startsWith("## "):
-    PreviewLine(idx=i, kind="h2", marker="", text=s.slice(3))
-  elif s.startsWith("# "):
-    PreviewLine(idx=i, kind="h1", marker="", text=s.slice(2))
-  elif s.startsWith("- ") || s.startsWith("* "):
-    PreviewLine(idx=i, kind="bullet", marker="•", text=s.slice(2))
-  elif s.startsWith("1. ") ||
-    s.startsWith("2. ") ||
-    s.startsWith("3. ") ||
-    s.startsWith("4. ") ||
-    s.startsWith("5. ") ||
-    s.startsWith("6. ") ||
-    s.startsWith("7. ") ||
-    s.startsWith("8. ") ||
-    s.startsWith("9. "):
-    PreviewLine(idx=i, kind="numbered", marker=s.slice(0, 2), text=s.slice(3))
-  else:
-    PreviewLine(idx=i, kind="p", marker="", text=s)
-
-fn previewLines(body: string) -> PreviewLine[]:
-  body.trim() == "" ? [] : body.slice(0, 8192).split("\n").slice(0, 256).map((line, i) => parsePreviewLine(line, i))
 
 component Fieldbook:
   state sidebarWidth = 216
@@ -131,6 +99,7 @@ component Fieldbook:
   state timerRunning = false
   state sessionsDone = 0
 
+  resource page = exactPage() as shape Page
   resource library = listNotes(activeFolder, query, pageIndex, selectedId) as shape Library else empty()
   mutation saved as shape SavedNote then afterSave
   mutation checkpoint as shape bool
@@ -154,9 +123,7 @@ component Fieldbook:
   derive readError = match failure(library) { case some(f) => f.message, case none => "" }
   derive saveError = match failure(saved) { case some(f) => f.message, case none => "" }
   derive deleteError = match failure(deleted) { case some(f) => f.message, case none => "" }
-  derive chars = currentBody.length
   resource stats = writingStats(currentBody) when hasSelection as shape WritingStats else empty()
-  derive partialPreview = previewMode && (chars > 8192 || currentBody.slice(0, 8192).split("\n").length > 256)
 
   task clockTick mount:
     every(1000, tickTimer)
@@ -192,10 +159,11 @@ component Fieldbook:
 
   action setTimerMode(mode: string):
     let nextTotal = mode == "focus" ? 1500 : mode == "short" ? 300 : 900
-    timerRunning = false
-    timerMode = mode
-    timerTotal = nextTotal
-    timerLeft = nextTotal
+    if mode != timerMode:
+      timerRunning = false
+      timerMode = mode
+      timerTotal = nextTotal
+      timerLeft = nextTotal
 
   action newWindow:
     openWindow(path("library"), reuse=false)
@@ -282,7 +250,8 @@ component Fieldbook:
     edit(currentEntry with { tags: v })
 
   action setEntryFolder(f: string):
-    edit(currentEntry with { folder: f })
+    if f != currentFolder:
+      edit(currentEntry with { folder: f })
 
   action togglePinned:
     edit(currentEntry with { pinned: !currentPinned })
@@ -516,31 +485,13 @@ component Fieldbook:
             ):
               FolderIcon(name="reset", size=13)
 
-          row(gap=4):
-            button(
-              press=setTimerMode("focus"), appearance="none", flex=1, height=22, border-radius=5,
-              background-color=(timerMode == "focus" ? "light-dark(#E5E2D9, #343944)" : "transparent"),
-              color="light-dark(#55514A, #B4B8C2)",
-              display="flex", align-items="center", justify-content="center",
-              testId="mode-focus"
-            ):
-              text("25m", font-size=11, font-weight=600)
-            button(
-              press=setTimerMode("short"), appearance="none", flex=1, height=22, border-radius=5,
-              background-color=(timerMode == "short" ? "light-dark(#E5E2D9, #343944)" : "transparent"),
-              color="light-dark(#55514A, #B4B8C2)",
-              display="flex", align-items="center", justify-content="center",
-              testId="mode-short"
-            ):
-              text("5m", font-size=11, font-weight=600)
-            button(
-              press=setTimerMode("long"), appearance="none", flex=1, height=22, border-radius=5,
-              background-color=(timerMode == "long" ? "light-dark(#E5E2D9, #343944)" : "transparent"),
-              color="light-dark(#55514A, #B4B8C2)",
-              display="flex", align-items="center", justify-content="center",
-              testId="mode-long"
-            ):
-              text("15m", font-size=11, font-weight=600)
+          row(role="radiogroup", aria-label="Timer duration", height=26, testId="timer-duration"):
+            for mode in ["focus", "short", "long"] key=mode:
+              button(
+                role="radio", aria-checked=(timerMode == mode), flex=1, height=26,
+                press=setTimerMode(mode), testId=`mode-${mode}`
+              ):
+                text(mode == "focus" ? "25m" : mode == "short" ? "5m" : "15m")
 
       // ── Column 2: Note List ──────────────────────────────────────────────
       column(
@@ -688,24 +639,20 @@ component Fieldbook:
             border-bottom-color="light-dark(#ECEAE2, #252830)",
             gap=8
           ):
-            row(align-items="center", gap=5, flex-shrink=0):
+            row(role="radiogroup", aria-label="Note folder", height=28, flex-shrink=0, testId="note-folder"):
               for fId in ["inbox", "work", "ideas", "journal"] key=fId:
                 button(
-                  press=setEntryFolder(fId), disabled=editorLocked, appearance="none", flex-shrink=0,
-                  height=26, padding="0px 10px", border-radius=6,
-                  background-color=(currentFolder == fId ? "light-dark(#1F6FEB, #2F81F7)" : "light-dark(#F2F0EA, #23262E)"),
-                  color=(currentFolder == fId ? "light-dark(#FFFFFF, #F9FAFC)" : "light-dark(#4F4C45, #B4B8C2)"),
-                  display="flex", align-items="center",
-                  aria-pressed=(currentFolder == fId ? "true" : "false"),
+                  role="radio", aria-checked=(currentFolder == fId),
+                  press=setEntryFolder(fId), disabled=editorLocked, width=66, height=28,
                   testId=`assign-folder-${fId}`
                 ):
-                  text(folderLabel(fId), font-size=11, font-weight=600, white-space="nowrap")
+                  text(folderLabel(fId))
 
-            row(align-items="center", gap=5, flex-wrap="wrap"):
+            row(align-items="center", gap=5, flex-wrap="wrap", glassGroup="auto", testId="note-actions"):
               button(
                 press=togglePinned, disabled=editorLocked, appearance="none", flex-shrink=0,
-                height=28, padding="0px 8px", border-radius=6,
-                background-color=(currentPinned ? "light-dark(#E5EEFF, #1E3252)" : "light-dark(#F2F0EA, #23262E)"),
+                height=28, padding="0px 8px", border-radius=14, backgroundMaterial="glass",
+                background-color=(currentPinned ? "light-dark(#E5EEFF, #1E3252)" : "transparent"),
                 color=(currentPinned ? "light-dark(#1D4ED8, #79B8FF)" : "light-dark(#44413B, #C2C6D0)"),
                 display="flex", align-items="center", justify-content="center", gap=5,
                 aria-pressed=(currentPinned ? "true" : "false"),
@@ -717,8 +664,8 @@ component Fieldbook:
 
               button(
                 press=toggleDone, disabled=editorLocked, appearance="none", flex-shrink=0,
-                height=28, padding="0px 8px", border-radius=6,
-                background-color=(currentDone ? "light-dark(#DCFCE7, #1A3A28)" : "light-dark(#F2F0EA, #23262E)"),
+                height=28, padding="0px 8px", border-radius=14, backgroundMaterial="glass",
+                background-color=(currentDone ? "light-dark(#DCFCE7, #1A3A28)" : "transparent"),
                 color=(currentDone ? "light-dark(#166534, #6EE7B7)" : "light-dark(#44413B, #C2C6D0)"),
                 display="flex", align-items="center", justify-content="center", gap=5,
                 aria-pressed=(currentDone ? "true" : "false"),
@@ -730,8 +677,8 @@ component Fieldbook:
 
               button(
                 press=togglePreview, appearance="none", flex-shrink=0,
-                height=28, padding="0px 8px", border-radius=6,
-                background-color=(previewMode ? "light-dark(#24221F, #ECEBE6)" : "light-dark(#F2F0EA, #23262E)"),
+                height=28, padding="0px 8px", border-radius=14, backgroundMaterial=(previewMode ? "glass-clear" : "glass"),
+                background-color=(previewMode ? "light-dark(#24221F, #ECEBE6)" : "transparent"),
                 color=(previewMode ? "light-dark(#FFFFFF, #141619)" : "light-dark(#44413B, #C2C6D0)"),
                 display="flex", align-items="center", justify-content="center", gap=5,
                 aria-pressed=(previewMode ? "true" : "false"),
@@ -745,8 +692,7 @@ component Fieldbook:
 
               button(
                 press=duplicateCurrent, disabled=(editorLocked || busy), appearance="none", flex-shrink=0,
-                height=28, padding="0px 8px", border-radius=6,
-                background-color="light-dark(#F2F0EA, #23262E)",
+                height=28, padding="0px 8px", border-radius=14, backgroundMaterial="glass",
                 color="light-dark(#44413B, #C2C6D0)",
                 display="flex", align-items="center",
                 -exact-menu="file", aria-keyshortcuts="Meta+D", aria-label="Duplicate Note",
@@ -756,8 +702,8 @@ component Fieldbook:
 
               button(
                 press=askDelete, disabled=locked, appearance="none", flex-shrink=0,
-                width=28, height=28, border-radius=6,
-                background-color="light-dark(#FCE8E6, #3A1F22)",
+                width=28, height=28, border-radius=14, backgroundMaterial="glass",
+                -exact-glass-tint="light-dark(#FCE8E680, #5A1F2280)",
                 color="light-dark(#B42318, #F97066)",
                 display="flex", align-items="center", justify-content="center",
                 aria-label="Delete note", testId="delete-btn"
@@ -787,8 +733,8 @@ component Fieldbook:
             button(
               press=save, disabled=(!editing || busy), appearance="none",
               padding="5px 12px", border-radius=6,
-              background-color=(editing ? "light-dark(#1F6FEB, #2F81F7)" : "light-dark(#F2F0EA, #23262E)"),
-              color=(editing ? "light-dark(#FFFFFF, #F9FAFC)" : "light-dark(#6C6860, #A5AAB6)"),
+              background-color=(editing && page.hasFocus ? "light-dark(#1F6FEB, #2F81F7)" : "light-dark(#F2F0EA, #23262E)"),
+              color=(editing && page.hasFocus ? "light-dark(#FFFFFF, #F9FAFC)" : "light-dark(#6C6860, #A5AAB6)"),
               -exact-menu="file", aria-keyshortcuts="Meta+S", testId="save-note"
             ):
               text("Save", font-size=12, font-weight=600)
@@ -815,6 +761,7 @@ component Fieldbook:
               text("Tags:", font-size=12, font-weight=600, color="light-dark(#8A857C, #7A7F8A)")
               input(
                 value=currentTags, input=editTags, readonly=editorLocked, spellcheck=false,
+                -exact-smart-dashes=false, -exact-text-replacement=false,
                 placeholder="Add tags, separated by commas",
                 aria-label="Tags",
                 flex=1, height=26,
@@ -826,77 +773,22 @@ component Fieldbook:
 
           hr(color="light-dark(#ECEAE2, #252830)", margin="0px 28px")
 
-          // Body: Edit vs Markdown Preview
           if previewMode:
-            scroll(flex=1, width="100%", testId="preview-scroll"):
-              column(padding="20px 28px 32px 28px", gap=6, testId="markdown-preview"):
-                if currentBody.trim() == "":
-                  text(
-                    "Nothing written yet. Switch off Preview to start writing.",
-                    font-size=14, font-style="italic",
-                    color="light-dark(#7A756D, #8A8E99)"
-                  )
-                else:
-                  if partialPreview:
-                    text("Partial preview. Switch to the editor for the full note.", font-size=12, role="status")
-                  for line in previewLines(currentBody) key=line.idx:
-                    if line.kind == "blank":
-                      view(height=8)
-                    elif line.kind == "h1":
-                      text(
-                        line.text,
-                        font-size=20, font-weight=700, line-height="28px", margin-top=6,
-                        color="light-dark(#151412, #F5F6F8)"
-                      )
-                    elif line.kind == "h2":
-                      text(
-                        line.text,
-                        font-size=17, font-weight=700, line-height="24px", margin-top=6,
-                        color="light-dark(#181715, #F0F2F6)"
-                      )
-                    elif line.kind == "h3":
-                      text(
-                        line.text,
-                        font-size=15, font-weight=700, line-height="22px", margin-top=4,
-                        color="light-dark(#1F1E1B, #E6E8EE)"
-                      )
-                    elif line.kind == "bullet":
-                      row(gap=10, padding="0px 0px 0px 8px", align-items="flex-start"):
-                        text(
-                          line.marker,
-                          font-size=14, font-weight=700, line-height="22px",
-                          color="light-dark(#1F6FEB, #58A6FF)",
-                          flex-shrink=0
-                        )
-                        text(
-                          line.text,
-                          font-size=14, line-height="22px", flex=1,
-                          color="light-dark(#23211E, #E2E4EA)"
-                        )
-                    elif line.kind == "numbered":
-                      row(gap=8, padding="0px 0px 0px 8px", align-items="flex-start"):
-                        text(
-                          line.marker,
-                          font-size=13, font-weight=600, line-height="22px",
-                          color="light-dark(#1F6FEB, #58A6FF)",
-                          flex-shrink=0
-                        )
-                        text(
-                          line.text,
-                          font-size=14, line-height="22px", flex=1,
-                          color="light-dark(#23211E, #E2E4EA)"
-                        )
-                    else:
-                      text(
-                        line.text,
-                        font-size=14, line-height="22px",
-                        color="light-dark(#23211E, #E2E4EA)"
-                      )
+            column(flex=1, padding="14px 24px 16px 24px"):
+              textarea(
+                value=currentBody, readonly=true, markup="markdown", spellcheck=false,
+                aria-label="Note preview", testId="markdown-preview",
+                placeholder="Nothing written yet. Switch off Preview to start writing.",
+                width="100%", flex=1, border-width=0, background-color="transparent",
+                font-size=14, line-height="22px",
+                color="light-dark(#23211E, #E2E4EA)"
+              )
           else:
             column(flex=1, padding="14px 24px 16px 24px"):
               for noteId in [activeId] key=noteId:
                 textarea(
-                  value=currentBody, input=editBody, readonly=editorLocked,
+                  value=currentBody, input=editBody, readonly=editorLocked, markup="markdown",
+                  -exact-smart-quotes=false,
                   placeholder="Write in plain text or Markdown…",
                   aria-label="Note body",
                   width="100%", flex=1,
@@ -919,19 +811,21 @@ component Fieldbook:
                 text(`${stats.words} ${stats.words == 1 ? "word" : "words"}`, font-size=11, color="light-dark(#7A756D, #8A8E99)", testId="word-count")
                 if stats.minutes > 0:
                   text(`${stats.minutes} min read`, font-size=11, color="light-dark(#7A756D, #8A8E99)", testId="reading-time")
+                text(`${stats.characters} ${stats.characters == 1 ? "char" : "chars"}`, font-size=11, color="light-dark(#7A756D, #8A8E99)", testId="char-count")
               else:
                 text("Stats unavailable", font-size=11, role="status")
-              text(`${chars} ${chars == 1 ? "char" : "chars"}`, font-size=11, color="light-dark(#7A756D, #8A8E99)")
             if previewMode:
               text("Preview", font-size=11, font-weight=600, color="light-dark(#1D4ED8, #79B8FF)")
             elif !editing && !busy:
               text(folderLabel(currentFolder), font-size=11, color="light-dark(#6C6860, #969BA6)", testId="status-note")
 
       // ── Modal Sheet: Create New Note ─────────────────────────────────────
-      dialog(id="new-entry-sheet", width="28rem", height="24rem", aria-label="New Note", testId="new-entry-sheet"):
+      dialog(
+        id="new-entry-sheet", width="28rem", height="24rem", aria-label="New Note",
+        backgroundMaterial="glass", border-radius=18, testId="new-entry-sheet"
+      ):
         column(
           width="100%", height="100%", padding=22, gap=14, box-sizing="border-box",
-          background-color="light-dark(#FFFFFF, #1E2026)",
           color="light-dark(#181715, #F4F5F7)"
         ):
           text("New Note", font-size=17, font-weight=700)
@@ -940,7 +834,7 @@ component Fieldbook:
             input(
               value=newTitle, input=setNewTitle, submit=createEntry,
               placeholder="e.g. Morning field notes",
-              aria-label="New note title",
+              aria-label="New note title", autofocus=true,
               width="100%", height=32, padding="0px 10px", box-sizing="border-box",
               border-radius=7, border-width=1, border-style="solid",
               border-color="light-dark(#D6D3CB, #363B46)",
@@ -949,20 +843,18 @@ component Fieldbook:
             )
           column(gap=6):
             text("Folder", font-size=12, font-weight=600, color="light-dark(#5C5850, #B4B8C2)")
-            row(gap=6):
+            row(role="radiogroup", aria-label="Folder", height=28, testId="sheet-folder"):
               for fId in ["inbox", "work", "ideas", "journal"] key=fId:
                 button(
-                  press=setNewFolder(fId), appearance="none", flex=1,
-                  height=28, border-radius=6,
-                  background-color=(newFolder == fId ? "light-dark(#1F6FEB, #2F81F7)" : "light-dark(#F0EEE8, #282C35)"),
-                  color=(newFolder == fId ? "light-dark(#FFFFFF, #F9FAFC)" : "light-dark(#44413B, #C2C6D0)"),
-                  display="flex", align-items="center", justify-content="center"
+                  role="radio", aria-checked=(newFolder == fId), press=setNewFolder(fId),
+                  flex=1, height=28
                 ):
-                  text(folderLabel(fId), font-size=12, font-weight=600, white-space="nowrap")
+                  text(folderLabel(fId))
           column(gap=6):
             text("Tags (optional)", font-size=12, font-weight=600, color="light-dark(#5C5850, #B4B8C2)")
             input(
-              value=newTags, input=setNewTags, submit=createEntry,
+              value=newTags, input=setNewTags, submit=createEntry, spellcheck=false,
+              -exact-smart-dashes=false, -exact-text-replacement=false,
               placeholder="travel, ideas",
               aria-label="New note tags",
               width="100%", height=30, padding="0px 10px", box-sizing="border-box",

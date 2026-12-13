@@ -3,7 +3,7 @@
 //! top-level files so edits, additions, and deletions all trigger a rebuild.
 
 use std::{
-    collections::BTreeMap,
+    ffi::OsString,
     fs,
     path::{Path, PathBuf},
     time::SystemTime,
@@ -11,20 +11,19 @@ use std::{
 
 type Stamp = (u64, Option<SystemTime>, u64);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Snapshot {
-    files: BTreeMap<PathBuf, Stamp>,
-    mac_imports: Option<BTreeMap<PathBuf, Option<Stamp>>>,
+    files: Vec<(OsString, Stamp)>,
+    mac_imports: Option<Vec<(PathBuf, Option<Stamp>)>>,
 }
 
 impl Snapshot {
     pub fn capture(app: &Path) -> Self {
-        let mut entries = BTreeMap::new();
-        walk(app, app, &mut entries);
-        Self {
-            files: entries,
-            mac_imports: None,
-        }
+        let mut snapshot = Self::default();
+        walk(app, &mut snapshot.files);
+        // Directory iteration order can change between polls.
+        snapshot.files.sort_unstable();
+        snapshot
     }
 
     pub fn watch_macos(&mut self, app: &Path) {
@@ -79,7 +78,7 @@ fn probe(path: &Path) -> Option<Stamp> {
     fs::metadata(path).ok().as_ref().map(stamp)
 }
 
-fn walk(root: &Path, dir: &Path, entries: &mut BTreeMap<PathBuf, Stamp>) {
+fn walk(dir: &Path, entries: &mut Vec<(OsString, Stamp)>) {
     let Ok(read) = fs::read_dir(dir) else { return };
     for entry in read.flatten() {
         let path = entry.path();
@@ -93,10 +92,9 @@ fn walk(root: &Path, dir: &Path, entries: &mut BTreeMap<PathBuf, Stamp>) {
             continue;
         };
         if meta.is_dir() {
-            walk(root, &path, entries);
+            walk(&path, entries);
         } else if meta.is_file() {
-            let rel = path.strip_prefix(root).unwrap_or(&path).to_path_buf();
-            entries.insert(rel, stamp(&meta));
+            entries.push((path.into_os_string(), stamp(&meta)));
         }
     }
 }

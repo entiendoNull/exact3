@@ -108,7 +108,7 @@ Every structural bottleneck observed in exact2's AppKit host is prevented by des
 1. **Lazy `nextKeyView` Tab-loop rebuild (hooked at AppKit's actual traversal entry points):**
    - Set `window.autorecalculatesKeyViewLoop = false` and set `window.initialFirstResponder = sessionView` at attach time so AppKit never builds an implicit loop on first key.
    - Mark `keyViewLoopDirty = true` **only** when a focusable node is added/removed/reordered or its `inert`/`disabled`/`focusable`/`modal` state changes (never on text, colour, or highlight edits).
-   - Rebuild the closed `nextKeyView` cycle **only** when AppKit actually requests sequential focus traversal — overriding `NSWindow.selectKeyView(following:)`, `NSWindow.selectKeyView(preceding:)`, `selectNextKeyView(_:)`, and `selectPreviousKeyView(_:)` (covering `Tab`, `⇧Tab`, field-editor `insertTab:`, Full Keyboard Access, and VoiceOver traversal — not just `SessionView.keyDown`!).
+   - Rebuild the closed `nextKeyView` cycle only for sequential focus traversal. Prepare it when an editor receives `insertTab:` or `insertBacktab:` because AppKit checks the next valid view before calling the window. The window also prepares the cycle for `selectKeyView(following:)`, `selectKeyView(preceding:)`, `selectNextKeyView(_:)` and `selectPreviousKeyView(_:)`, covering Full Keyboard Access and VoiceOver traversal. Fieldbook checks the first Tab from title to tags. The mail composer checks both directions between To and Cc.
    - Walk the snapshot's modal-aware reading order (`exact_snapshot_order`, `scene/src/read.rs:316` — which already handles open modal sheets escaping inert ancestors!) once top-down, carrying `inert`/`hidden` in O(N) with zero ancestor re-walks.
    - **Work law (`W10`):** Non-Tab key turns (`j`, `k`, `x`, `F13`, typing) execute **`0`** key-view-loop visits (`keyLoopRebuilds == 0`), verified by a counted test at 100 and 1,000 rows.
 
@@ -132,6 +132,10 @@ Every structural bottleneck observed in exact2's AppKit host is prevented by des
    - **Responsive scrolling + `scroll_quiet` safety (Slice 1b):** `SceneScrollView: NSScrollView` sets `isCompatibleWithResponsiveScrolling = true` and **never** reads `exact_snapshot_*` FFI from any `draw(_:)` or `prepareContent(in:)` background tile call (every text/shape view snapshots immutable Swift/CoreText data on the main thread during `apply`). Wheel routing latches at gesture start (`event.phase == .began`) with a per-event fallback for phase-less mice; scroll reports coalesce once per `CFRunLoopActivity.beforeWaiting`, cache `(revision, bounds, lo, hi)` from `exact_session_scroll_quiet` (unmasked by D1.3!), clamp rubber-band overscroll offsets, and flush final settled offsets on `NSScrollView.didEndLiveScrollNotification` and scrollbar knob-drag end. A mounted list reports its first nonempty viewport and subsequent viewport size changes even at offset zero, so the initial item count cannot leave a tall window partly empty.
    - **AppKit defaults (`plist.rs` & `App.swift`):** Default `window.isRestorable = false` unless restoration is requested, and support `NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac` (setting explicit `NSTextContentType` when authored; treated as a hypothesis to verify on hardware during Slice 1b focus benchmarks).
 
+#### Progress indicators
+
+Expose one accessibility element per progress view. A bar reports the same fraction it paints, from zero to one. A spinner reports the busy indicator role without a numeric range. The Product Tabs window check reads both roles and verifies the change from 40% to 80% after “Upload more”.
+
 #### Content under window chrome
 
 For a session with `viewport-fit`, map cover to the window’s `.fullSizeContentView` style. Read the effective fit on startup and after a whole revision or a change to the viewport table, including removal. Suppress synchronous layout reports while AppKit changes the style.
@@ -139,6 +143,10 @@ For a session with `viewport-fit`, map cover to the window’s `.fullSizeContent
 The session view supplies all four edges from `NSView.safeAreaInsets`. Observe changes to schedule layout even when the bounds stay fixed. At startup and during layout, send size, font and edges together through the session’s `resize_with_insets` entry point. Skip a sample equal to the last accepted one. A refused sample remains eligible for retry. Open once the first report succeeds. Resample before leaving layout if opening first reveals cover. This lets content such as the shop header use `env(safe-area-inset-top)` without measuring a title bar or toolbar.
 
 Plans without viewport support and the size-only local origin archive retain the size callback. They install no observer.
+
+#### External links
+
+The builder takes the built-in `href` schemes from Contract (LLP 1191 D2.4). AppKit hands admitted URLs to `NSWorkspace` so the system chooses the handler. Internal links stay in the session.
 
 #### Navigation scrolling
 
@@ -481,8 +489,47 @@ in `app.json` to keep Core on main. Setting it to `true` preserves the
 capability checks in `host/macos/src/select.rs`. Development builds,
 prebuilt hosts, signed update plans and plans requiring direct session
 access keep Core on main. Examples include network transport, routing,
-embedded web content, custom fonts, images, dialogs and scroll or reach
-handlers.
+custom fonts and scroll or reach handlers.
+
+A virtualized inbox can display local HTML messages in a WebKit reader.
+The worker selects the document for the displayed frame and receives
+height observations. AppKit retains the guest across unrelated list
+updates and window resizes (LLP 1253.002 D2, D3).
+
+A hover handler can run on the same worker as a virtualized list. From
+one AppKit hit, the nearest enabled ancestor or hit view with a hover
+handler owns the transition. A button inside that row can take clicks and
+set the hand cursor without hiding the row action. Post leave and enter
+against one displayed revision, then take the next one. During live
+scrolling clear the old target before recycling and wait until settlement
+to hit-test for a new hover target. The mail test moves onto Archive,
+crosses into a sibling row and scrolls that row out of view and back.
+
+Raster images, system symbols and SVG can appear in a worker list. AppKit
+clears the old bitmap on a source change. It batches natural sizes at the
+end of the turn so a cache hit during scene application cannot reenter the
+presenter. A full queue leaves the batch pending for retry. A replacement
+measurement supersedes the previous one for that node, and Core checks the
+session, generation and source before applying dimensions (LLP 1011).
+Core commits all changed sizes in one layout turn. It records dimensions
+only after that turn succeeds, keeps one generation per image node and
+discards entries when their nodes leave the scene or change generation.
+An unchanged batch makes no layout turn.
+
+The mail fixture uses a bundled 40 by 20 bitmap at its natural size in the
+header and cropped to a circle in each row. The mailbox switch checks the
+recycled views against the displayed senders.
+
+A list can use `focus`, `blur` and `setScheme` on the worker (LLP 1258.001 D3).
+The mail test opens the palette with Command-K and search with slash.
+It waits for the new input to own the window's field editor and inserts
+the first character. It then blurs and refocuses the mounted input while
+changing the window appearance, keeping the typed query.
+
+A supported list can include dialogs. The mail test opens a glass keyboard
+shortcuts panel, vetoes the first dismissal, allows the second without an
+edit, then reopens the panel and closes it by command. Both the native
+store and Ibex3 use the same AppKit path (LLP 1258.001 D2.2).
 
 The application worker owns the VM and store. It exchanges owned batches
 through the window. Only the engine worker applies replies to Core and
@@ -664,7 +711,9 @@ the AppKit layer tree. During live scrolling in a worker window, defer
 that sort for vertically separated rows containing only static labels
 inside the row bounds. Controls, interactive rows, overhanging labels,
 overlap, shadows, material, visual effects and nonzero stacking ranks
-use the ordinary ordering path. The same accessibility settings that
+use the ordinary ordering path. A row containing a material or glass group
+has a backdrop subview and fails the static label check. Materials outside
+the list do not affect the check. The same accessibility settings that
 disable recycling also disable deferral.
 
 Recheck the rows at the next revision, even on a text-only change.

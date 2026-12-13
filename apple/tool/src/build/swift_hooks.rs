@@ -106,6 +106,7 @@ impl SwiftHooks {
         dynamic_core: bool,
     ) {
         self.window_host = navigation;
+        self.keyboard_geometry = self.resident || crate::selection::keyboard_geometry(plan);
         self.in_app_abi = in_app_abi;
         self.in_app_styled = styled;
         self.route_split = !plan.route_splits.is_empty();
@@ -270,6 +271,7 @@ pub(super) struct SwiftHooks {
     pub typography: bool,
     pub button: bool,
     pub field: bool,
+    pub header_search: bool,
     pub padded_fields: bool,
     pub field_input: bool,
     pub field_keys: bool,
@@ -303,6 +305,7 @@ pub(super) struct SwiftHooks {
     pub scroll_touch: bool,
     pub viewport: bool,
     pub fold_env: bool,
+    pub keyboard_geometry: bool,
     pub owner: window_hooks::OwnerPolicy,
     pub clock: bool,
     pub alerts: bool,
@@ -1117,22 +1120,7 @@ impl SwiftHooks {
                 );
             }
         }
-        if self.fold_env {
-            out.push_str(
-                "@MainActor func prepareFoldHost(_ view: SessionView) { FoldHost.ensure(on: view) }\n\
-                 @MainActor func foldSampleNeedsReport(_ view: SessionView) -> Bool { FoldHost.ensure(on: view).needsReport(for: view) }\n\
-                 @MainActor func sendViewportSample(_ view: SessionView, _ session: UnsafeMutableRawPointer, _ size: CGSize, _ font: Float, _ insets: ExactSafeAreaInsets) -> Int32 { FoldHost.ensure(on: view).sendSample(session: session, view: view, size: size, font: font, insets: insets) }\n\
-                 @MainActor func engineSplitColumnFrames(_ view: SessionView, activeCols: [UInt32], height: CGFloat) -> [CGRect] { FoldHost.columnFrames(session: view.session, activeCols: activeCols, height: height) }\n\
-                 @MainActor func closeFoldHost(_ view: SessionView) { FoldHost.detach(from: view) }\n",
-            );
-        }
-        if self.field || self.fold_env || self.native_views {
-            out.push_str(
-                "@MainActor @inline(__always) func prepareKeyboardHost(_ screen: ScreenController) { KeyboardHost.ensure(on: screen) }\n\
-                 @MainActor @inline(__always) func recordKeyboardLayout(_ screen: ScreenController, _ base: CGRect, _ minY: CGFloat?) { KeyboardHost.recordLayout(on: screen, base: base, minY: minY) }\n\
-                 @MainActor @inline(__always) func observedKeyboardOverlap(_ host: UIView) -> CGRect? { KeyboardHost.overlapRect(in: host) }\n",
-            );
-        }
+        self.emit_viewport_hooks(out);
         if self.images && self.row_recycle {
             out.push_str(
                 "func rebalanceImagePriorities(_ view: SessionView) { view.scheduleImagePriorityRebalance() }\n",
@@ -1172,6 +1160,9 @@ impl SwiftHooks {
         }
         if let Some(hooks) = &self.auth {
             out.push_str(hooks);
+        }
+        if !self.header_search {
+            super::captured_inputs::no_header_search(out);
         }
         window_hooks::emit_owner_hooks(out, self);
         if self.ibex_carrier {

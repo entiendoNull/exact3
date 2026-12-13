@@ -921,6 +921,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_completely_static_groups_consume_duplicates() {
+        let body = "margin-top:1px;margin-right:2px;margin-bottom:3px;margin-left:2px;\
+                    margin-top:3px;row-gap:1px;column-gap:2px;row-gap:2px;";
+        let folded = normalize_css("display:flex;", body, &BTreeSet::new());
+        assert!(folded.starts_with("display:flex;"));
+        assert!(folded.contains("margin:3px 2px;"));
+        assert!(folded.contains("gap:2px;"));
+        assert!(!folded.contains("margin-") && !folded.contains("-gap"));
+        let kept = normalize_css(
+            "",
+            body,
+            &BTreeSet::from([StyleId::MarginLeft, StyleId::RowGap]),
+        );
+        assert!(kept.contains("margin-top:1px;margin-top:3px;"));
+        assert!(kept.contains("row-gap:1px;row-gap:2px;"));
+
+        let corners = "border-top-left-radius:1px;border-top-right-radius:1px;\
+                       border-bottom-right-radius:1px;border-bottom-left-radius:1px/2px;";
+        let kept = normalize_css("", corners, &BTreeSet::new());
+        assert!(kept.contains("border-bottom-left-radius:1px/2px;"));
+        assert!(!kept.contains("border-radius:"));
+    }
+
+    #[test]
     fn seeded_tx_css_dedup_shorthands_clean_floats_and_compact_rows() {
         // 1. Clean f32->f64 float formatting & -0 normalization.
         assert_eq!(fmt_css_num(-0.0_f64), "0");

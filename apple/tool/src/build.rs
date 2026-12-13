@@ -702,7 +702,9 @@ fn build_at(
         let owner = swift_hooks::owner_policy(&plan);
         let fold_env = owner.enabled || resident.is_some() || crate::selection::fold_env(&plan);
         viewport |= crate::selection::viewport(&plan) || fold_env;
-        nav_chrome |= crate::selection::navigation_chrome(&plan)
+        let search = resident.is_some() || dynamic_core || crate::selection::header_search(&plan);
+        nav_chrome |= search
+            || crate::selection::navigation_chrome(&plan)
             || native_tab_bar
             || (owner.enabled && owner.routed);
         if hrefs {
@@ -731,14 +733,13 @@ fn build_at(
             dialogs.map_or((false, false), |dialog| (dialog.commands, dialog.guards));
         alerts |= dialog_commands || crate::selection::alerts(&plan);
         accessibility |= alerts;
-        field = resident.is_some() || dynamic_core || crate::selection::native(&plan, "Field");
+        let all_fields = resident.is_some() || dynamic_core;
+        field = all_fields || crate::selection::native(&plan, "Field");
         keyboard_host = field || fold_env || native_views;
-        let padded_fields =
-            field && (resident.is_some() || dynamic_core || crate::selection::field_insets(&plan));
-        let textarea =
-            field && (resident.is_some() || dynamic_core || crate::selection::textarea(&plan));
+        let padded_fields = field && (all_fields || crate::selection::field_insets(&plan));
+        let textarea = field && (all_fields || crate::selection::textarea(&plan));
         captured_inputs::add_editor_sources(&mut sources, keyboard_host, padded_fields, textarea);
-        field_policy = resident.is_some() || crate::selection::field_policy(&plan);
+        field_policy = all_fields || crate::selection::field_policy(&plan);
         let resident_submit = resident.is_some() && !canvas;
         let field_submit = resident_submit
             || canvas_product.map_or_else(
@@ -768,24 +769,21 @@ fn build_at(
                     .iter()
                     .any(|handler| handler.event == exact_plan::EventKind::Hover);
         }
-        field_input = resident.is_some()
-            || dynamic_core
+        field_input = all_fields
             || field_change
             || crate::selection::field_handles(&plan, exact_plan::EventKind::Input);
         gestures = swift_hooks::plan_uses_gestures(&plan) || swift_hooks::plan_uses_reorder(&plan);
         own.set_gestures(gestures);
         let gesture_commits = swift_hooks::plan_uses_gesture_commits(&plan);
-        if alerts
-            || hrefs
-            || canvas_field_events
-            || field_keys
-            || hover
-            || gesture_commits
-            || native_views
-            || image_load
-        {
-            sources.push(root().join("apple/swift/NativeInput.swift"));
-        }
+        let native_interactions =
+            alerts || hrefs || field_keys || hover || gesture_commits || search;
+        captured_inputs::add_event_sources(
+            &mut sources,
+            &plan,
+            field && origin.is_none(),
+            all_fields || canvas_field_events,
+            native_interactions || canvas_field_events || native_views || image_load,
+        );
         native_hints |= crate::selection::native_hints(&plan)
             || padded_fields
             || scene_admission
@@ -1084,7 +1082,8 @@ fn build_at(
                     completion: crate::selection::field_completion(&plan),
                     image_queue_probe: simulator
                         && matches!(action, BuildAction::LinkImageFieldProbe),
-                    // The shared resident can mount a secure plan after linking.
+                    commands: all_fields || exact_core_link::plan_uses_field_commands(&plan),
+                    autofocus: all_fields || crate::selection::autofocus(&plan),
                     secure: canvas_product.map_or_else(
                         || resident.is_some() || crate::selection::secure_field_text(&plan),
                         |product| product.secure_field,
@@ -1266,6 +1265,7 @@ fn build_at(
             dynamic_core,
         );
         has_acceptance = hooks.has_acceptance();
+        hooks.select_header_search(search && origin.is_none(), &mut sources);
         hooks.emit(&mut registry);
         let transport = account_origin::transport(transport, origin.as_ref());
         let launch_transport =

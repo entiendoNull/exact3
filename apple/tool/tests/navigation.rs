@@ -12,8 +12,17 @@ use exact_apple_tool::{
 use std::fs;
 #[test]
 fn navigation_fixture_selects_native_links_chrome_and_viewport() {
+    use exact_apple_tool::selection;
     let p = contract::compile_path(&root().join("apps/apple-navigation/app.contract")).unwrap();
-    assert!(exact_apple_tool::selection::navigation_chrome(&p));
+    assert!(selection::navigation_chrome(&p));
+    assert!(selection::hrefs(&p));
+    assert!(selection::viewport(&p));
+    for kind in ["Image", "Button", "Scroll"] {
+        assert!(selection::native(&p, kind), "{kind}");
+    }
+    for kind in ["image", "Checkbox", "Field"] {
+        assert!(!selection::native(&p, kind), "{kind}");
+    }
 }
 #[test]
 fn held_dialog_press_fixture_selects_dialog_commands() {

@@ -2,12 +2,361 @@
 use super::*;
 use exact_apple_session::identifiers;
 
+#[cfg(exact_host_appkit)]
+pub(super) fn apply_window(
+    core: &mut WorkerCore,
+    event: exact_engine_worker::WindowEvent,
+) -> Verdict {
+    use exact_engine_worker::WindowEvent;
+    core.new_input();
+    match event {
+        WindowEvent::Focus(focused) if exact_apple_session::PAGE_LINKED => {
+            match core.loaded.engine.set_window_focus(focused) {
+                Verdict::Accepted => core.run(),
+                other => other,
+            }
+        }
+        #[cfg(exact_native)]
+        WindowEvent::PresentedDialogs(open) => {
+            core.loaded.engine.set_presented_dialogs(&open);
+            Verdict::Accepted
+        }
+        _ => Verdict::AppRefused,
+    }
+}
+
+/// # Safety
+/// The caller owns this live worker session on the main thread.
+#[cfg(exact_host_appkit)]
+#[no_mangle]
+pub unsafe extern "C" fn exact_worker_window_focus(raw: *mut c_void, focused: bool) -> i32 {
+    let session = &mut *raw.cast::<WorkerSession>();
+    let Some(worker) = &session.worker else {
+        return 0;
+    };
+    match worker.set_window_focus(focused) {
+        Ok(_) => 1,
+        Err(Verdict::QueueFull) => -1,
+        Err(error) => {
+            session.error = format!("window focus refused ({error:?})");
+            0
+        }
+    }
+}
+
+#[cfg(exact_native)]
+pub(super) enum WindowUpdate {
+    Dialog(DialogCommand),
+    Host((u32, u32)),
+    Decision(exact_scene::NativeDecision),
+}
+
+#[cfg(all(exact_native, exact_host_appkit))]
+impl WorkerCore {
+    pub(super) fn acknowledge_window(&mut self, ack: Acknowledgement) -> Verdict {
+        let commands = match self.loaded.engine.acknowledge_dialogs(ack) {
+            Ok(commands) => commands,
+            Err(verdict) => return verdict,
+        };
+        let host = self.loaded.engine.take_acknowledged_host_commands(ack);
+        if !commands.is_empty() || !host.is_empty() {
+            let dialogs = commands.into_iter().map(WindowUpdate::Dialog);
+            let effects = host.into_iter().map(exact_apple_session::host_command_wire);
+            self.publish_updates(dialogs.chain(effects.map(WindowUpdate::Host)));
+        }
+        Verdict::Accepted
+    }
+
+    pub(super) fn publish_command_turn(&mut self) {
+        let host = self.loaded.engine.take_host_commands();
+        if !host.is_empty() {
+            let effects = host.into_iter().map(exact_apple_session::host_command_wire);
+            self.publish_updates(effects.map(WindowUpdate::Host));
+        }
+    }
+
+    pub(super) fn publish_close_decision(&mut self) {
+        let decision = self.loaded.engine.native_decision();
+        if decision.request > self.last_close_request {
+            self.last_close_request = decision.request;
+            self.publish_updates([WindowUpdate::Decision(decision)]);
+        }
+    }
+
+    // Neither a successful acknowledgement nor a cancel decision needs a new frame.
+    fn publish_updates(&self, updates: impl IntoIterator<Item = WindowUpdate>) {
+        let wake = {
+            let mut meta = self.meta.0.lock().unwrap();
+            let empty = meta.appkit.updates.is_empty();
+            meta.appkit.updates.extend(updates);
+            if !empty {
+                return;
+            }
+            meta.wake.clone()
+        };
+        if let Some(wake) = wake {
+            wake.call();
+        }
+    }
+}
+
+/// # Safety
+/// Main owns the worker session. The receiver only copies updates during the call.
+/// Kind zero carries a dialog command (request zero) or a close decision.
+/// Other kinds use the same kind and argument as the direct presenter.
+#[cfg(exact_native)]
+#[no_mangle]
+pub unsafe extern "C" fn exact_worker_take_window_updates(
+    raw: *mut c_void,
+    ctx: *mut c_void,
+    receive: extern "C" fn(*mut c_void, u32, u32, bool, u64, u32),
+) {
+    let session = &*raw.cast::<WorkerSession>();
+    let updates = std::mem::take(&mut session.meta.0.lock().unwrap().appkit.updates);
+    for update in updates {
+        match update {
+            WindowUpdate::Host((kind, arg)) => receive(ctx, kind, arg, false, 0, 0),
+            WindowUpdate::Dialog(c) => {
+                receive(ctx, 0, c.target, c.action == DialogAction::ShowModal, 0, 0)
+            }
+            WindowUpdate::Decision(d) => {
+                receive(ctx, 0, d.node, d.allowed != 0, d.request, d.generation)
+            }
+        }
+    }
+}
+
+/// # Safety
+/// The session is live. A nonempty stack supplies count readable node IDs.
+#[cfg(exact_native)]
+#[no_mangle]
+pub unsafe extern "C" fn exact_worker_set_presented_dialogs(
+    raw: *mut c_void,
+    nodes: *const u32,
+    count: usize,
+) -> i32 {
+    let session = &mut *raw.cast::<WorkerSession>();
+    let Some(worker) = &session.worker else {
+        return 0;
+    };
+    let open = if count == 0 {
+        Vec::new()
+    } else {
+        slice::from_raw_parts(nodes, count).to_vec()
+    };
+    match worker.set_presented_dialogs(open) {
+        Ok(_) => 1,
+        Err(Verdict::QueueFull) => -1,
+        Err(error) => {
+            session.error = format!("dialog stack refused ({error:?})");
+            0
+        }
+    }
+}
+
+#[cfg(exact_mac_reader)]
+pub(super) use reader::ReaderSize;
+#[cfg(exact_mac_reader)]
+use reader::Readers;
+#[cfg(exact_mac_reader)]
+mod reader {
+    use super::*;
+
+    #[derive(Clone)]
+    struct Document {
+        since: u64,
+        generation: u32,
+        number: u32,
+        source: Arc<str>,
+    }
+
+    #[derive(Default)]
+    pub(super) struct Readers {
+        session: u64,
+        revision: u64,
+        documents: BTreeMap<u32, Document>,
+    }
+
+    impl Readers {
+        pub(super) fn project(engine: &CoreEngine, previous: Option<&Frame>, r: &Revision) -> Self {
+            let mut next = Self {
+                session: r.header.session,
+                revision: r.header.revision,
+                ..Self::default()
+            };
+            let previous = previous.filter(|f| f.readers.session == next.session);
+            if let Some(last) = previous.filter(|_| r.header.whole == 0) {
+                next.documents.clone_from(&last.readers.documents);
+            }
+            if !next.documents.is_empty() {
+                for removed in &r.removals {
+                    if removed.table == exact_scene::Table::Node as u32
+                        || removed.table == exact_scene::Table::WebViewSource as u32
+                    {
+                        next.documents.remove(&(removed.key as u32));
+                    }
+                }
+                for node in &r.nodes {
+                    if next
+                        .documents
+                        .get(&node.node)
+                        .is_some_and(|d| d.generation != node.generation)
+                    {
+                        next.update(engine, previous, node.node);
+                    }
+                }
+            }
+            for row in &r.webview_sources {
+                next.update(engine, previous, row.node);
+            }
+            next
+        }
+
+        fn update(&mut self, engine: &CoreEngine, previous: Option<&Frame>, node: u32) {
+            if let Some((target, number, source)) = engine.webview_grant(node) {
+                let since = previous
+                    .and_then(|frame| frame.readers.documents.get(&node))
+                    .filter(|doc| {
+                        doc.generation == target.generation
+                            && doc.number == number
+                            && doc.source == source
+                    })
+                    .map_or(self.revision, |doc| doc.since);
+                self.documents.insert(
+                    node,
+                    Document {
+                        since,
+                        generation: target.generation,
+                        number,
+                        source,
+                    },
+                );
+            } else {
+                self.documents.remove(&node);
+            }
+        }
+
+        fn lookup(&self, session: u64, target: Target) -> Option<&Document> {
+            let doc = self.documents.get(&target.node)?;
+            (session == self.session
+                && target.revision >= doc.since
+                && target.revision <= self.revision
+                && target.generation == doc.generation)
+                .then_some(doc)
+        }
+    }
+
+    pub(crate) struct ReaderSize {
+        session: u64,
+        target: Target,
+        document: Document,
+        width: f32,
+        height: f32,
+    }
+
+    impl ReaderSize {
+        pub(crate) fn apply(self, engine: &mut CoreEngine) -> Verdict {
+            if engine.webview_size_for_source(
+                self.session,
+                self.target,
+                self.document.number,
+                &self.document.source,
+                self.width,
+                self.height,
+            ) {
+                Verdict::Accepted
+            } else {
+                Verdict::Dropped
+            }
+        }
+    }
+
+    /// # Safety
+    /// Main owns the live worker session and target is readable.
+    #[no_mangle]
+    pub unsafe extern "C" fn exact_worker_webview_policy(
+        raw: *mut c_void,
+        session: u64,
+        target: *const Target,
+    ) -> u32 {
+        let worker = &*raw.cast::<WorkerSession>();
+        let meta = worker.meta.0.lock().unwrap();
+        meta.appkit
+            .visible
+            .as_ref()
+            .and_then(|frame| frame.readers.lookup(session, *target))
+            .map_or(0, |doc| doc.number)
+    }
+
+    /// # Safety
+    /// The session and target are live. A full queue leaves the observation with the caller.
+    #[no_mangle]
+    pub unsafe extern "C" fn exact_worker_webview_sizes(
+        raw: *mut c_void,
+        session: u64,
+        target: *const Target,
+        document: u32,
+        width: f32,
+        height: f32,
+    ) -> i32 {
+        let worker = &*raw.cast::<WorkerSession>();
+        let target = *target;
+        let current = worker
+            .meta
+            .0
+            .lock()
+            .unwrap()
+            .appkit
+            .visible
+            .as_ref()
+            .and_then(|frame| frame.readers.lookup(session, target))
+            .cloned();
+        let Some(document) = current.filter(|doc| doc.number == document) else {
+            return 0;
+        };
+        let size = ReaderSize {
+            session,
+            target,
+            document,
+            width,
+            height,
+        };
+        match worker.queue_signal(WorkerSignal::ReaderSize(size)) {
+            Ok(_) => 1,
+            Err(Verdict::QueueFull) => -1,
+            Err(_) => 0,
+        }
+    }
+}
+
+// Refusing a delta requests a full replacement. Reissuing the same rejected
+// whole frame would wake AppKit forever. New input can make it presentable.
+pub(super) enum Recovery {
+    Ready,
+    Whole,
+    Waiting,
+}
+
+impl Recovery {
+    pub(super) fn resume(&mut self) {
+        *self = Self::Ready;
+    }
+
+    pub(super) fn refused(&mut self, verdict: Verdict) {
+        if matches!(self, Self::Whole) && verdict == Verdict::Accepted {
+            *self = Self::Waiting;
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Projection {
     pub(super) pending: Option<Arc<Frame>>,
     pub(super) visible: Option<Arc<Frame>>,
     #[cfg(exact_native)]
     bound: Option<fn(exact_scene::NativeEvent, usize) -> Result<(), &'static str>>,
+    #[cfg(exact_native)]
+    pub(super) updates: Vec<WindowUpdate>,
     #[cfg(exact_mac_calls)]
     calls: Vec<Call<<CoreEngine as Engine>::Capability>>,
 }
@@ -16,6 +365,8 @@ pub(super) struct Projection {
 pub(super) struct Frame {
     pub(super) quiet: BTreeMap<u32, (f64, f64)>,
     pub(super) shown: Option<ShownIdentity>,
+    #[cfg(exact_mac_reader)]
+    readers: Readers,
     stamp: Option<(u64, u64)>,
     rows: Vec<(u32, u32, Box<str>)>,
 }
@@ -29,12 +380,22 @@ impl Projection {
 impl WorkerCore {
     // The one-in-flight rule keeps this table pinned until the presenter
     // finishes applying and acknowledges or refuses the revision.
-    pub(super) fn prepare_frame(&mut self) {
+    pub(super) fn prepare_frame(&mut self, revision: &Revision) {
+        self.recovery = if revision.header.whole != 0 {
+            Recovery::Whole
+        } else {
+            Recovery::Ready
+        };
         let mut names = Frame {
             shown: Some(self.loaded.engine.shown_identity()),
             quiet: self.quiet_intervals(),
             ..Frame::default()
         };
+        #[cfg(exact_mac_reader)]
+        {
+            let visible = self.meta.0.lock().unwrap().appkit.visible.clone();
+            names.readers = Readers::project(&self.loaded.engine, visible.as_deref(), revision);
+        }
         names.stamp = self.loaded.engine.test_identifiers(None, |slot, id, text| {
             names.rows.push((slot, id, text.into()))
         });
@@ -125,12 +486,14 @@ pub unsafe extern "C" fn exact_worker_mac_calls_pump(
 pub(super) fn install_inputs(
     mut engine: CoreEngine,
     meta: &Arc<(Mutex<PublishedMeta>, Condvar)>,
-) -> CoreEngine {
+) -> Result<CoreEngine, String> {
+    engine.select_dialog_commands()?;
     engine.install_key_receiver();
+    engine.install_hover_receiver();
     engine.install_field_policy();
     engine.install_field_submit();
     meta.0.lock().unwrap().appkit.bound = engine.key_payload_bound();
-    engine
+    Ok(engine)
 }
 
 /// # Safety

@@ -26,8 +26,9 @@ pub use fonts::{
     plan_uses_select, serialize_custom_font_stacks,
 };
 pub use predicates::{
-    plan_uses_color_scheme, plan_uses_dialogs, plan_uses_host_commands, plan_uses_material,
-    plan_uses_native_views, plan_uses_open_window, plan_uses_set_scheme, plan_uses_video,
+    plan_uses_color_scheme, plan_uses_dialogs, plan_uses_field_commands, plan_uses_host_commands,
+    plan_uses_material, plan_uses_native_views, plan_uses_open_window, plan_uses_set_scheme,
+    plan_uses_video,
 };
 pub use style::paint_values::{plan_uses_box_shadow, plan_uses_translate};
 
@@ -141,7 +142,8 @@ pub const DYNAMIC: Links = Links {
         &exact_core_plan::SOURCES
             .with_members()
             .with_viewport()
-            .with_host_facts(),
+            .with_host_facts()
+            .with_page(),
     ),
     fetches: Some(exact_core_fetch::listing(
         exact_core_fetch::FAILURE_RECORDS,
@@ -818,13 +820,15 @@ fn emit_for(
         if admission.used.contains_key("resource.exactTime")
             || admission.used.contains_key("resource.exactDelivery")
             || admission.used.contains_key("resource.exactActivities")
-            || admission.used.contains_key("resource.exactPage")
             || (!terminal_surface && admission.used.contains_key("resource.exactSurface"))
             || admission.used.contains_key("send.startActivity")
             || admission.used.contains_key("send.updateActivity")
             || admission.used.contains_key("send.endActivity")
         {
             selectors.push_str(".with_host_facts()");
+        }
+        if admission.used.contains_key("resource.exactPage") {
+            selectors.push_str(".with_page()");
         }
         data = if !selectors.is_empty() {
             format!("Some(const {{ &exact_core_plan::{link}{selectors} }})")

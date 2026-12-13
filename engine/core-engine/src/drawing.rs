@@ -677,6 +677,17 @@ where
         }
         verdict
     }
+
+    pub fn keyboard_settled(&mut self, height: f32) -> Verdict {
+        if let Err(verdict) = self.drain_events() {
+            return verdict;
+        }
+        let verdict = self.core.keyboard_settled(height);
+        if verdict == Verdict::Accepted {
+            self.committed_inputs();
+        }
+        verdict
+    }
 }
 
 impl<const DATA: bool, const EDITS: bool, const ROUTES: bool, const SELECT: u32> Draws

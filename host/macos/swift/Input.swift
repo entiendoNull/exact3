@@ -9,13 +9,13 @@ extension SessionView {
   /// traversal (`selectKeyView(following:/preceding:)`, `selectNextKeyView`, `selectPreviousKeyView`).
   /// Never runs during ordinary non-Tab key turns (`W10`: 0 visits on non-Tab keys).
   func rebuildKeyViewLoopIfNeeded() {
-    guard keyViewLoopDirty, let snapshot, let window else { return }
+    guard keyViewLoopDirty, let snapshot, let owner = macInputWindow(self) else { return }
     keyViewLoopDirty = false
     keyLoopRebuildCount += 1
     var focusables: [NSView] = []
     for id in snapshot.order {
       guard let view = workspaceKeyView(self, id) ?? macTabKeyView(views[id]) ?? views[id],
-        !view.isHiddenOrHasHiddenAncestor,
+        view.window === owner, !view.isHiddenOrHasHiddenAncestor,
         view.acceptsFirstResponder,
         let node = snapshot.node(id), node.width > 0, node.height > 0,
         node.flags & SceneFlag.disabled == 0
@@ -23,18 +23,14 @@ extension SessionView {
       if snapshot.inert(id) { continue }
       focusables.append(view)
     }
-    if focusables.isEmpty {
-      self.nextKeyView = nil
-      return
+    // Link the session before closing the ring to preserve Shift-Tab wraparound.
+    // A child window owns a separate ring with no path back into the document.
+    if owner === window { nextKeyView = focusables.first }
+    for (index, view) in focusables.enumerated() {
+      view.nextKeyView = focusables[(index + 1) % focusables.count]
     }
-    // Link `self.nextKeyView` BEFORE closing the ring so `focusables[0].previousKeyView`
-    // stays `focusables.last` for Shift-Tab wraparound (`Exact2 Trap 16`).
-    self.nextKeyView = focusables[0]
-    for i in 0..<focusables.count {
-      focusables[i].nextKeyView = focusables[(i + 1) % focusables.count]
-    }
-    if window.firstResponder === window {
-      window.makeFirstResponder(self)
+    if owner === window && !focusables.isEmpty && owner.firstResponder === owner {
+      owner.makeFirstResponder(self)
     }
   }
 
@@ -65,18 +61,20 @@ extension SessionView {
     // space (not bounds space)! Convert `windowPoint` into `superview` for `self.hitTest`.
     let inSuper = superview.map { $0.convert(windowPoint, from: nil) } ?? local
     let hit = bounds.contains(local) ? hitTest(inSuper) : nil
-    let nextId: UInt32? = (hit as? SceneBoxView)?.nodeId
+    // A nested action owns the click and cursor. Its row can still own hover.
+    let nextId = appHoverTarget(hit, self)
     let prevId = hoveredNode
     hoveredNode = nextId
 
     if prevId != nextId, let session, let snapshot {
+      var posted = false
       if let prev = prevId, let node = snapshot.node(prev),
         (node.flags & SceneFlag.nativeHover) != 0,
         (node.flags & SceneFlag.disabled) == 0, !snapshot.inert(prev)
       {
         let target = ExactSceneTarget(
           revision: snapshot.header.revision, node: prev, generation: node.generation)
-        if postAppNativeEvent(session, target, 8, "", snapshot) { take() }
+        posted = postAppNativeEvent(session, target, 8, "", snapshot)
       }
       if let next = nextId, let node = snapshot.node(next),
         (node.flags & SceneFlag.nativeHover) != 0,
@@ -84,8 +82,10 @@ extension SessionView {
       {
         let target = ExactSceneTarget(
           revision: snapshot.header.revision, node: next, generation: node.generation)
-        if postAppNativeEvent(session, target, 7, "", snapshot) { take() }
+        if postAppNativeEvent(session, target, 7, "", snapshot) { posted = true }
       }
+      // Keep leave and enter on the same displayed revision.
+      if posted { take() }
     }
 
     if hit is NSTextField || hit is NSTextView {
@@ -103,7 +103,9 @@ extension SessionView {
   }
 
   override func mouseExited(with event: NSEvent) {
-    if let prev = hoveredNode, let session, let snapshot, let node = snapshot.node(prev),
+    let old = hoveredNode
+    hoveredNode = nil
+    if let prev = old, let session, let snapshot, let node = snapshot.node(prev),
       (node.flags & SceneFlag.nativeHover) != 0,
       (node.flags & SceneFlag.disabled) == 0, !snapshot.inert(prev)
     {
@@ -111,7 +113,6 @@ extension SessionView {
         revision: snapshot.header.revision, node: prev, generation: node.generation)
       if postAppNativeEvent(session, target, 8, "", snapshot) { take() }
     }
-    hoveredNode = nil
     currentCursor = .arrow
     currentCursor.set()
   }
@@ -229,7 +230,7 @@ extension SessionView {
     //    `SceneTextAreaView` and `SceneBoxView`) before falling back to document order so
     //    field `keydown=` handlers are never shadowed by listening ancestors (`Wave 6a B3`).
     var targetId: UInt32?
-    if let responder = window?.firstResponder as? NSView {
+    if let responder = macInputWindow(self)?.firstResponder as? NSView {
       var cur: NSView? = responder
       while let v = cur {
         if let fid = macFieldNodeId(v), let fNode = snapshot.node(fid),

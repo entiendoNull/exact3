@@ -261,7 +261,7 @@ precondition(collapseWhitespace("\r\n🍰\t\tcafé\r\n") == "🍰 café")
 #[ignore = "runs the native AppKit editor with the Swift toolchain"]
 fn seeded_text_area_undo_cannot_escape_the_edited_note() {
     let source = include_str!("../swift/Field.swift");
-    let start = source.find("final class SceneTextAreaView:").unwrap();
+    let start = source.find("class SceneTextAreaView:").unwrap();
     let end = source.find("final class SceneTextAreaScroll:").unwrap();
     let program = format!(
         r#"import AppKit
@@ -1285,7 +1285,9 @@ fn fieldbook_uses_real_appkit_editing_and_restores_the_workspace() {
         false,
     );
     let root = home.path();
-    for name in ["light", "note", "saved", "table", "narrow", "dark"] {
+    for name in [
+        "light", "panel", "note", "saved", "markdown", "table", "narrow", "dark",
+    ] {
         let filename = format!("{name}.png");
         let png = fs::read(root.join(&filename)).unwrap();
         assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "{filename}");
@@ -1412,10 +1414,11 @@ fn build_window_fixture(
         (menus, "Menus"),
         (selected.field, "DragDrop"),
         (selected.field, "Field"),
+        (selected.recipient_fields, "Recipients"),
         (selected.workspace, "Workspace"),
         (selected.workspace, "Documents"),
         (selected.router, "Router"),
-        (selected.tab_strips, "TabStrip"),
+        (selected.segmented_controls(), "TabStrip"),
         (selected.dialogs, "Dialogs"),
         (
             selected.form_controls && selected.native_hints,

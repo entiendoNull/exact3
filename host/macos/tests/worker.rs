@@ -23,6 +23,9 @@ fn worker_mail_links_have_one_owner_and_no_direct_session_borrows() {
         "exact_worker_submit",
         "exact_worker_scrolled",
         "exact_worker_acknowledge",
+        "exact_worker_image_sizes",
+        "exact_worker_take_window_updates",
+        "exact_worker_set_presented_dialogs",
         "WorkerSessionHost.attach",
     ] {
         assert!(swift.contains(hook), "missing {hook}");
@@ -31,11 +34,17 @@ fn worker_mail_links_have_one_owner_and_no_direct_session_borrows() {
         !swift.contains("exact_clock_shown_"),
         "mixed worker and direct session pointers"
     );
+    assert!(!swift.contains("exact_session_native_decision"));
+    assert!(!swift.contains("install_hover_receiver(session)"));
     for other in [
         select_for_plan(&plan, &opt, false),
         select_for_plan(&plan, &direct, true),
     ] {
-        assert!(!emit_links(&other).1.contains("exact_worker_"));
+        let (_, swift) = emit_links(&other);
+        assert!(!swift.contains("exact_worker_"));
+        assert!(swift.contains("image_sizes"));
+        assert!(swift.contains("acknowledge_host_commands"));
+        assert!(swift.contains("install_hover_receiver(session)"));
     }
     let mut script = opt.clone();
     script.store = false;
@@ -43,11 +52,14 @@ fn worker_mail_links_have_one_owner_and_no_direct_session_borrows() {
     assert!(scripted.archive_plan.ibex_carrier && scripted.worker_engine);
     let (header, links) = emit_links(&scripted);
     assert!(links.contains("macDeliveryIbc"));
+    assert!(links.contains("exact_worker_image_sizes"));
+    assert!(!header.contains("exact_clock_shown_image_sizes"));
     assert!(links.contains("exact_worker_mac_calls_pump"));
     assert!(!header.contains("exact_mac_calls_pump("));
     let (_, args) = exact_macos::build::preview_recipe_args(&plan, &script, true).unwrap();
     assert!(args.iter().any(|arg| arg.contains("ibex-carrier")));
     assert!(args.iter().any(|arg| arg.contains("exact_mac_calls")));
+    assert!(!args.iter().any(|arg| arg.contains("exact_mac_reader")));
     script.worker_engine = false;
     let fallback = select_for_plan(&plan, &script, true);
     assert!(fallback.archive_plan.ibex_carrier && !fallback.worker_engine);
@@ -80,10 +92,47 @@ fn only_virtualized_local_lists_select_the_worker_without_a_store() {
     let (_, links) = emit_links(&selected);
     assert!(links.contains("exact_worker_scrolled"));
     assert!(!links.contains("exact_worker_mac_calls_pump"));
+    assert!(!links.contains("exact_worker_take_window_updates"));
+    let focus = source
+        .replace(
+            "  view",
+            r#"  action edit
+    focus("search")
+  view"#,
+        )
+        .replace(
+            "      list virtualized",
+            r#"      input id="search" aria-label="Search"
+      button press=edit
+        text "Edit"
+      list virtualized"#,
+        );
+    let plan = contract::compile(&focus).unwrap();
+    let edit = select_for_plan(&plan, &opt, true);
+    assert!(edit.worker_engine && edit.host_commands && !edit.dialogs);
+    let (_, links) = emit_links(&edit);
+    assert!(links.contains("exact_worker_take_window_updates"));
+    assert!(!links.contains("exact_worker_set_presented_dialogs"));
+    assert!(!links.contains("exact_clock_shown_"));
+    assert!(!links.contains("exact_worker_image_sizes"));
     let (_, args) = exact_macos::build::preview_recipe_args(&plan, &opt, true).unwrap();
     assert!(!args
         .iter()
         .any(|a| a.contains("exact_mac_calls") || a.contains("ibex-carrier")));
+    let illustrated = source.replace(
+        "          row width=\"100%\" height=40",
+        r#"          row width="100%" height=40
+            image "symbol:sf/person.fill" width=24 height=24
+            svg width=16 height=16 viewBox="0 0 24 24" fill="none" stroke="blue"
+              path d="M12 5v14M5 12h14""#,
+    );
+    let plan = contract::compile(&illustrated).unwrap();
+    let icons = select_for_plan(&plan, &opt, true);
+    assert!(icons.worker_engine && icons.vectors && icons.archive_plan.images);
+    let (header, swift) = emit_links(&icons);
+    assert!(header.contains("exact_worker_image_sizes_try("));
+    assert!(!swift.contains("exact_clock_shown_image_sizes"));
+    assert!(swift.contains("SceneVectorView"));
     let ordinary = contract::compile(&source.replace("virtualized=true ", "")).unwrap();
     assert!(!select_for_plan(&ordinary, &opt, true).worker_engine);
 }

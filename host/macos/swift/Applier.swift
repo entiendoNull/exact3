@@ -221,7 +221,8 @@ extension SessionView {
     // Keyed siblings can trade places without changing their frames, superview or z-index.
     for id in reorderedParents {
       let parent =
-        views[id].map { macScrollDocumentContainer($0) ?? $0 } ?? placement(id, in: snapshot).0
+        views[id].map { macScrollDocumentContainer($0) ?? macGlassContent($0) ?? $0 }
+        ?? placement(id, in: snapshot).0
       dirtyParentViews[ObjectIdentifier(parent)] = parent
       focusTopologyChanged = true
     }
@@ -386,9 +387,9 @@ extension SessionView {
       return created
     case .field:
       let multiline = (node.flags & SceneFlag.fieldMultiline) != 0
-      let secure = !multiline && (snapshot.flatMap { snapshotFieldHints($0, id)?.secure } ?? 0) != 0
+      let hints = multiline ? nil : snapshot.flatMap { snapshotFieldHints($0, id) }
       if let existing = views[id],
-        matchesMacFieldView(existing, multiline: multiline, secure: secure)
+        matchesMacFieldView(existing, multiline: multiline, hints: hints)
       {
         return existing
       }
@@ -396,7 +397,7 @@ extension SessionView {
         old.removeFromSuperview()
         focusChanged = true
       }
-      let created = makeMacFieldView(id, multiline: multiline, secure: secure, host: self)
+      let created = makeMacFieldView(id, multiline: multiline, hints: hints, host: self)
       views[id] = created
       createdViewCount += 1
       focusChanged = true
@@ -663,19 +664,22 @@ extension SessionView {
       }
       applyAppBoxShadow(box, id, snapshot, self)
 
-      let role = mapAppKitRole(snapshot.role(id), pressable: pressable)
-      let name = snapshot.name(id)
-      let tid = testIds[id] ?? ""
-      box.syncAccessibility(
-        role: role, label: name, identifier: tid, enabled: !disabled && !inert, hidden: axHidden)
-
+      let role: NSAccessibility.Role
       if let progress = box as? SceneProgressView {
         let authored: ExactSceneAuthored? = snapshot.row(id, .authored)
-        // `SceneState.valued` is bit 5 (`1 << 5`) in `scene/tables/scene.json`.
-        let determinate = ((authored?.state ?? 0) & (1 << 5)) != 0
-        let fraction = Double(authored?.value ?? 0) / 1_000_000.0
-        progress.configureProgress(determinate: determinate, fraction: fraction)
+        if let authored, authored.state & macValuedMask != 0 {
+          progress.configureProgress(Double(authored.value) / 1_000_000)
+          role = .progressIndicator
+        } else {
+          progress.configureProgress(nil)
+          role = .busyIndicator
+        }
+      } else {
+        role = mapAppKitRole(snapshot.role(id), pressable: pressable)
       }
+      box.syncAccessibility(
+        role: role, label: snapshot.name(id), identifier: testIds[id] ?? "",
+        enabled: !disabled && !inert, hidden: axHidden)
 
       if let control = box as? SceneControlView {
         syncMacChoice(control, snapshot)
@@ -699,9 +703,12 @@ extension SessionView {
           let ink: ExactSceneTextColour? = ids.compactMap { snapshot.row($0, .textcolour) }.first
           let font = resolveMacFont(
             size: size, weight: ts?.weight ?? 0, slant: 0, numeric: 0, family: 0)
+          let hasBackdrop =
+            macosHasMaterial && control.subviews.first.map(isAppBackdropSubview) == true
           control.applyNativeButtonTitle(
             title: title, font: font, lightInk: ink?.light ?? 0, darkInk: ink?.dark ?? 0,
-            hasInk: ink != nil, drawBezel: paint == nil)
+            hasInk: ink != nil,
+            drawBezel: paint == nil && !hasBackdrop)
         } else {
           control.clearNativeButtonTitle()
         }
@@ -718,7 +725,7 @@ extension SessionView {
     while at >= 0 {
       let pid = UInt32(at)
       if parent == nil, let pv = views[pid] {
-        parent = macScrollDocumentContainer(pv) ?? pv
+        parent = macScrollDocumentContainer(pv) ?? macGlassContent(pv) ?? pv
       } else if parent == nil, let pn = snapshot.node(pid) {
         frame.origin.x += CGFloat(pn.x)
         frame.origin.y += CGFloat(pn.y)
@@ -810,7 +817,9 @@ extension SessionView {
   /// without walking `snapshot.all` (`LLP 1253.000` D1).
   private func orderedDirectChildren(of parent: NSView, in snapshot: Snapshot) -> [(UInt32, NSView)]
   {
-    if let owner = (parent as? SceneBoxView)?.nodeId ?? macScrollDocumentNode(parent) {
+    if let owner = (parent as? SceneBoxView)?.nodeId ?? macScrollDocumentNode(parent)
+      ?? macGlassOwner(parent)
+    {
       var out: [(UInt32, NSView)] = []
       func collect(_ pid: UInt32) {
         for cid in snapshot.children(pid) {

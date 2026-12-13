@@ -82,6 +82,15 @@ pub unsafe extern "C" fn exact_session_resize_placed(
     s.record_resize_with_insets(result)
 }
 
+/// # Safety
+/// The session is live and exclusive.
+#[cfg_attr(any(not(feature = "captured-archive"), exact_apple_canvas), no_mangle)]
+pub unsafe extern "C" fn exact_session_keyboard_settled(raw: *mut c_void, height: f32) -> i32 {
+    let s = &mut *raw.cast::<Session>();
+    let result = s.engine().map(|e| e.engine.keyboard_settled(height));
+    s.record_resize_with_insets(result)
+}
+
 /// The scroll queries borrow the same current publication. Leave the caller's
 /// output untouched when the node or the revision has expired.
 #[macro_export]
@@ -264,6 +273,18 @@ macro_rules! viewport_entries {
             } else {
                 s.engine().map(|e| e.engine.resize_placed(*sample, gap))
             };
+            s.record_resize_with_insets(result)
+        }
+
+        /// # Safety
+        /// The session is live and exclusive.
+        #[export_name = concat!($prefix, "keyboard_settled")]
+        pub unsafe extern "C" fn exact_session_keyboard_settled(
+            raw: *mut c_void,
+            height: f32,
+        ) -> i32 {
+            let s = &mut *raw.cast::<$crate::captured_session::Session<$engine>>();
+            let result = s.engine().map(|e| e.engine.keyboard_settled(height));
             s.record_resize_with_insets(result)
         }
 

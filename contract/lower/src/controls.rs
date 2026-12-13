@@ -62,6 +62,43 @@ fn canonical_type_expr(value: &Expr) -> Option<Expr> {
     }
 }
 
+pub(crate) fn check_search_results(
+    tag: &str,
+    parent: Option<&str>,
+    attrs: &[contract_syntax::Attr],
+) -> Result<(), LowerError> {
+    let Some(request) = attrs.iter().find(|a| a.name == "searchResultsPlacement") else {
+        return Ok(());
+    };
+    let value = |key: &str| attrs.iter().find(|a| a.name == key).map(|a| &a.value);
+    if tag != "input"
+        || parent != Some("header")
+        || !matches!(value("type"), Some(Expr::Str(kind, _)) if kind == "search")
+    {
+        return err(
+            "lower-attr-tag",
+            "use searchResultsPlacement on a header’s input type=\"search\"",
+            request.span,
+        );
+    }
+    if !value("aria-controls").is_some_and(|v| !matches!(v, Expr::Str(s, _) if s.trim().is_empty()))
+    {
+        return err(
+            "lower-attr-tag",
+            "searchResultsPlacement needs aria-controls naming the results container",
+            request.span,
+        );
+    }
+    if !matches!(&request.value, Expr::Str(s, _) if s == "detail") {
+        return err(
+            "lower-attr-value",
+            "use searchResultsPlacement=\"detail\" or omit it for local results",
+            request.span,
+        );
+    }
+    Ok(())
+}
+
 /// @ref LLP 1141.002 D1 — `rel` has HTML's meaning on a `link` or `form`,
 /// and on a tab, where `search` names the app's search tab; anywhere else it
 /// is refused. `role="search"` on a tab (a control that names a panel) is
@@ -242,17 +279,30 @@ pub(crate) fn control(
     }
     if control == Some("file") {
         file_input(attrs)?;
-    } else if let Some(a) = attrs
-        .iter()
-        .find(|a| matches!(a.name.as_str(), "accept" | "multiple" | "capture"))
-    {
+    } else if let Some(a) = attrs.iter().find(|a| {
+        matches!(a.name.as_str(), "accept" | "capture")
+            || (a.name == "multiple" && !email_input(attrs))
+    }) {
         return err(
             "lower-attr-tag",
-            format!("`{}` belongs to `input type=\"file\"`", a.name),
+            if a.name == "multiple" {
+                MULTIPLE_OWNER.to_owned()
+            } else {
+                format!("`{}` belongs to `input type=\"file\"`", a.name)
+            },
             a.span,
         );
     }
     Ok(control)
+}
+
+const MULTIPLE_OWNER: &str =
+    "`multiple` belongs to `input type=\"file\"` or `input type=\"email\"`";
+
+fn email_input(attrs: &[contract_syntax::Attr]) -> bool {
+    attrs.iter().any(|a| {
+        a.name == "type" && matches!(&a.value, Expr::Str(ty, _) if ty.eq_ignore_ascii_case("email"))
+    })
 }
 
 /// The picker's admission bound (LLP 1069.002 D1), cited by each refusal.
@@ -504,34 +554,32 @@ pub(crate) fn check_progress(
 
 impl Lowerer<'_> {
     /// A control's bare word — HTML's boolean `switch` on a checkbox (LLP
-    /// 1069.001 D1), `multiple` on a file input (LLP 1069.002 D1) — as its
+    /// 1069.001 D1), `multiple` on a file or email input — as its
     /// prop; `false` when `word` is not one.
     pub(crate) fn control_word(
         &mut self,
         tag: &str,
         word: &Expr,
         control: Option<&str>,
+        attrs: &[contract_syntax::Attr],
         bindings: &mut Vec<BindingsRow>,
     ) -> Result<bool, LowerError> {
-        let (name, owner, id) = if contract_syntax::is_input_switch(tag, word) {
-            // The checkbox is drawn as a switch, and ARIA hears one either way.
-            ("switch", "checkbox", PropId::AccessibilityRole)
+        let (id, expr) = if contract_syntax::is_input_switch(tag, word) {
+            if control != Some("checkbox") {
+                return err(
+                    "lower-attr-tag",
+                    "`switch` belongs to `input type=\"checkbox\"`",
+                    word.span(),
+                );
+            }
+            (PropId::AccessibilityRole, self.fixed(false, "switch"))
         } else if contract_syntax::is_input_multiple(tag, word) {
-            ("multiple", "file", PropId::Multiple)
+            if control != Some("file") && !email_input(attrs) {
+                return err("lower-attr-tag", MULTIPLE_OWNER, word.span());
+            }
+            (PropId::Multiple, self.b.constant(&Value::Bool(true)))
         } else {
             return Ok(false);
-        };
-        if control != Some(owner) {
-            return err(
-                "lower-attr-tag",
-                format!("`{name}` belongs to `input type=\"{owner}\"`"),
-                word.span(),
-            );
-        }
-        let expr = if owner == "file" {
-            self.b.constant(&Value::Bool(true))
-        } else {
-            self.fixed(false, "switch")
         };
         // The word is the author's.
         bindings.push(crate::prop_row(id, expr, true));

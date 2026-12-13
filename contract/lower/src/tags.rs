@@ -575,6 +575,7 @@ pub fn attr(name: &str) -> Option<AttrTarget> {
         "userpromptopened" => AttrTarget::Handler("userpromptopened"),
         "detentrelease" => AttrTarget::Handler("detentrelease"),
         "longpress" => AttrTarget::Handler("longpress"),
+        "keyboardgeometrychange" => AttrTarget::Handler("keyboardgeometrychange"),
         "heightrelease" => AttrTarget::Handler("heightrelease"),
         "transformgeometry" => AttrTarget::Handler("transformgeometry"),
         "transformrelease" => AttrTarget::Handler("transformrelease"),
@@ -646,6 +647,7 @@ pub fn attr(name: &str) -> Option<AttrTarget> {
         "navigationSource" | "sharedElement" => AttrTarget::Prop(p(name)),
         // @ref LLP 1075.003 §3.5 — the route's content scroll view, by HTML id.
         "navigationScroll" => AttrTarget::Prop(p("navigationScroll")),
+        "searchResultsPlacement" => AttrTarget::Prop(p("searchResultsPlacement")),
         // @ref LLP 1116.004 D1.2 — a wide window's split: "none", or the list column's width.
         "navigationSplit" => AttrTarget::Prop(p("navigationSplit")),
         // @ref LLP 1075.003.000 — the node the app's native code receives.
@@ -699,6 +701,9 @@ pub fn attr(name: &str) -> Option<AttrTarget> {
         "autocapitalize" => AttrTarget::Prop(p("autocapitalize")),
         "autocorrect" => AttrTarget::Prop(p("autocorrect")),
         "spellcheck" => AttrTarget::Prop(p("spellcheck")),
+        "-exact-smart-quotes" => AttrTarget::Prop(PropId::SmartQuotes),
+        "-exact-smart-dashes" => AttrTarget::Prop(PropId::SmartDashes),
+        "-exact-text-replacement" => AttrTarget::Prop(PropId::TextReplacement),
         // The viewport meta's `viewport-fit=cover`, read from the first root
         // (LLP 1008 §9): the layout viewport becomes the whole screen and
         // `env(safe-area-inset-*)` lengths carry the insets.

@@ -9,6 +9,12 @@ extension ExactMacAppDelegate {
       guard let id = find(name) else { return "" }
       return host.snapshot?.text(id) ?? ""
     }
+    func backdrop(_ id: String) -> NSView? {
+      guard let node = find(id), let backdrop = host.views[node]?.subviews.first,
+        isAppBackdropSubview(backdrop)
+      else { return nil }
+      return backdrop.subviews.first
+    }
     func expect(_ name: String, _ value: String) {
       if text(name) != value {
         fatalError("\(name) expected \(value), got \(text(name))")
@@ -127,7 +133,12 @@ extension ExactMacAppDelegate {
       if label == "tab_rows", let first = awaitRow {
         for index in first..<(first + required) {
           let children = host.snapshot!.children(find("thread-\(index)")!)
-          let subject = host.views[children[2]] as! SceneTextView
+          let avatar = host.views[children[1]] as! SceneImageView
+          let sender = host.views[children[2]] as! SceneTextView
+          precondition(avatar.accessibilityLabel() == sender.accessibilityLabel())
+          precondition(avatar.nodeId == find("avatar-\(index)"))
+          precondition(avatar.layer?.sublayers?.first?.contents != nil)
+          let subject = host.views[children[3]] as! SceneTextView
           precondition(subject.accessibilityLabel()?.hasSuffix(" #\(index)") == true)
         }
       }
@@ -137,6 +148,14 @@ extension ExactMacAppDelegate {
       key("escape", "\u{1b}", 53)
       expect("mode", "list")
     }
+    until("40 by 20 natural image and first sender bitmap") {
+      guard let id = find("natural"), let natural = host.snapshot?.node(id),
+        let avatar = find("avatar-0"), let view = host.views[avatar] as? SceneImageView
+      else { return false }
+      return natural.width == 40 && natural.height == 20 && view.bounds.width == 24
+        && view.layer?.sublayers?.first?.contents != nil && !macImagesPending(host)
+    }
+    print("Checked natural image size and sender bitmap")
     key("first_j", "j", 38)
     expect("cursor", "Thread 1")
     let usable =
@@ -155,9 +174,9 @@ extension ExactMacAppDelegate {
     }
     if macCoreOffMain {
       precondition(labelImage(0, 0) === labelImage(1, 0), "duplicate checkbox bitmap")
-      precondition(labelImage(1, 1) === labelImage(11, 1), "duplicate sender bitmap")
-      precondition(labelImage(1, 1) !== labelImage(6, 1), "different weights shared a bitmap")
-      precondition(labelImage(1, 1) !== labelImage(2, 1), "different senders shared a bitmap")
+      precondition(labelImage(1, 2) === labelImage(11, 2), "duplicate sender bitmap")
+      precondition(labelImage(1, 2) !== labelImage(6, 2), "different weights shared a bitmap")
+      precondition(labelImage(1, 2) !== labelImage(2, 2), "different senders shared a bitmap")
     }
     for cycle in 0..<24 {
       key("x", "x", 7)
@@ -202,7 +221,11 @@ extension ExactMacAppDelegate {
         }
         expect("mode", mode)
         let field = host.views[find("query")!] as! SceneTextField
-        measure(mode + "_focus") { precondition(window.makeFirstResponder(field)) }
+        func editingFilter() -> Bool {
+          guard let editor = field.currentEditor() else { return false }
+          return window.firstResponder === editor
+        }
+        measure(mode + "_focus") { until(mode + " editor focus", editingFilter) }
         let editor = field.currentEditor() as! NSTextView
         measure(mode + "_insert") {
           editor.insertText("i", replacementRange: NSRange(location: 0, length: 0))
@@ -222,17 +245,211 @@ extension ExactMacAppDelegate {
           until("first edit run-loop turn") { !firstPaletteEditTurn.isEmpty }
         }
         expect("filter-value", "i")
+        if mode == "search" && cycle == 0 {
+          precondition(host.performAccessiblePress(find("leave")!))
+          until("command-only blur and dark scheme") {
+            window.firstResponder === host && window.appearance?.name == .darkAqua
+          }
+          precondition(host.performAccessiblePress(find("resume")!))
+          until("command-only focus and system scheme") {
+            editingFilter() && window.appearance == nil
+          }
+          expect("filter-value", "i")
+          print("Checked automatic search focus, blur, scheme and refocus")
+        }
         if mode == "search" { precondition(text("count") != "200 loaded") }
+        if cycle == 0 {
+          if mode == "search" {
+            let sidebar = backdrop("command-bar") as? NSVisualEffectView
+            precondition(sidebar?.material == .sidebar)
+          } else if #available(macOS 26.0, *) {
+            guard let face = backdrop("commands") as? NSGlassEffectView
+            else { fatalError("missing glass on the Commands button") }
+            guard let panel = backdrop("command-bar") as? NSGlassEffectView
+            else { fatalError("missing glass on the palette") }
+            precondition(face.style == .clear && face.tintColor == NSColor.controlAccentColor)
+            precondition(panel.style == .regular && panel.cornerRadius == 14)
+            #if compiler(>=6.4)
+              if #available(macOS 27.0, *) {
+                precondition(face.effectIsInteractive && !panel.effectIsInteractive)
+              }
+            #endif
+          }
+        }
         escape()
+        if cycle == 0 {
+          precondition(backdrop("commands") == nil, "a closed command retained its glass")
+          print("Checked \(mode) material and removal")
+        }
       }
       key("compose", "c", 8)
       expect("mode", "compose")
       let editor = (host.views[find("body")!] as! SceneTextAreaScroll).textArea
+      if cycle == 0 {
+        guard let to = host.views[find("to")!] as? NSTokenField,
+          window.makeFirstResponder(to), let draft = to.currentEditor() as? NSTextView
+        else { fatalError("multiple email did not install a token editor") }
+        func enter(_ value: String) {
+          draft.insertText(value, replacementRange: draft.selectedRange())
+        }
+        func tokenCount() -> Int {
+          var count = 0
+          let content = draft.attributedString()
+          content.enumerateAttribute(.attachment, in: NSRange(location: 0, length: content.length))
+          {
+            value, _, _ in if value is NSTextAttachment { count += 1 }
+          }
+          return count
+        }
+        enter("editor@example.test")
+        until("draft echo") { text("to-value") == "editor@example.test" }
+        precondition(tokenCount() == 0, "an input echo committed an unfinished recipient")
+        enter(",")
+        enter("news@example.test")
+        enter(";")
+        until("two recipients") { text("to-value") == "editor@example.test, news@example.test" }
+        precondition(tokenCount() == 2, "delimiters lost an address token")
+        draft.setSelectedRange(NSRange(location: 0, length: 1))
+        draft.deleteBackward(nil)
+        until("remove one token") { text("to-value") == "news@example.test" }
+        precondition(tokenCount() == 1 && window.firstResponder === draft)
+        func completions(_ prefix: String) -> [String] {
+          to.delegate?.tokenField?(
+            to, completionsForSubstring: prefix, indexOfToken: 1,
+            indexOfSelectedItem: nil) as? [String] ?? []
+        }
+        precondition(completions("ED") == ["editor@example.test"], "missing recent address")
+        precondition(completions("news").isEmpty, "suggested an existing recipient")
+        enter("press@example.test")
+        draft.insertNewline(nil)
+        until("replacement") { text("to-value") == "press@example.test, news@example.test" }
+        precondition(tokenCount() == 2, "Return did not commit the replacement")
+        draft.setSelectedRange(NSRange(location: 2, length: 0))
+        enter("other@example.test")
+        precondition(window.makeFirstResponder(editor))
+        until("commit on blur") {
+          text("to-value") == "press@example.test, news@example.test, other@example.test"
+        }
+        guard window.makeFirstResponder(to), let reentered = to.currentEditor() as? NSTextView
+        else {
+          fatalError("could not refocus recipients")
+        }
+        precondition(reentered.string == String(repeating: "\u{fffc}", count: 3))
+        // Replacing a selected attachment must keep the neighboring addresses and their order.
+        reentered.setSelectedRange(NSRange(location: 1, length: 1))
+        reentered.insertText("list@example.test", replacementRange: reentered.selectedRange())
+        reentered.insertNewline(nil)
+        until("edit middle address") {
+          text("to-value") == "press@example.test, list@example.test, other@example.test"
+        }
+        reentered.setSelectedRange(NSRange(location: 3, length: 0))
+        reentered.deleteBackward(nil)
+        until("backspace a whole address") {
+          text("to-value") == "press@example.test, list@example.test"
+        }
+        guard let cc = host.views[find("cc")!] as? NSTokenField,
+          window.makeFirstResponder(cc), let copy = cc.currentEditor() as? NSTextView
+        else { fatalError("missing copy field") }
+        let suggestions = cc.delegate?.tokenField?(
+          cc, completionsForSubstring: "ed", indexOfToken: 0, indexOfSelectedItem: nil)
+        precondition(suggestions == nil, "autocomplete off offered another field's history")
+        copy.insertText("copy@example.test", replacementRange: copy.selectedRange())
+        copy.insertNewline(nil)
+        precondition(window.makeFirstResponder(to))
+        until("commit change-only copy") { text("cc-value") == "copy@example.test" }
+        precondition(completions("copy").isEmpty, "autocomplete off recorded an address")
+      }
       precondition(window.makeFirstResponder(editor))
       measure("compose_insert") {
         editor.insertText("a", replacementRange: NSRange(location: 0, length: 0))
       }
       expect("body-value", "a")
+      if cycle == 0 {
+        let italic = NSEvent.keyEvent(
+          with: .keyDown, location: .zero, modifierFlags: .command,
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, characters: "i", charactersIgnoringModifiers: "i", isARepeat: false,
+          keyCode: 34)!
+        editor.setMarkedText(
+          "あ", selectedRange: NSRange(location: 1, length: 0),
+          replacementRange: editor.selectedRange())
+        precondition(editor.hasMarkedText() && !editor.performKeyEquivalent(with: italic))
+        expect("body-value", "a")
+        editor.insertText("海🌊", replacementRange: editor.markedRange())
+        until("committed composition") { text("body-value") == "a海🌊" }
+        let selection = NSRange(location: 1, length: 3)
+        editor.setSelectedRange(selection)
+        if !visible {
+          func sendColor(_ active: Bool) -> Bool {
+            guard let id = find("send"), let box = host.views[id] as? SceneBoxView,
+              let layer = box.layer, let paint = box.paint
+            else { return false }
+            let expected: UInt32 = active ? 0x1F6F_EBFF : 0x6768_6AFF
+            let actual = macViewIsDark(box) ? paint.background_dark : paint.background_light
+            guard actual == expected else { return false }
+            // An offscreen window has no display pass to flush the pending AppKit repaint.
+            box.displayIfNeeded()
+            let layers = [layer] + (layer.sublayers ?? [])
+            guard layers.contains(where: { $0.backgroundColor == packedNSColor(expected).cgColor })
+            else {
+              fatalError(
+                "Paint \(String(expected, radix: 16)) missing from \(layers.map { String(describing: $0.backgroundColor) })"
+              )
+            }
+            return true
+          }
+          until("key Send color") { sendColor(true) }
+          window.resignKey()
+          until("inactive Send color") { sendColor(false) }
+          precondition(window.firstResponder === editor && editor.selectedRange() == selection)
+          window.becomeKey()
+          until("restored Send color") { sendColor(true) }
+          precondition(window.firstResponder === editor && editor.selectedRange() == selection)
+          expect("body-value", "a海🌊")
+          print("Send followed key changes without losing the selection")
+        }
+        precondition(host.performKeyEquivalent(with: italic), "italic not routed to composer")
+        let source = editor.string
+        precondition(source == "a*海🌊*", "italic changed the wrong UTF-16 range")
+        until("formatted source") { text("body-value") == source }
+        func isItalic() -> Bool {
+          let font = editor.textStorage!.attribute(.font, at: 2, effectiveRange: nil) as! NSFont
+          return NSFontManager.shared.traits(of: font).contains(.italicFontMask)
+        }
+        until("styled text") { isItalic() }
+        let selected = editor.selectedRange()
+        precondition(host.performAccessiblePress(find("format")!))
+        until("plain text") { editor.formatting == nil && !isItalic() }
+        precondition(editor.selectedRange() == selected && editor.string == source)
+        precondition(host.performAccessiblePress(find("format")!))
+        until("restyled text") { isItalic() }
+        precondition(editor.selectedRange() == selected && editor.string == source)
+        precondition(window.makeFirstResponder(editor))
+        editor.undo(nil)
+        until("undo markup") { text("body-value") == "a海🌊" }
+        let tile = NSBitmapImageRep(
+          bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 1, bitsPerSample: 8,
+          samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB,
+          bytesPerRow: 0, bitsPerPixel: 0)!
+        tile.setColor(
+          NSColor(deviceWhite: 0.2, alpha: 1).usingColorSpace(.deviceRGB)!, atX: 0, y: 0)
+        tile.setColor(
+          NSColor(deviceWhite: 0.8, alpha: 1).usingColorSpace(.deviceRGB)!, atX: 1, y: 0)
+        let jpeg = tile.representation(using: .jpeg, properties: [:])!
+        let image = "![](data:image/jpeg;base64," + jpeg.base64EncodedString() + ")"
+        editor.setSelectedRange(NSRange(location: 4, length: 0))
+        editor.insertText(image, replacementRange: editor.selectedRange())
+        precondition(editor.string == "a海🌊\u{fffc}", "inline JPEG")
+        until("image source") { text("body-value") == "a海🌊" + image }
+        editor.setSelectedRange(NSRange(location: 4, length: 1))
+        precondition(host.performAccessiblePress(find("format")!))
+        until("plain source") { editor.formatting == nil && editor.string == "a海🌊" + image }
+        precondition(editor.selectedRange().length == image.utf16.count)
+        precondition(host.performAccessiblePress(find("format")!))
+        until("inline again") { editor.string == "a海🌊\u{fffc}" }
+        precondition(editor.selectedRange() == NSRange(location: 4, length: 1))
+        precondition(editor.editSource == text("body-value"))
+      }
       escape()
     }
     key("tab_rows", "\t", 48, awaitRow: 50_000)
@@ -357,6 +574,36 @@ extension ExactMacAppDelegate {
       }
       until("burst " + direction) { text("cursor") == "Thread \(row)" }
     }
+    func showHelp() -> NSPanel {
+      precondition(host.performAccessiblePress(find("help")!))
+      until("acknowledged showModal") { appOpenDialogsCount(host) == 1 }
+      let panel = host.views[find("shortcuts")!]!.window as! NSPanel
+      precondition(panel.title == "Keyboard Shortcuts" && panel.canBecomeKey)
+      if visible { until("attached help panel") { panel.sheetParent === window } }
+      return panel
+    }
+    let help = showHelp()
+    help.cancelOperation(nil)
+    until("preventDefault") { text("hint") == "Press Escape to dismiss" }
+    precondition(appOpenDialogsCount(host) == 1 && macInputWindow(host) === help)
+    help.cancelOperation(nil)
+    until("close without a cancel edit") {
+      appOpenDialogsCount(host) == 0 && text("help-closes") == "Closed 1"
+    }
+    let reopened = showHelp()
+    help.cancelOperation(nil)
+    if macCoreOffMain {
+      let node = find("shortcuts")!
+      let dialogs = host.dialogHostStorage as! MacDialogHost
+      dialogs.resolveClose(
+        node, request: 2, generation: host.snapshot!.node(node)!.generation, allowed: true)
+    }
+    precondition(macInputWindow(host) === reopened && reopened !== help)
+    precondition(host.performAccessiblePress(find("done-help")!))
+    until("acknowledged close") {
+      appOpenDialogsCount(host) == 0 && text("help-closes") == "Closed 2"
+    }
+    print("Checked dialog commands, cancel veto, dismissal and reopen on the mail window")
     // A layout may produce different characters at the same physical key position.
     // Check this after the cold shortcut measurement to avoid initializing keyboard services.
     let chords: [(String, String, NSEvent.ModifierFlags, String)] = [
@@ -422,6 +669,64 @@ extension ExactMacAppDelegate {
       report["idle_cpu_pct"] = cpuPercent(cpu, ProcessInfo.processInfo.systemUptime - start)
     }
     checkTruncatedSubjects(in: scroll.flippedDoc)
+
+    if !visible {
+      window.resignKey()
+      func point(_ name: String) {
+        guard let id = find(name), let view = host.views[id] else { fatalError("missing \(name)") }
+        let center = NSPoint(x: view.bounds.midX, y: view.bounds.midY)
+        host.updatePointerTarget(windowPoint: view.convert(center, to: nil))
+      }
+      point("thread-199")
+      until("archive action on row 199") { find("archive-199") != nil }
+      layout()
+      point("archive-199")
+      precondition(host.hoveredNode == find("thread-199"), "button lost its parent hover")
+      precondition(host.currentCursor == .pointingHand)
+      point("thread-198")
+      until("move to previous row") { find("archive-198") != nil && find("archive-199") == nil }
+      moveList(to: 0)
+      precondition(host.hoveredNode == nil)
+      settle()
+      until("retire hovered row") { find("thread-198") == nil }
+      moveList(to: axis.maximum)
+      settle()
+      until("return to previously hovered row") { find("thread-198") != nil }
+      precondition(find("archive-198") == nil, "recycled row kept a hover action")
+      moveList(to: axis.maximum - 1)
+      point("thread-199")
+      precondition(host.hoveredNode == nil, "moving rows should wait for scroll settlement")
+      settle()
+      point("thread-199")
+      until("second entry") { find("archive-199") != nil }
+      host.updatePointerTarget(windowPoint: NSPoint(x: -1, y: -1))
+      until("pointer exit") { find("archive-199") == nil }
+      point("thread-199")
+      until("archive after pointer exit") { find("archive-199") != nil }
+      layout()
+      let button = host.views[find("archive-199")!]!
+      let center = NSPoint(x: button.bounds.midX, y: button.bounds.midY)
+      let location = button.convert(center, to: nil)
+      host.updatePointerTarget(windowPoint: location)
+      let target = host.hitTest(host.superview!.convert(location, from: nil))
+      precondition(target === button)
+      for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        let event = NSEvent.mouseEvent(
+          with: kind, location: location, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+        if kind == .leftMouseDown {
+          button.mouseDown(with: event)
+        } else {
+          button.mouseUp(with: event)
+        }
+      }
+      until("archive clicked row") { text("done") == "1 done" && find("thread-199") == nil }
+      window.becomeKey()
+      key("undo_click", "z", 6)
+      until("restore clicked row") { text("done") == "0 done" && find("thread-199") != nil }
+      print("Checked row hover, nested click, undo and leave across recycling")
+    }
 
     // Exercise cache invalidation after collecting timing and memory samples.
     let sample = SceneTextView(frame: NSRect(x: 0, y: 0, width: 72.1, height: 24))
@@ -555,6 +860,57 @@ extension ExactMacAppDelegate {
       back(0.30, within: 0...1.05)
       precondition(host.scrollReports.pending[list] == nil)
       settle()
+    }
+    // Exercise actual traversal after the non-Tab work counters have been read.
+    key("compose", "c", 8)
+    guard let to = host.views[find("to")!] as? NSTokenField,
+      let cc = host.views[find("cc")!] as? NSTokenField, window.makeFirstResponder(to),
+      let editor = to.currentEditor() as? NSTextView
+    else { fatalError("missing recipient editors on reopen") }
+    precondition(editor.string.isEmpty, "a previous draft survived reset")
+    for address in ["one@example.test", "two@example.test"] {
+      editor.insertText(address, replacementRange: editor.selectedRange())
+      editor.insertNewline(nil)
+    }
+    until("address order") { text("to-value") == "one@example.test, two@example.test" }
+    var order = "one@example.test, two@example.test"
+    // A headless host may have no pasteboard server. Use a private board for this transfer.
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    let canTransfer = board.clearContents() > 0
+    report["recipient_transfer"] = canTransfer
+    if canTransfer {
+      editor.setSelectedRange(NSRange(location: 0, length: 1))
+      precondition(editor.writeSelection(to: board, types: editor.writablePasteboardTypes))
+      precondition(board.string(forType: .string) == "one@example.test")
+      editor.deleteBackward(nil)
+      editor.setSelectedRange(NSRange(location: 1, length: 0))
+      precondition(editor.readSelection(from: board))
+      order = "two@example.test, one@example.test"
+      until("move selected address to end") { text("to-value") == order }
+      precondition(editor.string == "\u{fffc}\u{fffc}")
+    }
+    editor.setSelectedRange(NSRange(location: 2, length: 0))
+    editor.insertText("three@example.test", replacementRange: editor.selectedRange())
+    let tab = NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: [],
+      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+      context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false,
+      keyCode: 48)!
+    editor.keyDown(with: tab)
+    until("Tab commit") { text("to-value") == order + ", three@example.test" }
+    guard let next = cc.currentEditor(), window.firstResponder === next else {
+      fatalError("Tab missed Cc")
+    }
+    precondition((to.objectValue as? [String])?.count == 3, "Tab lost the pending address")
+    let back = NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: .shift,
+      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+      context: nil, characters: "\u{19}", charactersIgnoringModifiers: "\u{19}",
+      isARepeat: false, keyCode: 48)!
+    next.keyDown(with: back)
+    guard let previous = to.currentEditor(), window.firstResponder === previous else {
+      fatalError("Shift-Tab missed To")
     }
     try! JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
       .write(

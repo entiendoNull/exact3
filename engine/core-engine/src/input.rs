@@ -186,7 +186,11 @@ where
 
     /// A navigation's target: as a shown input's, but a link need not take input.
     #[cfg(exact_native)]
-    pub(super) fn navigable(&self, target: Target) -> Option<exact_core::SlotId> {
+    pub(super) fn navigable(
+        &self,
+        target: Target,
+        kind: exact_scene::NativeEvent,
+    ) -> Option<exact_core::SlotId> {
         self.displayed(target, |scene, t| {
             let held = scene.header.revision;
             t.revision != 0
@@ -195,7 +199,17 @@ where
                     i.node.generation == t.generation
                         && i.node.flags & exact_scene::flag::DISABLED == 0
                 })
-                && !scene.inert(t.node)
+                && (!scene.inert(t.node)
+                    || matches!(
+                        kind,
+                        exact_scene::NativeEvent::Focus
+                            | exact_scene::NativeEvent::Blur
+                            | exact_scene::NativeEvent::Key
+                            | exact_scene::NativeEvent::RequestClose
+                    ) && scene
+                        .item(t.node)
+                        .is_some_and(|item| item.node.kind == exact_scene::Kind::Field as u32)
+                        && scene.accepts_target(t))
         })
     }
 
@@ -1147,7 +1161,7 @@ where
     /// Resolve pending host commands (`focus("id")` against post-projection `id -> node` map)
     /// in exact authored order (`LLP 1258.001` D3).
     #[cfg(not(exact_core_no_std))]
-    pub(super) fn resolve_host_commands(&mut self, numbers: &exact_core::scene_names::NodeNumbers) {
+    pub(super) fn resolve_host_commands(&mut self) {
         if const { SELECT & exact_core_plan::HOST_COMMANDS == 0 } {
             return;
         }
@@ -1160,6 +1174,7 @@ where
             .iter()
             .any(|c| matches!(c, PendingHostCommand::FocusId(_)));
         let by_id = if has_focus {
+            let numbers = &self.view.numbers;
             let mut map = alloc::collections::BTreeMap::new();
             if let Some(session) = self.session.as_ref() {
                 let reader = session.reader();
@@ -1225,8 +1240,11 @@ where
         if const { SELECT & exact_core_plan::HOST_COMMANDS == 0 } {
             return Vec::new();
         }
-        let numbers = self.view.numbers.clone();
-        self.resolve_host_commands(&numbers);
+        // A blocked take also returns None. Keep later commands for the next projection.
+        if self.view.status.in_flight() {
+            return Vec::new();
+        }
+        self.resolve_host_commands();
         core::mem::take(&mut self.window.resolved_host_commands)
     }
 
@@ -1445,10 +1463,10 @@ where
                 Some(dim) => {
                     self.host
                         .image_intrinsics
-                        .insert((node, id.generation), Some(dim));
+                        .insert(node, (id.generation, dim));
                 }
                 None => {
-                    self.host.image_intrinsics.remove(&(node, id.generation));
+                    self.host.image_intrinsics.remove(&node);
                 }
             }
         }

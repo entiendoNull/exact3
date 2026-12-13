@@ -271,6 +271,30 @@ impl Window {
 }
 
 #[test]
+fn picking_the_current_timer_duration_keeps_the_countdown_running() {
+    let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/fieldbook");
+    let (plan, _) = exact_macos::build::compile_app_plan(&app).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mut window = Window::open(&ExactApp::new(plan), dir.path(), 1);
+    window.event("timer-toggle", None);
+    window.tick();
+    assert_eq!(window.label("timer-display"), "24:59");
+    window.event("mode-focus", None);
+    window.tick();
+    assert_eq!(window.label("timer-display"), "24:58");
+    window.event("mode-short", None);
+    window.tick();
+    assert_eq!(window.label("timer-display"), "05:00");
+    window.event("mode-long", None);
+    assert_eq!(window.label("timer-display"), "15:00");
+    window.event("timer-toggle", None);
+    window.tick();
+    window.event("timer-reset", None);
+    window.tick();
+    assert_eq!(window.label("timer-display"), "15:00");
+}
+
+#[test]
 fn edit_save_recover_a_stale_draft_and_reopen_through_the_real_contract() {
     let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/fieldbook");
     let (plan, _) = exact_macos::build::compile_app_plan(&app).unwrap();
@@ -624,6 +648,39 @@ fn an_open_delete_alert_cannot_follow_a_siblings_change_of_selection() {
 }
 
 #[test]
+fn embedded_pictures_keep_their_source_out_of_search_summaries_and_writing_counts() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/fieldbook");
+    let (plan, _) = exact_macos::build::compile_app_plan(&path).unwrap();
+    let app = ExactApp::new(plan);
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path().to_owned()).unwrap();
+    let Record(entry) = draft("Album") else {
+        panic!()
+    };
+    let mut note = entry.to_vec();
+    let source = format!(
+        "A ![rock pool](data:image/png;base64,{}) today",
+        "aGVs".repeat(3000)
+    );
+    note[3] = source.clone().into();
+    save(&mut store, Value::record(note)).unwrap();
+    let listing = page(&mut store, "today", 0, 0.);
+    let Value::List(rows) = &listing[0] else {
+        panic!()
+    };
+    let Record(first) = &rows[0] else { panic!() };
+    assert_eq!(first[3].as_str(), Some("A rock pool today"));
+    assert_eq!(page(&mut store, "aGVs", 0, 0.)[2], Number(0.));
+    drop(store);
+    let mut win = Window::open(&app, dir.path(), 1);
+    assert_eq!(win.body(), source);
+    assert_eq!(win.label("char-count"), "17 chars");
+    assert_eq!(win.label("word-count"), "4 words");
+    win.event("preview-btn", None);
+    assert_eq!(win.label("markdown-preview"), source);
+}
+
+#[test]
 fn writing_stats_follow_edits_and_reopen_at_the_reading_time_boundary() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/fieldbook");
     let (plan, _) = exact_macos::build::compile_app_plan(&path).unwrap();
@@ -652,7 +709,7 @@ fn writing_stats_follow_edits_and_reopen_at_the_reading_time_boundary() {
     let bytes = win.ibex.invoke_bytes("writingStats", &args).unwrap().0;
     assert_eq!(
         Value::from_bytes(&bytes).unwrap(),
-        Value::record(vec![Number(10_000.), Number(50.)])
+        Value::record(vec![Number(10_000.), Number(50.), Number(80_000.)])
     );
 }
 
@@ -700,4 +757,167 @@ fn failed_checkpoint_preserves_later_typing_but_honors_explicit_discard() {
     save(&mut reopened, draft("New")).unwrap();
     drop(reopened);
     assert_eq!(page(&mut open(), "Discarded", 0, 0.)[2], Number(0.));
+}
+
+#[test]
+fn native_typing_traits_select_field_hints_in_isolation() {
+    let config = exact_macos::MacosAppConfig::defaults_for("Writing");
+    for tag in ["input", "textarea"] {
+        for attr in [
+            "-exact-smart-quotes=false",
+            "-exact-smart-dashes=false",
+            "-exact-text-replacement=false",
+            "spellcheck=false",
+            r#"autocorrect="off""#,
+        ] {
+            let plan = contract::compile(&format!(
+                "component App:\n  state draft = \"\"\n  view:\n    {tag} bind=draft aria-label=\"Draft\" {attr}\n"
+            )).unwrap();
+            let selected = exact_macos::select::select_for_plan(&plan, &config, true);
+            assert!(selected.native_hints, "{tag} {attr}");
+            assert_ne!(
+                exact_core_plan::native_tables::selection_for_native(&plan, false),
+                0
+            );
+        }
+    }
+}
+
+#[test]
+fn native_typing_traits_require_text_and_booleans() {
+    for node in [
+        "row -exact-smart-quotes=false",
+        r#"input type="checkbox" aria-label="Done" -exact-smart-dashes=true"#,
+        r#"textarea aria-label="Draft" -exact-text-replacement="off""#,
+    ] {
+        assert!(
+            contract::compile(&format!("component App:\n  view:\n    {node}\n")).is_err(),
+            "{node}"
+        );
+    }
+}
+
+#[test]
+fn markdown_editor_selects_only_editable_markdown_plans() {
+    let config = exact_macos::MacosAppConfig::defaults_for("Drafts");
+    for (view, expected) in [
+        (
+            r#"textarea bind=draft markup="markdown" aria-label="Body""#,
+            true,
+        ),
+        (
+            r#"textarea bind=draft markup=(styled ? "markdown" : "none") aria-label="Body""#,
+            true,
+        ),
+        (r#"textarea bind=draft aria-label="Body""#, false),
+        (
+            r#"textarea bind=draft markup="none" aria-label="Body""#,
+            false,
+        ),
+        (r#"text "A **reader**" markup="markdown""#, false),
+    ] {
+        let src = format!(
+            "component App:\n  state draft = \"\"\n  state styled = true\n  view:\n    {view}\n"
+        );
+        let plan = contract::compile(&src).unwrap();
+        let selected = exact_macos::select::select_for_plan(&plan, &config, true);
+        let (header, links) = exact_macos::links::emit_links(&selected);
+        assert_eq!(header.contains("exact_mac_markdown("), expected, "{view}");
+        assert_eq!(
+            links.contains("class MacMarkdownEditor"),
+            expected,
+            "{view}"
+        );
+        assert_eq!(links.contains("class MacMarkdownArea:"), expected, "{view}");
+        assert_eq!(links.contains("class MacInlineImage:"), expected, "{view}");
+        if expected {
+            assert!(selected.native_hints && !selected.no_std);
+            assert!(links.contains(r#"["http", "https", "mailto", "tel"].contains(scheme)"#));
+            assert_ne!(
+                exact_core_plan::native_tables::selection_for_native(&plan, false),
+                0
+            );
+        }
+    }
+}
+
+#[test]
+fn window_focus_link_requires_a_page_with_the_field() {
+    let config = exact_macos::MacosAppConfig::defaults_for("Window");
+    for (field, expected) in [("hasFocus", true), ("onLine", false)] {
+        let source = r#"
+type Page = { FIELD: bool }
+component App:
+  resource page = exactPage() as shape Page
+  view:
+    text(page.FIELD ? "Yes" : "No")
+"#
+        .replace("FIELD", field);
+        let plan = contract::compile(&source).unwrap();
+        let selected = exact_macos::select::select_for_plan(&plan, &config, true);
+        let (header, links) = exact_macos::links::emit_links(&selected);
+        assert_eq!(header.contains("exact_mac_window_focus("), expected);
+        assert_eq!(links.contains("exact_mac_window_focus("), expected);
+    }
+}
+
+#[test]
+fn glass_link_covers_each_native_button_style_and_leaves_plain_boxes_alone() {
+    let config = exact_macos::MacosAppConfig::defaults_for("Glass");
+    let emit = |source: &str| {
+        let plan = contract::compile(source).unwrap();
+        let selected = exact_macos::select::select_for_plan(&plan, &config, true);
+        exact_macos::links::emit_links(&selected).1
+    };
+    let plain = emit(
+        "component App:\n  view:\n    column backgroundMaterial=\"none\":\n      text \"Title\"\n",
+    );
+    assert!(!plain.contains("NSGlassEffectView"));
+    assert!(!plain.contains("NSGlassEffectContainerView"));
+    let dialog = r#"component App:
+  action show:
+    showModal("sheet")
+  view:
+    column:
+      button press=show:
+        text "New"
+      dialog id="sheet" width=320 height=180 aria-label="New" backgroundMaterial="glass":
+        input aria-label="Title"
+        button commandfor="sheet" command="close":
+          text "Cancel"
+"#;
+    let panel = "class MacGlassPanel: NSPanel";
+    assert!(emit(dialog).contains(panel));
+    assert!(!emit(&dialog.replace(r#" backgroundMaterial="glass""#, "")).contains(panel));
+    for (name, clear, prominent) in [
+        ("glass", false, false),
+        ("clear-glass", true, false),
+        ("prominent-glass", false, true),
+        ("prominent-clear-glass", true, true),
+    ] {
+        let source = format!(
+            r#"component App:
+  state show = false
+  action toggle:
+    show = !show
+  view:
+    button press=toggle buttonStyle="{name}":
+      text "Open"
+"#
+        );
+        let links = emit(&source);
+        assert!(!links.contains(panel));
+        let buttons = links.split_once("switch row.button_style").expect(name).1;
+        let ordinal = exact_schema::BUTTON_STYLES
+            .iter()
+            .position(|s| *s == name)
+            .unwrap()
+            + 1;
+        assert!(
+            buttons.contains(&format!(
+                "case {ordinal}: return .glass(clear: {clear}, prominent: {prominent})"
+            )),
+            "{name}"
+        );
+    }
 }

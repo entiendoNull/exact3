@@ -376,10 +376,9 @@ impl<const DATA: bool, const SELECT: u32> Session<DATA, SELECT> {
             }
         } else if step.abs() < 1.0 {
             match old.port {
-                // Opening a pane shortens the viewport without moving the list. Retain
-                // the settled band [offset - H, offset + 2H] while H stays within 25%
-                // of the live height. Only overscan changes. Anchors and the quiet
-                // interval always use the actual port. A further shrink resets the band.
+                // A stationary pane can hide a quarter of the list. Keep the settled
+                // band [offset - H, offset + 2H] up to four live viewport heights.
+                // Anchors and the quiet interval always use the actual port.
                 Some((h, w, font))
                     if step == 0.
                         && !next.jump_compact
@@ -394,7 +393,7 @@ impl<const DATA: bool, const SELECT: u32> Session<DATA, SELECT> {
                     let [above, below] = old.lead_mult;
                     // A fling only extended one edge. Keep the symmetric part.
                     let retained = h * above.min((1. + below) / 2.);
-                    if retained > height && retained <= height * 1.25 {
+                    if retained > height && 3. * retained <= 4. * height {
                         let lead = retained / height;
                         [lead, 2. * lead - 1.]
                     } else {

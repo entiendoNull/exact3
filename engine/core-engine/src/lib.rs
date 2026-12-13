@@ -1089,21 +1089,7 @@ where
         #[cfg(not(exact_native))]
         {
             let next = self.delta(true)?;
-            let revision = next.as_ref().map(|r| r.header.revision);
-            let session = self.session.as_mut().expect("a booted session");
-            session
-                .taken(&mut self.view.status, revision)
-                .map_err(|e| format!("freeze published core epoch: {e:?}"))?;
-            if ROUTES {
-                self.view.covered.forget();
-            }
-            // The delta frozen above released its records. Only a plan that mounts rows
-            // after boot publishes a revision of many: its product gives back here, in a
-            // take whose work is the revision's size, what that revision grew their pools
-            // to, and acknowledging stays constant work.
-            if EDITS && revision.is_some() {
-                session.release_records();
-            }
+            self.freeze_revision(next.as_ref())?;
             Ok(next)
         }
     }

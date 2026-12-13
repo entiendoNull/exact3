@@ -1,6 +1,6 @@
 import AppKit
 
-/// A plain, single-selection tab row owns one focus stop. Its scene buttons
+/// A plain, single-selection tab or radio row owns one focus stop. Its scene buttons
 /// remain the action targets and take over again if the row changes shape.
 final class MacTabStrip: NSSegmentedControl {
   private var buttons: [SceneControlView] = []
@@ -18,10 +18,10 @@ final class MacTabStrip: NSSegmentedControl {
   static func sync(_ host: SessionView, _ snapshot: Snapshot, _ ids: [UInt32]) {
     var groups = Set<UInt32>()
     for id in ids {
-      if snapshot.role(id) == .tablist || inGroup(host.views[id]) != nil {
+      if macTabContainer(snapshot, id) || inGroup(host.views[id]) != nil {
         groups.insert(id)
       }
-      if let parent = UInt32(exactly: snapshot.parent(id)), snapshot.role(parent) == .tablist {
+      if let parent = UInt32(exactly: snapshot.parent(id)), macTabContainer(snapshot, parent) {
         groups.insert(parent)
       }
     }
@@ -59,9 +59,12 @@ final class MacTabStrip: NSSegmentedControl {
     -> ([SceneControlView], Int)?
   {
     let id = group.nodeId
-    guard snapshot.role(id) == .tablist, !group.hasAuthoredPaint, !group.isPressable,
+    guard macTabContainer(snapshot, id), !group.hasAuthoredPaint, !group.isPressable,
       !group.pointerEventsNone
     else { return nil }
+    let radio = snapshot.role(id) == .radiogroup
+    let itemRole: SceneRole = radio ? .radio : .tab
+    let mask = radio ? macCheckedMask : macSelectedMask
     let children = snapshot.children(id)
     guard children.count >= 2 else { return nil }
     var tabs: [SceneControlView] = []
@@ -69,7 +72,7 @@ final class MacTabStrip: NSSegmentedControl {
     for child in children {
       guard let button = host.views[child] as? SceneControlView, button.superview === group,
         button.isPressable, !button.hasAuthoredPaint, !button.pointerEventsNone,
-        !button.listensKey, !button.listensHover, snapshot.role(child) == .tab,
+        !button.listensKey, !button.listensHover, snapshot.role(child) == itemRole,
         !snapshot.isAccessibilityHidden(child),
         button.frame.width > 0, button.frame.height > 0,
         let node = snapshot.node(child), node.kind == SceneKind.button.rawValue,
@@ -86,7 +89,7 @@ final class MacTabStrip: NSSegmentedControl {
       {
         return nil
       }
-      if authored.state & macSelectedMask != 0 {
+      if authored.state & mask != 0 {
         guard selected == nil else { return nil }
         selected = tabs.count
       }

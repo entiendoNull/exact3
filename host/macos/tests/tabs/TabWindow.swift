@@ -9,6 +9,23 @@ extension ExactMacAppDelegate {
       let id = scene.order.first { scene.name($0) == title && host.views[$0] is SceneControlView }!
       return host.views[id] as! SceneControlView
     }
+    func progress(_ title: String, _ role: NSAccessibility.Role) -> SceneProgressView {
+      guard let id = scene.order.first(where: { scene.name($0) == title }),
+        let view = host.views[id] as? SceneProgressView,
+        view.isAccessibilityElement(), view.accessibilityRole() == role,
+        view.accessibilityLabel() == title,
+        !view.subviews.contains(where: { $0.isAccessibilityElement() })
+      else { fatalError("expected one accessible progress indicator for \(title)") }
+      return view
+    }
+    let spinner = progress("Loading reviews", .busyIndicator)
+    precondition(spinner.accessibilityValue() == nil)
+    let upload = progress("Upload", .progressIndicator)
+    precondition(upload.accessibilityMinValue() as? Double == 0)
+    precondition(upload.accessibilityMaxValue() as? Double == 1)
+    precondition(upload.accessibilityValue() as? Double == 0.4)
+    precondition(choice("Upload more").accessibilityPerformPress())
+    precondition(progress("Upload", .progressIndicator).accessibilityValue() as? Double == 0.8)
     let all = choice("All")
     let open = choice("Open")
     let sort = choice("Sort by price")
@@ -19,7 +36,16 @@ extension ExactMacAppDelegate {
     }
     checkChoice(all, true)
     checkChoice(open, false)
-    precondition(open.accessibilityPerformPress())
+    guard let group = all.superview,
+      let filter = group.subviews.compactMap({ $0 as? NSSegmentedControl }).first,
+      filter.accessibilityLabel() == "Filter", filter.segmentCount == 2,
+      filter.selectedSegment == 0,
+      filter.label(forSegment: 0) == "All", filter.label(forSegment: 1) == "Open",
+      all.isHidden, open.isHidden
+    else { fatalError("expected a native Filter radio group") }
+    filter.selectedSegment = 1
+    precondition(filter.sendAction(filter.action, to: filter.target))
+    precondition(filter.selectedSegment == 1 && filter.superview === group)
     checkChoice(all, false)
     checkChoice(open, true)
     precondition(sort.accessibilityPerformPress())
@@ -27,19 +53,21 @@ extension ExactMacAppDelegate {
     precondition(choice("Reload").accessibilityValue() == nil)
     let bar = scene.order.first { scene.role($0) == .tablist }!
     let ids = scene.children(bar)
+    let sections = host.views[bar]!
     func segments(in view: NSView) -> [NSSegmentedControl] {
       if let control = view as? NSSegmentedControl { return [control] }
       return view.subviews.flatMap { segments(in: $0) }
     }
     let found = segments(in: host)
-    guard found.count == 1, let control = found.first, control.segmentCount == 3 else {
+    guard found.count == 2, let control = found.first, control.segmentCount == 3 else {
       fatalError("expected one native segmented control for Sections")
     }
     precondition((0..<3).map { control.label(forSegment: $0) } == ["Details", "Reviews", "Stock"])
     precondition(control.selectedSegment == 0 && control.accessibilityLabel() == "Sections")
     precondition(window.makeFirstResponder(control))
     host.rebuildKeyViewLoopIfNeeded()
-    precondition(host.nextKeyView === control && control.nextKeyView !== control)
+    precondition(
+      host.nextKeyView === control && control.nextKeyView === filter && filter.nextKeyView === sort)
     control.selectedSegment = 1
     precondition(control.sendAction(control.action, to: control.target))
     precondition(
@@ -54,11 +82,25 @@ extension ExactMacAppDelegate {
       let hit = host.hitTest(point), hit === control || hit.isDescendant(of: control)
     else { fatalError("unhittable tab strip: \(String(describing:host.hitTest(point))), \(frame)") }
     host.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+    // When the group wraps, the standalone radios must reappear with their selection intact.
+    let openFrame = open.frame
+    open.frame.origin.y += 4
+    syncMacTabs(host, scene, [open.nodeId])
+    precondition(filter.superview == nil && !all.isHidden && !open.isHidden)
+    precondition(all.accessibilityPerformPress())
+    checkChoice(all, true)
+    precondition(open.accessibilityPerformPress())
+    checkChoice(open, true)
     // AppKit can defer updates for a window that was never ordered front.
     for button in [all, open, sort, choice("Reload")] { button.updateLayer() }
     guard open.layer?.borderWidth == 2, all.layer?.borderWidth == 1,
       sort.layer?.borderWidth == 2, choice("Reload").layer?.borderWidth == 1
     else { fatalError("selection did not follow the active controls") }
+    open.frame = openFrame
+    syncMacTabs(host, scene, [open.nodeId])
+    let filters = segments(in: group)
+    precondition(filters.count == 1 && filters[0].selectedSegment == 1)
+    precondition(all.isHidden && open.isHidden)
     let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
     host.cacheDisplay(in: host.bounds, to: bitmap)
     try! bitmap.representation(using: .png, properties: [:])!.write(
@@ -98,14 +140,14 @@ extension ExactMacAppDelegate {
     let original = host.views[ids[0]]!.frame
     host.views[ids[0]]!.frame.origin.y += 8
     syncMacTabs(host, scene, [ids[0]])
-    precondition(segments(in: host).isEmpty && ids.allSatisfy { !host.views[$0]!.isHidden })
+    precondition(segments(in: sections).isEmpty && ids.allSatisfy { !host.views[$0]!.isHidden })
     host.views[ids[0]]!.frame = original
     syncMacTabs(host, scene, [ids[0]])
-    precondition(segments(in: host).first?.selectedSegment == 2)
+    precondition(segments(in: sections).first?.selectedSegment == 2)
     let rejected = host.views[ids[1]] as! SceneControlView
     rejected.isDisabled = true
     syncMacTabs(host, scene, [ids[1]])
-    let replacement = segments(in: host)[0]
+    let replacement = segments(in: sections)[0]
     precondition(!replacement.isEnabled(forSegment: 1))
     replacement.selectedSegment = 1
     precondition(replacement.sendAction(replacement.action, to: replacement.target))
