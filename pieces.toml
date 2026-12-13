@@ -201,6 +201,7 @@ grow = [
   [167, "Locate the first authored source that explains a refused early control recording."],
   [103, "Resolve native selection and scrollbar colors per Forma tuple from the existing part-paint carrier."],
   [210, "Keep explicitly versioned web settings across publications and validate each legacy value separately."],
+  [4, "Resolve explicitly local sources against the serving origin and exercise typed reads and writes on two ports."],
 ]
 
 [[piece]]
@@ -792,6 +793,7 @@ grow = [
   [49, "Resolve the controlled result root inside its visit and admit its owner samples (LLP 1263.002 D1)."],
   [3, "Defer command-only drains during a pending acknowledgement (LLP 1250.001 D3 and LLP 1258.001 D3)."],
   [49, "Resolve a worker reader grant and check the live message before applying its height (LLP 1250.001 D3 and LLP 1253.002)."],
+  [28, "Explain the unavailable serving origin before constructing a native HTTP request."],
 ]
 
 [[piece]]
@@ -1666,6 +1668,7 @@ interface = "data/seam/src/lib.rs"
 ceiling = 6600
 grow = [
   [48, "Reject path traversal/NUL in body_from_refusal, enforce strict RFC 4648 base64, reject duplicate top-level JSON keys, fail closed on invalid auth callback URLs, and parse whole grant sets."],
+  [6, "Report the missing serving origin when the data host resolves a declared request."],
 ]
 
 [[piece]]

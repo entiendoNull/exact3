@@ -574,7 +574,8 @@ pub(crate) fn graphql<'a>(plan: &'a Plan<'_>) -> impl Iterator<Item = &'a str> +
 /// Established scalar string/bool requests keep their delivered closure.
 pub(crate) fn carried(plan: &Plan, f: &exact_plan::FetchesRow) -> bool {
     let params: Vec<_> = plan.fetch_parts(f.params).map(|(n, _)| n).collect();
-    !f.headers.is_empty()
+    plan.str(f.origin) == exact_plan::Plan::SERVING_ORIGIN
+        || !f.headers.is_empty()
         || !plan.str(f.pointer).is_empty()
         || !matches!(plan.str(f.body), "" | "json")
         || (!plan.str(f.body).is_empty()
@@ -686,7 +687,7 @@ pub(crate) fn request(plan: &Plan, f: &exact_plan::FetchesRow) -> Checked<String
         source,
         method,
         url,
-        origin: _,
+        origin,
         params,
         headers,
         body,
@@ -771,10 +772,14 @@ pub(crate) fn request(plan: &Plan, f: &exact_plan::FetchesRow) -> Checked<String
     } else {
         body
     };
+    let mut url = template(plan.str(url), &names, true)?;
+    if plan.str(origin) == exact_plan::Plan::SERVING_ORIGIN {
+        // Resolve against the document origin even when markup supplies a different base URL.
+        url = format!("((path)=>{{const origin=globalThis.origin;if(!origin?.startsWith('https://')&&!origin?.startsWith('http://'))throw Error({});return new URL(origin+path).href}})({url})",quote(exact_plan::Plan::MISSING_SERVING_ORIGIN));
+    }
     Ok(format!(
-        "args=>({{method:{},url:{},body:{body},headers:$headers([{headers}])}})",
+        "args=>({{method:{},url:{url},body:{body},headers:$headers([{headers}])}})",
         quote(plan.str(method)),
-        template(plan.str(url), &names, true)?
     ))
 }
 

@@ -117,6 +117,82 @@ async function visit(html, run, answer) {
   }
 }
 
+for (const dev of [false, true]) {
+  test(`one publication uses its serving origin for typed reads and writes (dev=${dev})`, async () => {
+    const html = publish(`serving-origin-${dev}`, `type Reply = { at: number }
+source load(id: string) -> Reply:
+  origin serving
+  url "/api/look/{id}"
+source save(id: string) -> Reply:
+  origin serving
+  url "/api/look/{id}"
+  method "PUT"
+  body json
+component App:
+  resource row = load("a/b") as shape Reply else empty(at=0)
+  mutation saved as shape Reply
+  action store:
+    send saved = save("a/b")
+  view:
+    column:
+      text row.at.toString() testId="row"
+      text (match saved { case some(v) => v.at.toString(), case none => "idle" }) testId="saved"
+      text (match failure(saved) { case some(why) => why.code, case none => "" }) testId="failure"
+      button "Store" press=store
+`, dev);
+    const elsewhere = [];
+    const other = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request) {
+      elsewhere.push(new URL(request.url).pathname);
+      return Response.json({ at: 999 });
+    } });
+    const document = html.replace('<head>', `<head><base href="${other.url.href}">`);
+    const servers = [];
+    try {
+      for (const at of [1, 2]) {
+        const requests = [];
+        let reply = 'valid';
+        const server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
+          const path = new URL(request.url).pathname;
+          if (path === '/') return new Response(document, { headers: { 'Content-Type': 'text/html' } });
+          if (!path.startsWith('/api/')) return new Response(null, { status: 404 });
+          requests.push([request.method, path, request.headers.get('cookie'), await request.text()]);
+          if (reply === 'redirect') return Response.redirect(new URL('/redirect', other.url), 307);
+          return Response.json({ at: reply === 'invalid' ? 'wrong shape' : at });
+        } });
+        servers.push(server);
+        const page = await browser.newPage();
+        try {
+          await page.context().addCookies([{ name: 'session', value: 'local', url: server.url.href }]);
+          await page.goto(server.url.href);
+          const wait = (id, value) => page.waitForFunction(([id, value]) =>
+            window.document.querySelector('[data-testid="' + id + '"]')?.textContent === value, [id, value], { timeout: 4000 });
+          await wait('row', String(at));
+          const store = page.getByRole('button', { name: 'Store' });
+          await store.click();
+          await wait('saved', String(at));
+          expect(requests).toEqual([['GET', '/api/look/a%2Fb', null, ''], ['PUT', '/api/look/a%2Fb', null, '{"id":"a/b"}']]);
+          reply = 'invalid';
+          await store.click();
+          await wait('failure', 'shape');
+          reply = 'redirect';
+          await store.click();
+          await page.waitForFunction(() => {
+            const code = window.document.querySelector('[data-testid="failure"]')?.textContent;
+            return code && code !== 'shape';
+          }, undefined, { timeout: 4000 });
+          expect(requests.length).toBe(4);
+        } finally {
+          await page.context().close();
+        }
+      }
+      expect(elsewhere.filter(path => path === '/redirect' || path.startsWith('/api/'))).toEqual([]);
+    } finally {
+      for (const server of servers) server.stop(true);
+      other.stop(true);
+    }
+  }, 30000);
+}
+
 const read = (page, id) => page.getByTestId(id).textContent();
 
 for (const dev of [false,true]) {

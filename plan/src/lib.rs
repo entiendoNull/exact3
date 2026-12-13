@@ -1336,6 +1336,12 @@ impl Plan {
         Some((each.next()?, each.next()?))
     }
 
+    /// A serving-origin grant resolves only in the HTTP(S) document that owns the source.
+    pub const SERVING_ORIGIN: &'static str = "serving";
+
+    /// A host without a serving origin cannot dispatch a root-relative source.
+    pub const MISSING_SERVING_ORIGIN: &'static str = "This source needs a serving HTTP(S) origin. Serve the publication over HTTP(S) or declare an absolute source URL for this host.";
+
     /// The declared row of source `name`, when the runner answers it with
     /// one HTTP request (LLP 1162.001).
     pub fn fetch_named(&self, name: &str) -> Option<&FetchesRow> {
