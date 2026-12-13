@@ -102,12 +102,26 @@ pub(crate) fn emit(
     header: &mut String,
     swift: &mut String,
 ) {
-    if selected
+    let discard = selected
         .archive_plan
         .mac_store_sources
         .iter()
-        .any(|name| name == "discardDraft")
-    {
+        .any(|name| name == "discardDraft");
+    if (discard || selected.workspace) && selected.worker_engine {
+        header.push_str("bool exact_worker_draft_ready(void *);\n");
+        swift.push_str(
+            r#"@MainActor func macEditsSettled(_ host: SessionView) -> Bool {
+  guard let session = host.session else { return false }
+  return exact_worker_draft_ready(session)
+}
+"#,
+        );
+    } else if discard || selected.workspace {
+        swift.push_str(
+            "@inline(__always) func macEditsSettled(_ host: SessionView) -> Bool { true }\n",
+        );
+    }
+    if discard {
         header.push_str("bool exact_mac_calls_idle(void *);\nvoid exact_mac_calls_discard(void *, void *, void (*)(void *, bool), void (*)(void *));\n");
         swift.push_str(r#"private final class MacDiscardReply: @unchecked Sendable {
   let completion: @MainActor (Bool) -> Void
@@ -120,7 +134,8 @@ pub(crate) fn emit(
 }
 @MainActor func macDraftReady(_ host: SessionView) -> Bool {
   guard let worker = host.callsStorage as? MacCalls else { return false }
-  return !worker.reviewing && !macWorkspaceComposing(host) && exact_mac_calls_idle(worker.raw)
+  return !worker.reviewing && !macWorkspaceComposing(host) && macEditsSettled(host)
+    && exact_mac_calls_idle(worker.raw)
 }
 @MainActor func pauseMacDraft(_ host: SessionView, _ paused: Bool) {
   (host.callsStorage as? MacCalls)?.reviewing = paused
@@ -139,8 +154,10 @@ pub(crate) fn emit(
 }
 "#);
     } else {
-        swift.push_str(r#"@inline(__always) func macDraftReady(_ host: SessionView) -> Bool { true }
-@inline(__always) func pauseMacDraft(_ host: SessionView, _ paused: Bool) {}
+        if selected.workspace {
+            swift.push_str("@MainActor func macDraftReady(_ host: SessionView) -> Bool { macEditsSettled(host) && !macWorkspaceComposing(host) }\n");
+        }
+        swift.push_str(r#"@inline(__always) func pauseMacDraft(_ host: SessionView, _ paused: Bool) {}
 @MainActor func discardMacDraft(_ host: SessionView, _ completion: @escaping @MainActor (Bool) -> Void) { completion(true) }
 "#);
     }

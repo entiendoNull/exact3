@@ -1245,6 +1245,28 @@ fn fieldbook_uses_real_appkit_editing_and_restores_the_workspace() {
     }
 }
 
+#[test]
+#[ignore = "exercises the same editing and close behavior with the direct session"]
+fn fieldbook_workspace_on_main() {
+    let ws = workspace_root();
+    let app = ws.join("apps/fieldbook");
+    let direct = tempfile::tempdir().unwrap();
+    for name in ["app.contract", "app.ts", "writing.ts", "store.rs"] {
+        fs::copy(app.join(name), direct.path().join(name)).unwrap();
+    }
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(app.join("app.json")).unwrap()).unwrap();
+    manifest["host"]["macos"]["workerEngine"] = false.into();
+    fs::write(direct.path().join("app.json"), manifest.to_string()).unwrap();
+    exercise_window(
+        direct.path(),
+        &ws.join("target/macos-fieldbook-direct"),
+        "Fieldbook",
+        include_str!("FieldbookWindow.swift"),
+        false,
+    );
+}
+
 fn exercise_window(
     app: &Path,
     out: &Path,
@@ -1351,8 +1373,11 @@ fn build_window_fixture(
         compile.arg(host.join(format!("{source}.swift")));
     }
     let menus = selected.dialogs || selected.menus || selected.shortcuts || selected.context_menus;
-    let chrome =
-        selected.nav_chrome || selected.material || selected.multi_window || selected.router;
+    let chrome = selected.nav_chrome
+        || selected.material
+        || selected.multi_window
+        || selected.router
+        || selected.workspace;
     for (enabled, file) in [
         (
             selected.workspace || selected.field || menus || chrome,
@@ -1434,13 +1459,11 @@ fn run_window(home: &tempfile::TempDir, name: &str, argument: Option<&str>) {
         .env("TMPDIR", &root)
         .output()
         .unwrap();
-    if !result.status.success() {
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    if !result.status.success() || (name == "Fieldbook" && stderr.contains("exact-macos refusal:"))
+    {
         let report = fs::read_to_string(root.join("report.json")).unwrap_or_default();
-        panic!(
-            "{name} window {}: {}\n{report}",
-            result.status,
-            String::from_utf8_lossy(&result.stderr)
-        );
+        panic!("{name} window {}: {stderr}\n{report}", result.status);
     }
 }
 

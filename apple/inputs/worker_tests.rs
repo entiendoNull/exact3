@@ -342,7 +342,23 @@ fn worker_delivers_press_and_text_inputs_with_shown_identity() {
             &mut text_queued,
         ));
         assert!(text_queued);
+        assert!(!exact_worker_draft_ready(session));
+        assert!(!exact_worker_field_settled(
+            session,
+            field.node,
+            field.generation
+        ));
+        assert!(exact_worker_field_settled(
+            session,
+            field.node,
+            field.generation + 1
+        ));
         let rev3 = wait_revision(session, &wake);
+        assert!(exact_worker_field_settled(
+            session,
+            field.node,
+            field.generation
+        ));
         assert!(
             revision_texts(&rev3).iter().any(|t| t == "q:hello"),
             "text edit must update state, got {:?}",

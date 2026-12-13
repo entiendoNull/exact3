@@ -294,33 +294,6 @@ impl WorkerCore {
     }
 }
 
-fn parse_fixture_rows(text: &str) -> Result<Vec<exact_loader::faults::Row>, String> {
-    use exact_loader::faults::{Action, Row};
-    let rows: Vec<serde_json::Value> = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    let field = |v: &serde_json::Value, key: &str| {
-        v[key]
-            .as_str()
-            .map(String::from)
-            .ok_or_else(|| format!("fixture needs {key}"))
-    };
-    rows.iter()
-        .map(|v| {
-            Ok(Row {
-                prefix: field(v, "prefix")?,
-                method: Some(field(v, "method")?),
-                action: Action::Answer(Reply::Response {
-                    status: 200,
-                    headers: vec![],
-                    body: field(v, "body")?.into_bytes(),
-                }),
-                after: 0,
-                park: false,
-                times: None,
-            })
-        })
-        .collect()
-}
-
 impl Engine for WorkerCore {
     type Capability = WorkerCapability;
 
@@ -521,6 +494,8 @@ pub struct WorkerSession {
     cancelled_queue: VecDeque<Ticket>,
     pending_replies: VecDeque<(WorkerCapability, Reply)>,
     wait_next_take_ms: u64,
+    #[cfg(any(exact_host_appkit, test))]
+    edits: BTreeMap<u32, (u32, u64)>,
     last_scroll_offset: BTreeMap<u32, f64>,
     viewport_height: f64,
 }
@@ -549,6 +524,8 @@ impl WorkerSession {
             cancelled_queue: VecDeque::new(),
             pending_replies: VecDeque::new(),
             wait_next_take_ms: 0,
+            #[cfg(any(exact_host_appkit, test))]
+            edits: BTreeMap::new(),
             last_scroll_offset: BTreeMap::new(),
             viewport_height: 844.0,
         }
@@ -691,6 +668,8 @@ impl WorkerSession {
                 cancelled_queue: VecDeque::new(),
                 pending_replies: VecDeque::new(),
                 wait_next_take_ms: 0,
+                #[cfg(any(exact_host_appkit, test))]
+                edits: BTreeMap::new(),
                 last_scroll_offset: BTreeMap::new(),
                 viewport_height,
             },
@@ -784,6 +763,9 @@ impl WorkerSession {
                     | Verdict::Dropped
                     | Verdict::StaleGeneration
                     | Verdict::OwnerGone => {}
+                    // A newer edit may supersede a pending app reply.
+                    #[cfg(exact_mac_calls)]
+                    Verdict::Cancelled => {}
                     v => {
                         self.error = format!("worker turn {v:?}");
                     }
@@ -803,6 +785,8 @@ impl WorkerSession {
             Ok(rev) => {
                 #[cfg(any(exact_host_appkit, test))]
                 if rev.is_some() {
+                    self.edits
+                        .retain(|_, (_, sequence)| *sequence > published.revision_through);
                     self.meta.0.lock().unwrap().appkit.take();
                 }
                 rev
@@ -1336,6 +1320,8 @@ impl WorkerSession {
         let Some(worker) = &self.worker else {
             return false;
         };
+        #[cfg(any(exact_host_appkit, test))]
+        let editing = matches!(input, Event::Text { .. });
         let event = Event::Shown {
             revision: target.revision,
             generation: target.generation,
@@ -1344,7 +1330,12 @@ impl WorkerSession {
         let mut identities = self.pending_shown.lock().unwrap();
         identities.push_back(identity);
         match worker.post_reserving_slot(event) {
-            Ok(_) => {
+            Ok(_sequence) => {
+                #[cfg(any(exact_host_appkit, test))]
+                if editing {
+                    self.edits
+                        .insert(target.node, (target.generation, _sequence));
+                }
                 if let Some(q) = queued.as_mut() {
                     *q = true
                 }

@@ -520,7 +520,12 @@ fn build_compiled(
         swift_sources.push(swift_dir.join("BoxShadow.swift"));
         swift_sources.push(work_dir.join("ShadowWire.swift"));
     }
-    if selected.nav_chrome || selected.material || selected.router || selected.multi_window {
+    if selected.nav_chrome
+        || selected.material
+        || selected.router
+        || selected.multi_window
+        || selected.workspace
+    {
         swift_sources.push(swift_dir.join("Chrome.swift"));
     }
     if selected.field {

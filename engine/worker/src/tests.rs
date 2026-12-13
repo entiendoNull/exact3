@@ -189,6 +189,28 @@ fn harness(capacity: usize, slow: bool, seed: Seed) -> Harness {
 }
 
 #[test]
+fn pending_input_and_unread_revisions_hold_close_review() {
+    let h = harness(4, true, Seed::None);
+    barrier(&h.worker);
+    assert!(h.worker.is_settled());
+    h.sibling.send(Revision::default()).unwrap();
+    let first = h.worker.post(Event::Press { node: 1 }).unwrap();
+    h.entered.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(!h.worker.is_settled());
+    h.release.send(()).unwrap();
+    h.wakes.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(!h.worker.is_settled());
+    h.sibling.send(Revision::default()).unwrap();
+    let second = h.worker.post(Event::Press { node: 2 }).unwrap();
+    barrier(&h.worker);
+    assert_eq!(h.worker.drain().revision_through, first);
+    assert!(!h.worker.is_settled());
+    h.wakes.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert_eq!(h.worker.drain().revision_through, second);
+    assert!(h.worker.is_settled());
+}
+
+#[test]
 fn sibling_wakes_an_idle_owner_without_overwriting_an_unread_frame() {
     let h = harness(1, false, Seed::None);
     for value in [1, 2] {

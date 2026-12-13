@@ -487,8 +487,11 @@ fn emit_multi_window_and_host_command_links(
     header: &mut String,
     swift: &mut String,
 ) {
-    let has_registry =
-        selected.nav_chrome || selected.material || selected.router || selected.multi_window;
+    let has_registry = selected.nav_chrome
+        || selected.material
+        || selected.router
+        || selected.multi_window
+        || selected.workspace;
     if has_registry {
         swift.push_str(
             r#"func registerAppWindow(_ app: ExactMacAppDelegate, _ win: ExactWindow, sessionId: UInt64 = 1) {

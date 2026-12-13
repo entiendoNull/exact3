@@ -677,6 +677,39 @@ pub unsafe extern "C" fn exact_worker_identifiers(
     )
 }
 
+/// Older frames must not replace newer native text or reset its undo history.
+/// # Safety
+/// The main thread owns the live session.
+#[no_mangle]
+pub unsafe extern "C" fn exact_worker_field_settled(
+    raw: *mut c_void,
+    node: u32,
+    generation: u32,
+) -> bool {
+    let s = &*raw.cast::<WorkerSession>();
+    !matches!(s.edits.get(&node), Some(&(g, _)) if g == generation)
+}
+
+/// The store can be idle while an edit is still turning into a checkpoint.
+/// # Safety
+/// The main thread owns the live session.
+#[no_mangle]
+pub unsafe extern "C" fn exact_worker_draft_ready(raw: *mut c_void) -> bool {
+    let s = &*raw.cast::<WorkerSession>();
+    if !s.error.is_empty()
+        || !s.pending_replies.is_empty()
+        || !s.worker.as_ref().is_some_and(|worker| worker.is_settled())
+    {
+        return false;
+    }
+    let meta = s.meta.0.lock().unwrap();
+    #[cfg(exact_mac_calls)]
+    if !meta.appkit.calls.is_empty() {
+        return false;
+    }
+    !meta.closed && meta.error.is_none() && meta.appkit.pending.is_none()
+}
+
 /// # Safety
 /// The session and application worker are live and belong to this window.
 #[cfg(exact_mac_calls)]
