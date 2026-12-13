@@ -90,7 +90,10 @@ component Mail:
       row(height=42, gap=18, align-items="center", padding="0 12px"):
         button(press=switchBox):
           text(box == 0 ? "Inbox" : "Updates")
-        button(press=openPalette, aria-keyshortcuts="Meta+K", aria-label="Commands"):
+        button(
+          press=openPalette, aria-keyshortcuts="Meta+K", aria-label="Commands", testId="commands",
+          buttonStyle=(mode == "palette" ? "prominent-clear-glass" : "bordered")
+        ):
           text("Commands")
         text(`Thread ${active}`, testId="cursor")
         text(`${visible.length} loaded`, testId="count")
@@ -98,7 +101,10 @@ component Mail:
         text(`${done.length} done`, testId="done")
         text(mode, testId="mode")
       if mode == "palette" || mode == "search":
-        row(height=44, gap=12, align-items="center"):
+        row(
+          height=44, gap=12, align-items="center", border-radius=14, testId="command-bar",
+          backgroundMaterial=(mode == "palette" ? "glass" : "sidebar"), glassInteractive=false
+        ):
           input(bind=query, placeholder="Filter", aria-label="Filter", testId="query", width="17.5rem")
           if mode == "palette":
             for cmd in ["Archive", "Compose", "Move", "Search", "Undo"] key=cmd:

@@ -1924,6 +1924,8 @@ grow = [
   [281, "Style committed Markdown source in TextKit and apply formatting commands through native undo (LLP 1253.000 D5)."],
   [333, "Keep inline images in the native editor and preserve Markdown through drops, saves and rich clipboard transfers (LLP 1253.000 D6)."],
   [46, "Select and publish window activation for controls bound to page focus (LLP 1253.000 D3)."],
+  [105, "Mount native glass and blur from the material table and route grouped children through AppKit (LLP 1253.000 D7)."],
+  [17, "Select and mount native segments for radio groups independently from tab rows (LLP 1258.001 D1)."],
 ]
 
 [[piece]]

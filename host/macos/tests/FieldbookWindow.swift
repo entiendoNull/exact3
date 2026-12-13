@@ -15,6 +15,63 @@ extension ExactMacAppDelegate {
       guard let id = find(name) else { preconditionFailure("missing \(name)") }
       precondition(host.performAccessiblePress(id))
     }
+    func descendant<T: NSView>(_ type: T.Type, _ view: NSView) -> T? {
+      if let child = view as? T { return child }
+      for sub in view.subviews {
+        if let found = descendant(type, sub) { return found }
+      }
+      return nil
+    }
+    @discardableResult func checkGlass(_ clear: Bool) -> NSView {
+      window.layoutIfNeeded()
+      let toolbar = host.views[find("note-actions")!]!
+      let preview = host.views[find("preview-btn")!]!
+      if #available(macOS 26.0, *) {
+        guard let group = descendant(NSGlassEffectContainerView.self, toolbar),
+          group.spacing == 5, let content = group.contentView,
+          preview.isDescendant(of: content),
+          let glass = descendant(NSGlassEffectView.self, preview)
+        else { fatalError("Missing native glass group or preview") }
+        precondition(glass.frame.size == preview.bounds.size && glass.frame.height == 28)
+        precondition(glass.style == (clear ? .clear : .regular))
+        precondition(glass.cornerRadius == 14 && glass.tintColor == nil)
+        #if compiler(>=6.4)
+          if #available(macOS 27.0, *) { precondition(glass.effectIsInteractive) }
+        #endif
+        let delete = host.views[find("delete-btn")!]!
+        let tint = descendant(NSGlassEffectView.self, delete)?.tintColor
+        let expected: UInt32 = macViewIsDark(delete) ? 0x5A1F_2280 : 0xFCE8_E680
+        precondition(tint == packedNSColor(expected), "wrong glass tint")
+        return glass
+      }
+      return descendant(NSVisualEffectView.self, preview)!
+    }
+
+    func folders() -> NSSegmentedControl {
+      guard let node = find("note-folder"), let view = host.views[node],
+        let strip = descendant(NSSegmentedControl.self, view),
+        strip.accessibilityLabel() == "Note folder", strip.segmentCount == 4,
+        (0..<4).map({ strip.label(forSegment: $0) }) == ["Inbox", "Work", "Ideas", "Journal"]
+      else { fatalError("missing folder picker") }
+      return strip
+    }
+    func clickPreview() {
+      guard let button = host.views[find("preview-btn")!] as? SceneControlView else {
+        fatalError("missing preview button")
+      }
+      let pt = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+      guard let target = host.hitTest(host.superview?.convert(pt, from: nil) ?? pt),
+        target === button
+      else { fatalError("glass blocked the preview button") }
+      func mouse(_ type: NSEvent.EventType) -> NSEvent {
+        NSEvent.mouseEvent(
+          with: type, location: pt, modifierFlags: [],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+          context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+      }
+      target.mouseDown(with: mouse(.leftMouseDown))
+      target.mouseUp(with: mouse(.leftMouseUp))
+    }
     func capture(_ name: String) {
       window.layoutIfNeeded()
       let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
@@ -48,6 +105,19 @@ extension ExactMacAppDelegate {
       RunLoop.main.run(until: Date().addingTimeInterval(0.5))
     }
     capture("note")
+    checkGlass(false)
+    let picker = folders()
+    precondition(picker.selectedSegment == 0)
+    guard let timer = descendant(NSSegmentedControl.self, host.views[find("timer-duration")!]!),
+      timer.accessibilityLabel() == "Timer duration", timer.segmentCount == 3,
+      timer.selectedSegment == 0, timer !== picker
+    else { fatalError("missing timer duration control") }
+    for (selection, display) in [(1, "05:00"), (2, "15:00"), (0, "25:00")] {
+      timer.selectedSegment = selection
+      precondition(timer.sendAction(timer.action, to: timer.target))
+      precondition(host.snapshot?.text(find("timer-display")!) == display)
+      precondition(timer.selectedSegment == selection && picker.selectedSegment == 0)
+    }
     for name in ["sidebar-size", "list-size"] {
       let range = host.views[find(name)!] as! SceneRangeView
       precondition(range.isHidden, "binding-only slider visible")
@@ -424,6 +494,9 @@ extension ExactMacAppDelegate {
     host.appearance = window.appearance
     host.refreshAllAppearances()
     capture("dark")
+    checkGlass(false)
+    precondition(folders() === picker && picker.frame.width <= picker.superview!.bounds.width)
+    precondition(timer.frame.width <= timer.superview!.bounds.width && timer.frame.width > 0)
     checkPicture(editor)
     let ink =
       editor.textStorage!.attribute(.foregroundColor, at: 2, effectiveRange: nil) as! NSColor
@@ -446,6 +519,27 @@ extension ExactMacAppDelegate {
       precondition(condition(), "worker never settled at \(line)")
     }
     until { macDraftReady(host) && !window.isDocumentEdited }
+    precondition(window.makeFirstResponder(picker))
+    precondition(picker.sendAction(picker.action, to: picker.target))
+    precondition(!window.isDocumentEdited, "choosing the current folder dirtied the note")
+    let nextFolder = NSEvent.keyEvent(
+      with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad],
+      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+      context: nil,
+      characters: "\u{f703}", charactersIgnoringModifiers: "\u{f703}", isARepeat: false,
+      keyCode: 124)!
+    picker.keyDown(with: nextFolder)
+    until { picker.selectedSegment == 1 && window.isDocumentEdited }
+    precondition(host.activeFocusedMacNodeId() == find("assign-folder-work"))
+    precondition(host.views[find("assign-folder-work")!]!.isAccessibilitySelected())
+    picker.selectedSegment = 2
+    precondition(picker.sendAction(picker.action, to: picker.target))
+    until { host.views[find("assign-folder-ideas")!]!.isAccessibilitySelected() }
+    precondition(picker.selectedSegment == 2 && folders() === picker)
+    precondition(host.performKeyEquivalent(with: key("s", 1)))
+    until { macDraftReady(host) && !window.isDocumentEdited }
+    precondition(host.snapshot?.text(find("status-note")!) == "Ideas")
+    print("Folder selection followed the keyboard, action and save")
     let initial = workspace.tableWork
     host.deliverFieldText(nodeId: find("editor-title")!, value: "Cove at sunrise")
     let liveSave = saveCommands()[0]
@@ -476,21 +570,26 @@ extension ExactMacAppDelegate {
       host.snapshot?.text(returned) == annotated && reopened.textArea.string == compact
         && attachment(reopened.textArea) != nil,
       "lost Markdown on return")
+    precondition(folders().selectedSegment == 2, "lost folder on return to the note")
     let after = workspace.tableWork
     precondition(
       after.selections > before.selections && restored.selectedRow == other, "stale selection")
     precondition(
       after.reloads == before.reloads && after.pageReads == before.pageReads
         && after.rowReads == before.rowReads, "selection rebuilt the note list")
-    press("preview-btn")
+    let regular = checkGlass(false)
+    clickPreview()
     until { find("markdown-preview") != nil }
     let preview = (host.views[find("markdown-preview")!] as! SceneTextAreaScroll).textArea
     precondition(
       !preview.isEditable && preview.editSource == annotated && attachment(preview) != nil)
     RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     checkPicture(preview)
-    press("preview-btn")
+    precondition(checkGlass(true) === regular)
+    clickPreview()
     until { find("editor-body") != nil }
+    precondition(checkGlass(false) === regular)
+    print("Native toolbar glass passed")
     // Exercise the destructive acknowledgement with an isolated, real recovery file.
     until { macDraftReady(host) }
     host.deliverFieldText(nodeId: find("editor-body")!, value: "A draft to discard")

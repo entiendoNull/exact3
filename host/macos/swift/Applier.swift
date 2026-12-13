@@ -221,7 +221,8 @@ extension SessionView {
     // Keyed siblings can trade places without changing their frames, superview or z-index.
     for id in reorderedParents {
       let parent =
-        views[id].map { macScrollDocumentContainer($0) ?? $0 } ?? placement(id, in: snapshot).0
+        views[id].map { macScrollDocumentContainer($0) ?? macGlassContent($0) ?? $0 }
+        ?? placement(id, in: snapshot).0
       dirtyParentViews[ObjectIdentifier(parent)] = parent
       focusTopologyChanged = true
     }
@@ -702,9 +703,12 @@ extension SessionView {
           let ink: ExactSceneTextColour? = ids.compactMap { snapshot.row($0, .textcolour) }.first
           let font = resolveMacFont(
             size: size, weight: ts?.weight ?? 0, slant: 0, numeric: 0, family: 0)
+          let hasBackdrop =
+            macosHasMaterial && control.subviews.first.map(isAppBackdropSubview) == true
           control.applyNativeButtonTitle(
             title: title, font: font, lightInk: ink?.light ?? 0, darkInk: ink?.dark ?? 0,
-            hasInk: ink != nil, drawBezel: paint == nil)
+            hasInk: ink != nil,
+            drawBezel: paint == nil && !hasBackdrop)
         } else {
           control.clearNativeButtonTitle()
         }
@@ -721,7 +725,7 @@ extension SessionView {
     while at >= 0 {
       let pid = UInt32(at)
       if parent == nil, let pv = views[pid] {
-        parent = macScrollDocumentContainer(pv) ?? pv
+        parent = macScrollDocumentContainer(pv) ?? macGlassContent(pv) ?? pv
       } else if parent == nil, let pn = snapshot.node(pid) {
         frame.origin.x += CGFloat(pn.x)
         frame.origin.y += CGFloat(pn.y)
@@ -813,7 +817,9 @@ extension SessionView {
   /// without walking `snapshot.all` (`LLP 1253.000` D1).
   private func orderedDirectChildren(of parent: NSView, in snapshot: Snapshot) -> [(UInt32, NSView)]
   {
-    if let owner = (parent as? SceneBoxView)?.nodeId ?? macScrollDocumentNode(parent) {
+    if let owner = (parent as? SceneBoxView)?.nodeId ?? macScrollDocumentNode(parent)
+      ?? macGlassOwner(parent)
+    {
       var out: [(UInt32, NSView)] = []
       func collect(_ pid: UInt32) {
         for cid in snapshot.children(pid) {

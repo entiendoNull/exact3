@@ -672,7 +672,9 @@ the AppKit layer tree. During live scrolling in a worker window, defer
 that sort for vertically separated rows containing only static labels
 inside the row bounds. Controls, interactive rows, overhanging labels,
 overlap, shadows, material, visual effects and nonzero stacking ranks
-use the ordinary ordering path. The same accessibility settings that
+use the ordinary ordering path. A row containing a material or glass group
+has a backdrop subview and fails the static label check. Materials outside
+the list do not affect the check. The same accessibility settings that
 disable recycling also disable deferral.
 
 Recheck the rows at the next revision, even on a text-only change.

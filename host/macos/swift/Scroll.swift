@@ -25,9 +25,10 @@ final class FlippedDocumentView: NSView {
 
   // Sorting subviews rebuilds the AppKit layer tree. Disjoint, inert rows
   // containing only static labels can keep their stacking order during motion.
+  // A backdrop in the row fails the label check. A toolbar elsewhere does not.
   func deferOrder(_ desired: [NSView]) -> Bool {
     guard let scrollOwner, scrollOwner.isLiveScrolling, let host = scrollOwner.host,
-      host.rowRecycleAllowed, !macosHasVisualEffects, !macosHasMaterial,
+      host.rowRecycleAllowed, !macosHasVisualEffects,
       desired.count == subviews.count
     else { return false }
     var bottom = -CGFloat.infinity

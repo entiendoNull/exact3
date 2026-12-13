@@ -1,7 +1,6 @@
 let macosHasSnap = true
 
 let macosHasVisualEffects = false
-let macosHasMaterial = false
 final class MacRowImages {}
 final class SceneTextView: NSView {}
 final class SceneBoxView: NSView {

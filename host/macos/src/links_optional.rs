@@ -78,16 +78,22 @@ func macAdvisoryTitle(_ snapshot: Snapshot, _ id: UInt32) -> String? {
 "#,
         );
     }
-    if selected.tab_strips {
+    if selected.segmented_controls() {
         swift.push_str(&format!(
-            "let macSelectedMask: UInt32 = {}\n",
-            exact_scene::state::SELECTED
+            r#"let macSelectedMask: UInt32 = {}
+let macCheckedMask: UInt32 = {}
+func macTabContainer(_ snapshot: Snapshot, _ id: UInt32) -> Bool {{
+  let role = snapshot.role(id)
+  return ({} && role == .tablist) || ({} && role == .radiogroup)
+}}
+"#,
+            exact_scene::state::SELECTED,
+            exact_scene::state::CHECKED,
+            selected.tab_strips,
+            selected.radio_strips,
         ));
         swift.push_str(
-            r#"func macTabContainer(_ snapshot: Snapshot, _ id: UInt32) -> Bool {
-  snapshot.role(id) == .tablist
-}
-@MainActor func syncMacTabs(_ host: SessionView, _ snapshot: Snapshot, _ ids: [UInt32]) {
+            r#"@MainActor func syncMacTabs(_ host: SessionView, _ snapshot: Snapshot, _ ids: [UInt32]) {
   MacTabStrip.sync(host, snapshot, ids)
 }
 @MainActor func macTabKeyView(_ view: NSView?) -> NSView? {
@@ -780,44 +786,12 @@ func isAppToolbarChromeNode(_ snapshot: Snapshot, _ id: UInt32) -> Bool {
     }
 
     if selected.material && selected.native_hints {
-        swift.push_str(
-            r#"@inline(__always) func isAppBackdropSubview(_ view: NSView) -> Bool { view is MacMaterialView }
-func removeAppMaterialFromBox(_ box: SceneBoxView) {
-  for sub in box.subviews where sub is MacMaterialView {
-    sub.removeFromSuperview()
-  }
-}
-func applyAppMaterialOnBox(_ box: SceneBoxView, _ id: UInt32, _ snapshot: Snapshot) {
-  guard let row: ExactSceneMaterial = snapshot.row(id, .material), row.material != 0 else {
-    removeAppMaterialFromBox(box)
-    return
-  }
-  let radius = CGFloat((snapshot.row(id, .paint) as ExactScenePaint?)?.top_left_x ?? 0)
-  let ap = box.window?.appearance ?? box.enclosingSessionView()?.appearance
-  if let existing = box.subviews.first(where: { $0 is MacMaterialView }) as? MacMaterialView {
-    existing.frame = box.bounds
-    existing.applyMaterial(row.material, cornerRadius: radius)
-    existing.syncAppearance(ap)
-  } else {
-    let mv = MacMaterialView(frame: box.bounds)
-    mv.autoresizingMask = [.width, .height]
-    mv.applyMaterial(row.material, cornerRadius: radius)
-    mv.syncAppearance(ap)
-    box.addSubview(mv, positioned: .below, relativeTo: box.subviews.first)
-  }
-}
-func refreshAppMaterialAppearance(_ box: SceneBoxView, _ ap: NSAppearance?) {
-  for sub in box.subviews {
-    if let mv = sub as? MacMaterialView {
-      mv.syncAppearance(ap)
-    }
-  }
-}
-"#,
-        );
+        emit_materials(swift);
     } else {
         swift.push_str(
             "@inline(__always) func isAppBackdropSubview(_ view: NSView) -> Bool { false }\n\
+             @inline(__always) func macGlassContent(_ view: NSView) -> NSView? { nil }\n\
+             @inline(__always) func macGlassOwner(_ view: NSView) -> UInt32? { nil }\n\
              @inline(__always) func removeAppMaterialFromBox(_ box: SceneBoxView) {}\n\
              @inline(__always) func applyAppMaterialOnBox(_ box: SceneBoxView, _ id: UInt32, _ snapshot: Snapshot) {}\n\
              @inline(__always) func refreshAppMaterialAppearance(_ box: SceneBoxView, _ ap: NSAppearance?) {}\n",
@@ -866,4 +840,39 @@ func refreshAppMaterialAppearance(_ box: SceneBoxView, _ ap: NSAppearance?) {
             "@inline(__always) func applyAppColourScopes(_ host: SessionView, _ snapshot: Snapshot, _ revision: Revision, whole: Bool, changed: Set<UInt32>, removed: [UInt32]) {}\n",
         );
     }
+}
+
+fn emit_materials(swift: &mut String) {
+    use std::fmt::Write;
+    swift.push_str(include_str!("../swift/Materials.swift"));
+    swift.push_str("\nprivate func macBackdrop(_ row: ExactSceneMaterial) -> MacMaterial? {\n  switch row.material {\n");
+    for (index, name) in exact_schema::MATERIALS.iter().enumerate() {
+        let native = exact_schema::material(name)
+            .unwrap()
+            .macos
+            .trim_start_matches('~');
+        let material = match native {
+            "glass" | "glassClear" => format!(
+                ".glass(clear: {}, prominent: false)",
+                native == "glassClear"
+            ),
+            _ => format!(".blur(.{native})"),
+        };
+        writeln!(swift, "  case {}: return {material}", index + 1).unwrap();
+    }
+    swift.push_str("  default: break\n  }\n  switch row.button_style {\n");
+    for (index, name) in exact_schema::BUTTON_STYLES.iter().enumerate() {
+        let style = exact_schema::button_style(name).unwrap();
+        if let Some(glass) = style.macos.trim_start_matches('~').strip_prefix("glass") {
+            writeln!(
+                swift,
+                "  case {}: return .glass(clear: {}, prominent: {})",
+                index + 1,
+                name.contains("clear"),
+                glass == "-accent"
+            )
+            .unwrap();
+        }
+    }
+    swift.push_str("  default: return nil\n  }\n}\n");
 }

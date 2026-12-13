@@ -866,7 +866,7 @@ fn macos_wave4_dogfood_regressions_hold() {
     let read = |rel: &str| fs::read_to_string(manifest_dir.join(rel)).unwrap();
     let app = read("swift/App.swift");
     let applier = read("swift/Applier.swift");
-    let chrome = read("swift/Chrome.swift");
+    let materials = read("swift/Materials.swift");
     let controls = read("swift/Controls.swift");
     let dialogs = read("swift/Dialogs.swift");
     let field = read("swift/Field.swift");
@@ -890,7 +890,7 @@ fn macos_wave4_dogfood_regressions_hold() {
     assert!(applier
         .contains("let existingBackdrop = parent.subviews.filter { isAppBackdropSubview($0) }"));
     assert!(applier.contains("let za = a.element.1.layer?.zPosition ?? 0"));
-    assert!(chrome.contains("override func hitTest(_ point: NSPoint) -> NSView?"));
+    assert!(materials.contains("override func hitTest(_ point: NSPoint) -> NSView?"));
 
     // 5. Rounded multi-color border wedges clip to `own[side]` with `masksToBounds = true`.
     assert!(controls.contains("let own: [CGRect] = ["));

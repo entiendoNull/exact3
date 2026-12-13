@@ -497,7 +497,7 @@ fn build_compiled(
     if selected.dialogs || selected.menus || selected.shortcuts || selected.context_menus {
         swift_sources.push(swift_dir.join("Menus.swift"));
     }
-    if selected.tab_strips {
+    if selected.segmented_controls() {
         swift_sources.push(swift_dir.join("TabStrip.swift"));
     }
     if selected.form_controls && selected.native_hints {
