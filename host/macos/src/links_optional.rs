@@ -384,7 +384,11 @@ func adoptAppRecycledViews(_ host: SessionView, _ detached: MacRecycledViews) {
 fn emit_router_and_href_links(selected: &SelectedPlan, swift: &mut String) {
     if !selected.router {
         swift.push_str(
-            r#"extension SessionView {
+            r#"struct AppRouteRoots {
+  @inline(__always) func contains(_ node: UInt32) -> Bool { false }
+  @inline(__always) func update(_ host: SessionView, _ snapshot: Snapshot, _ revision: Revision) -> Set<UInt32> { [] }
+}
+extension SessionView {
   @inline(__always) func syncEntryVisibility(in snapshot: Snapshot) {}
   @inline(__always) func performNavigationBack() -> Bool { false }
 }

@@ -203,6 +203,20 @@ func createAppSession(_ b: UnsafePointer<UInt8>?, _ n: Int, _ id: UInt64, _ w: F
         };
         if selected.worker_engine {
             header.push_str(exact_apple_tool::build::WORKER_ENGINE_C_HEADER);
+            if selected.viewport {
+                header.push_str("int32_t exact_worker_resize_with_insets(void *, float, float, float, ExactSafeAreaInsets);\n");
+                header.push_str("bool exact_worker_viewport_cover(void *);\n");
+                swift.push_str(
+                    "let exact_session_resize_with_insets = exact_worker_resize_with_insets\n",
+                );
+                swift.push_str("let exact_session_viewport_cover = exact_worker_viewport_cover\n");
+                if selected.nav_chrome {
+                    header.push_str("bool exact_worker_scroll_clearance(void *, uint64_t, uint32_t, ExactScrollClearance *);\n");
+                    swift.push_str(
+                        "let exact_session_scroll_clearance = exact_worker_scroll_clearance\n",
+                    );
+                }
+            }
         } else if selected.styled_measure {
             header.push_str(&format!(
                 "void *{prefix}create_styled{create_suffix}(const uint8_t *, size_t, uint64_t, float, float, float, ExactStyledMeasure, void *);\n"
@@ -263,7 +277,7 @@ func publishAppDialogStack(_ session: UnsafeMutableRawPointer, _ open: [UInt32])
                 inspect: false,
                 companion: false,
                 accessible: false,
-                navigation: selected.router || selected.multi_window,
+                navigation: !selected.worker_engine && (selected.router || selected.multi_window),
                 core_in_app: selected.multi_window,
                 styled: selected.styled_measure,
                 worker: selected.worker_engine,

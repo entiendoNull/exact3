@@ -221,6 +221,50 @@ fn exercise_scroll_actions(worker: bool) {
     );
 }
 
+#[test]
+#[ignore = "exercises AppKit route changes, Back and toolbar insets on the worker"]
+fn list_navigation_on_appkit() {
+    exercise_list_navigation(true);
+}
+
+#[test]
+#[ignore = "checks list navigation with the worker disabled"]
+fn list_navigation_on_main() {
+    exercise_list_navigation(false);
+}
+
+fn exercise_list_navigation(worker: bool) {
+    let app = tempfile::tempdir().unwrap();
+    let dir = app.path();
+    fs::write(
+        dir.join("app.contract"),
+        include_str!("navigation.contract"),
+    )
+    .unwrap();
+    fs::write(
+        dir.join("app.json"),
+        serde_json::json!({
+            "app":{"name":"ListNavigation","id":"org.example.listnavigation"},
+            "host":{"macos":{"workerEngine":worker}}
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let out = if worker {
+        "target/macos-navigation"
+    } else {
+        "target/macos-navigation-direct"
+    };
+    let fixture = include_str!("NavigationWindow.swift");
+    let _home = exercise_window(
+        dir,
+        &workspace_root().join(out),
+        "ListNavigation",
+        &format!("private let expectsWorker = {worker}\n{fixture}"),
+        false,
+    );
+}
+
 fn exercise_mail(ibex: bool) {
     let ws = workspace_root();
     let out = std::env::var_os("EXACT_MAIL_OUT")

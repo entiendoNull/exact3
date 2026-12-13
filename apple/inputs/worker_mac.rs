@@ -59,6 +59,16 @@ pub(super) fn apply_window(
     use exact_engine_worker::WindowEvent;
     core.new_input();
     match event {
+        #[cfg(exact_native)]
+        WindowEvent::ResizeWithInsets(viewport, insets) => {
+            core.apply_pending_fixtures();
+            core.advance_loader_clock();
+            let result = core.loaded.engine.resize_with_insets(viewport, insets);
+            let now = core.loaded.now();
+            core.loaded.settle(now);
+            core.refresh_meta();
+            result
+        }
         WindowEvent::Focus(focused) if exact_apple_session::PAGE_LINKED => {
             match core.loaded.engine.set_window_focus(focused) {
                 Verdict::Accepted => core.run(),
@@ -459,6 +469,12 @@ pub(super) struct Projection {
 #[derive(Default)]
 pub(super) struct Frame {
     pub(super) quiet: BTreeMap<u32, (f64, f64)>,
+    #[cfg(exact_native)]
+    revision: u64,
+    #[cfg(exact_native)]
+    cover: bool,
+    #[cfg(exact_native)]
+    clearance: Vec<(u32, ScrollClearance)>,
     pub(super) shown: Option<ShownIdentity>,
     #[cfg(exact_mac_reader)]
     readers: Readers,
@@ -484,6 +500,12 @@ impl WorkerCore {
         let mut names = Frame {
             shown: Some(self.loaded.engine.shown_identity()),
             quiet: self.quiet_intervals(),
+            #[cfg(exact_native)]
+            revision: revision.header.revision,
+            #[cfg(exact_native)]
+            cover: self.loaded.engine.viewport_cover(),
+            #[cfg(exact_native)]
+            clearance: self.loaded.engine.navigation_scroll_clearances(),
             ..Frame::default()
         };
         #[cfg(exact_mac_reader)]
@@ -636,4 +658,79 @@ pub unsafe extern "C" fn exact_worker_submit(
         Event::Submit { target: *target },
         queued,
     )
+}
+
+/// # Safety
+/// The caller owns this live worker session on the main thread.
+#[cfg(exact_native)]
+#[no_mangle]
+pub unsafe extern "C" fn exact_worker_resize_with_insets(
+    raw: *mut c_void,
+    width: f32,
+    height: f32,
+    font: f32,
+    insets: SafeAreaInsets,
+) -> i32 {
+    let session = &mut *raw.cast::<WorkerSession>();
+    let Some(worker) = &session.worker else {
+        return -1;
+    };
+    match worker.resize_with_insets(
+        Viewport {
+            width,
+            height,
+            font,
+        },
+        insets,
+    ) {
+        Ok(_) => {
+            session.viewport_height = f64::from(height).max(200.);
+            1
+        }
+        Err(Verdict::QueueFull) => -2,
+        Err(error) => {
+            session.error = format!("viewport update refused ({error:?})");
+            -1
+        }
+    }
+}
+
+/// # Safety
+/// The caller owns this live worker session on the main thread.
+#[cfg(exact_native)]
+#[no_mangle]
+pub unsafe extern "C" fn exact_worker_viewport_cover(raw: *mut c_void) -> bool {
+    let session = &*raw.cast::<WorkerSession>();
+    let meta = session.meta.0.lock().unwrap();
+    meta.appkit
+        .visible
+        .as_ref()
+        .is_some_and(|frame| frame.cover)
+}
+
+/// # Safety
+/// The session is live and out is writable for one clearance result.
+#[cfg(exact_native)]
+#[no_mangle]
+pub unsafe extern "C" fn exact_worker_scroll_clearance(
+    raw: *mut c_void,
+    revision: u64,
+    node: u32,
+    out: *mut ScrollClearance,
+) -> bool {
+    let session = &*raw.cast::<WorkerSession>();
+    let meta = session.meta.0.lock().unwrap();
+    let Some(frame) = meta
+        .appkit
+        .visible
+        .as_ref()
+        .filter(|f| f.revision == revision)
+    else {
+        return false;
+    };
+    let Some((_, value)) = frame.clearance.iter().find(|(id, _)| *id == node) else {
+        return false;
+    };
+    *out = *value;
+    true
 }
