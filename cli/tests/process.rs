@@ -268,6 +268,20 @@ fn check_admits_the_editor_buffer_for_the_selected_host_or_preview() {
         assert_eq!(report["findings"][0]["actual"], "style.filter");
         assert_eq!(report["findings"][0]["range"]["line"], 3);
     }
+    // Check the opposite direction too. A valid buffer replaces an inadmissible saved file.
+    std::fs::copy(&edit, dir.join("app.contract")).unwrap();
+    std::fs::write(&edit, saved).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_exact"))
+        .args(["check", "--strict", "--stdin", "--json"])
+        .current_dir(&dir)
+        .stdin(std::fs::File::open(&edit).unwrap())
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -293,6 +307,24 @@ fn strict_check_reports_preview_refusals_at_each_use() {
     assert_eq!(finding["actual"], "style.layout_transition");
     assert_eq!(finding["range"]["line"], 4);
     assert_eq!(finding["related"][0]["range"]["line"], 5);
+
+    // Startup reports the refused capability in the session diagnostic.
+    let open = Command::new(env!("CARGO_BIN_EXE_exact"))
+        .args(["open", "/", "--json"])
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    let startup: serde_json::Value = serde_json::from_slice(&open.stdout).unwrap();
+    assert!(!open.status.success(), "{startup}");
+    let message = startup["findings"][0]["message"].as_str().unwrap();
+    assert!(
+        message.contains(finding["actual"].as_str().unwrap()),
+        "{message}"
+    );
+    assert!(
+        message.contains("\"style.layout_transition\": 2"),
+        "{message}"
+    );
 }
 
 #[test]
