@@ -61,6 +61,7 @@ fn viewport_unprovided_fields_and_embedded_mounts_are_refused() {
         ![
             "width",
             "height",
+            "devicePixelRatio",
             "pointer",
             "accessibilityTextSize",
             "prefersColorScheme",

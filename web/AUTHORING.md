@@ -150,7 +150,7 @@ To port `copyText(value)`, use the clipboard package’s typed write operation a
 
 Declare `resource clock = exactTime()` in a standalone page. In an action, `clock.epochAtZero + performanceNow()` gives the current Unix time in milliseconds. Each action reads one elapsed sample. The clock also provides the current UTC offset in minutes east of UTC, the language and time zone, and a random seed shared by the page’s clock declarations.
 
-Read the browser’s color preference with `exactViewport()`. Declare `prefersColorScheme: string` in its shape. It answers `"light"` or `"dark"` and updates when the preference changes.
+Read the browser’s color preference with `exactViewport()`. Declare `prefersColorScheme: string` in its shape. It answers `"light"` or `"dark"` and updates when the preference changes. Declare `devicePixelRatio: number` to read the current display density. It can be fractional and can change while the viewport keeps the same CSS width.
 
 ## When a page ships script
 

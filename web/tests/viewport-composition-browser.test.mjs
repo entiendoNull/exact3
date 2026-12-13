@@ -87,3 +87,57 @@ test('both scope retirement paths release the removed row’s nested viewport ca
     });
   }
 }, 30000);
+
+test('a page without a canvas observes fractional display density independently of its width', async () => {
+  const source = fixture('pixel-ratio');
+  await publications(source, {}, async (page, url) => {
+    await page.addInitScript(() => {
+      const match = window.matchMedia.bind(window), listeners = new Map();
+      window.matchMedia = query => {
+        const media = match(query);
+        if (!query.startsWith('(resolution:')) return media;
+        const callbacks = new Set();
+        listeners.set(media, callbacks);
+        const add = media.addEventListener.bind(media), remove = media.removeEventListener.bind(media);
+        media.addEventListener = (kind, callback, options) => {
+          if (kind === 'change') callbacks.add(callback);
+          return add(kind, callback, options);
+        };
+        media.removeEventListener = (kind, callback, options) => {
+          if (kind === 'change') callbacks.delete(callback);
+          return remove(kind, callback, options);
+        };
+        return media;
+      };
+      globalThis.resolutionListeners = () => [...listeners.values()].reduce((n, set) => n + set.size, 0);
+    });
+    const cdp = await page.context().newCDPSession(page);
+    const density = async deviceScaleFactor => {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width:700, height:420, deviceScaleFactor, mobile:false,
+      });
+      // Headless metrics update the window value before Chromium reevaluates media queries.
+      await cdp.send('Emulation.setEmulatedMedia', {features:[{name:'resolution', value:deviceScaleFactor+'dppx'}]});
+    };
+    await density(1.5);
+    await page.goto(url);
+    for (const ratio of [1.5, 2.25, 1.75]) {
+      await density(ratio);
+      await page.waitForFunction(ratio => document.querySelector('[data-testid=ratio]')?.textContent === String(ratio), ratio, {timeout:5000});
+      expect(await page.getByTestId('width').textContent()).toBe('700');
+      expect(await page.getByTestId('optional').textContent()).toBe(String(ratio));
+      expect(await page.evaluate(() => resolutionListeners())).toBe(1);
+    }
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent('pagehide')));
+    expect(await page.evaluate(() => resolutionListeners())).toBe(0);
+    await density(3);
+    expect(await page.getByTestId('ratio').textContent()).toBe('1.75');
+  });
+  const widthOnly = source.split('\n').filter(line => !line.includes('testId="ratio"') && !line.includes('testId="optional"')).join('\n');
+  await publications(widthOnly, {}, async (page, url, site) => {
+    const html = readFileSync(resolve(site, 'index.html'), 'utf8');
+    expect(html).not.toContain('watchViewportResolution');
+    await page.goto(url);
+    await page.waitForFunction(() => Number(document.querySelector('[data-testid=width]').textContent) === window.innerWidth);
+  });
+}, 30000);

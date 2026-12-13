@@ -1214,6 +1214,20 @@ pub(crate) fn viewport_admit(
             {
                 return Err((row.name, format!("declare viewport.{name} as bool")));
             }
+            if name == "devicePixelRatio" {
+                let ty = plan.type_(plan.field(field).ty);
+                if ty.kind != TypeKind::Number
+                    && !(ty.kind == TypeKind::Option
+                        && ty
+                            .elem
+                            .is_some_and(|id| plan.type_(id).kind == TypeKind::Number))
+                {
+                    return Err((
+                        row.name,
+                        "declare viewport.devicePixelRatio as number or number?".into(),
+                    ));
+                }
+            }
             if name == "prefersColorScheme"
                 && plan.type_(plan.field(field).ty).kind != TypeKind::String
             {

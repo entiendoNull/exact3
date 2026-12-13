@@ -111,9 +111,19 @@ pub(crate) fn platform_row(plan: &Plan, row: &exact_plan::ResourcesRow) -> Check
     let isolated = shared.then(|| declaration_reads(plan, row));
     let reads = isolated.as_ref().unwrap_or(&all);
     let baked = exact_plan_analysis::viewport::Viewport::default();
+    let optional_density = plan
+        .type_(row.ty)
+        .fields
+        .iter()
+        .map(|id| plan.field(id))
+        .any(|field| {
+            plan.str(field.name) == "devicePixelRatio"
+                && plan.type_(field.ty).kind == TypeKind::Option
+        });
     let default = |name: &str| match name {
         // Browsers have no native accessibility text categories.
         "accessibilityTextSize" => Ok("false".to_owned()),
+        "devicePixelRatio" if !optional_density => Ok("1".to_owned()),
         _ => value(&baked.field(name).expect("admitted viewport fact")),
     };
     for f in plan.type_(row.ty).fields.iter() {
@@ -190,6 +200,9 @@ pub(crate) fn platform_row(plan: &Plan, row: &exact_plan::ResourcesRow) -> Check
         let check = match *name {
             "pointer" => "n==='fine'||n==='coarse'||n==='none'".to_owned(),
             "accessibilityTextSize" => "n===false".to_owned(),
+            "devicePixelRatio" if optional_density => {
+                "n===null||(Number.isFinite(n)&&n>0)".to_owned()
+            }
             _ => match topology::Field::named(name) {
                 Some(field) => field.valid("n"),
                 None => continue,

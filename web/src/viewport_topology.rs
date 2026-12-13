@@ -8,6 +8,7 @@ use exact_plan_analysis::{
 
 #[derive(Clone, Copy)]
 pub(super) enum Field {
+    PixelRatio,
     ColorScheme,
     ReducedMotion,
     Posture,
@@ -16,7 +17,8 @@ pub(super) enum Field {
 }
 
 impl Field {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
+        Self::PixelRatio,
         Self::ColorScheme,
         Self::ReducedMotion,
         Self::Posture,
@@ -30,6 +32,7 @@ impl Field {
 
     fn name(self) -> &'static str {
         match self {
+            Self::PixelRatio => "devicePixelRatio",
             Self::ColorScheme => "prefersColorScheme",
             Self::ReducedMotion => "prefersReducedMotion",
             Self::Posture => "devicePosture",
@@ -40,6 +43,7 @@ impl Field {
 
     fn watcher(self) -> &'static str {
         match self {
+            Self::PixelRatio => "platformPixelRatio",
             Self::ColorScheme => "platformColorScheme",
             Self::ReducedMotion => "platformReducedMotion",
             Self::Posture => "platformDevicePosture",
@@ -67,7 +71,7 @@ impl Field {
 
     fn axis(self) -> Option<&'static str> {
         match self {
-            Self::ColorScheme | Self::ReducedMotion | Self::Posture => None,
+            Self::PixelRatio | Self::ColorScheme | Self::ReducedMotion | Self::Posture => None,
             Self::Horizontal => Some("horizontal"),
             Self::Vertical => Some("vertical"),
         }
@@ -75,6 +79,7 @@ impl Field {
 
     pub(super) fn valid(self, input: &str) -> String {
         match self {
+            Self::PixelRatio => format!("(Number.isFinite({input})&&{input}>0)"),
             Self::ColorScheme => format!("({input}==='light'||{input}==='dark')"),
             Self::ReducedMotion => format!("typeof {input}==='boolean'"),
             Self::Posture => format!("({input}==='continuous'||{input}==='folded')"),
@@ -103,6 +108,9 @@ impl Watches {
 
     pub(super) fn install(&self, script: &mut String, changed: &str) {
         use std::fmt::Write;
+        if self.0.iter().any(|f| matches!(f, Field::PixelRatio)) {
+            script.push_str(include_str!("viewport-resolution.js"));
+        }
         if self.0.iter().any(|f| matches!(f, Field::Posture)) {
             script.push_str(include_str!("viewport-posture.js"));
         }
@@ -119,6 +127,12 @@ impl Watches {
                 .unwrap();
             } else if let Some(query) = field.media_query() {
                 write!(script, "const {watcher}=matchMedia('{query}');{watcher}.addEventListener('change',{changed});").unwrap();
+            } else if matches!(field, Field::PixelRatio) {
+                write!(
+                    script,
+                    "const {watcher}=watchViewportResolution({changed});"
+                )
+                .unwrap();
             } else {
                 write!(script, "const {watcher}=watchViewportPosture({changed});").unwrap();
             }
