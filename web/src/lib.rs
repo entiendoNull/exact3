@@ -667,6 +667,8 @@ fn prepare_inner(
         style_candidate || drag,
         census,
     )?;
+    let control_mode_css = std::mem::take(&mut census.mode_css);
+    let control_paired_paint = census.paired_paint;
     let base_live = (drag || resource::live(&plan, snapshot.is_some())) && !literal_mode;
     grouped::admit(&plan, map, &app, census, &grouped_pointer);
     let viewport_meta = projection::props::viewport_meta(&plan, options.fragment.is_some())
@@ -941,7 +943,7 @@ fn prepare_inner(
     );
     for (url, file) in &routes {
         census.css_sheet.next_doc();
-        census.mode_css.clear();
+        census.mode_css.clone_from(&control_mode_css);
         let pattern_shell = shells.contains(file) || file == "404.html";
         census.defer_route_links = pattern_shell && census.shared_region_url;
         census.pattern_cover = pattern_shell || !plan.query_params.is_empty() && !url.contains('?');
@@ -1143,6 +1145,7 @@ fn prepare_inner(
         } else {
             ""
         };
+        page.paired_paint |= control_paired_paint;
         if page.paired_paint && census.edit_scripts.is_some() {
             census.paired_documents.insert(file.clone());
         }

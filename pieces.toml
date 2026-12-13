@@ -206,6 +206,7 @@ grow = [
   [88, "Route declared browser shortcuts to the active modal or document before bundled game input."],
   [10, "Paint a world control’s focus state when its own backing canvas holds keyboard focus."],
   [23, "Select inline containment for split panes reading container units (LLP 1263.000 D4)."],
+  [6, "Keep control colors and their Forma mode declarations together on every page."],
 ]
 
 [[piece]]

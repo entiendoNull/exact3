@@ -10,10 +10,7 @@ pub(crate) fn surface_paint(
 ) -> Result<(), String> {
     use exact_kernel_style::StyleId;
     let parts = contract_lower::part_colors::components(property, text)?;
-    let tuples = crate::mode::folded(plan, exact_plan::NodesId(site as u32)).map_or_else(
-        || (0..exact_plan_kernel_helpers::bridge::tuples(plan)).collect(),
-        |tuple| [tuple].into(),
-    );
+    let tuples = crate::mode::control_tuples(plan, exact_plan::NodesId(site as u32));
     let color = exact_plan::BindingsRow {
         kind: exact_plan::BindingKind::Style,
         id: StyleId::TextColor as u16,
