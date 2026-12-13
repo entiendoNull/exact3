@@ -202,6 +202,7 @@ grow = [
   [103, "Resolve native selection and scrollbar colors per Forma tuple from the existing part-paint carrier."],
   [210, "Keep explicitly versioned web settings across publications and validate each legacy value separately."],
   [4, "Resolve explicitly local sources against the serving origin and exercise typed reads and writes on two ports."],
+  [77, "Show referenced manual tooltip popovers against the current keyed control inside its modal."],
 ]
 
 [[piece]]

@@ -100,7 +100,7 @@ function publish(name, source, dev) {
   return readFileSync(join(out, 'index.html'), 'utf8');
 }
 
-async function visit(html, run, answer) {
+async function visit(html, run, answer, host = browser) {
   let content, page;
   const server = Bun.serve({ hostname: '127.0.0.1', port: 0,
     fetch: request => answer?.(new URL(request.url).pathname)
@@ -108,7 +108,7 @@ async function visit(html, run, answer) {
   });
   try {
     content = typeof html === 'function' ? html(server.url.origin) : html;
-    page = await browser.newPage();
+    page = await host.newPage();
     await run(page, server.url);
   }
   finally {
@@ -487,6 +487,71 @@ theme
     }
   });
 }
+for (const engine of ['chromium', 'firefox']) for (const dev of [false, true]) {
+  test(`a delayed tooltip follows the live keyed target in a scrolling modal in ${engine} (dev=${dev})`, async () => {
+    const html = publish(`modal-tooltip-${engine}-${dev}`, readFileSync(join(import.meta.dir, 'fixtures/tooltip/app.contract'), 'utf8'), dev);
+    const host = engine === 'chromium' ? browser : await suiteBrowser(engine);
+    try {
+      await visit(html, async (page, url) => {
+        await page.goto(url.href);
+        await page.getByRole('button', { name: 'Open' }).click();
+        const row = page.getByRole('button', { name: 'One', exact: true });
+        const open = page.locator('[role=tooltip]:popover-open');
+        await page.clock.install();
+        await page.clock.pauseAt(new Date(Date.now() + 1000));
+        const enter = () => row.evaluate(n => {
+          const r = n.getBoundingClientRect();
+          n.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, clientX: r.left + 18 }));
+        });
+        await enter();
+        await page.clock.runFor(200);
+        await row.locator(':scope > *').first().evaluate(n => {
+          n.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, relatedTarget: n.parentElement }));
+        });
+        await page.getByRole('button', { name: 'Order' }).evaluate(n => n.click());
+        await page.clock.runFor(179);
+        expect(await open.count()).toBe(0);
+        await page.clock.runFor(1);
+        expect(await open.textContent({timeout:1000})).toBe('One');
+        const rect = await row.boundingBox(), tip = await open.boundingBox();
+        expect(Math.abs(tip.x + tip.width / 2 - (rect.x + 18))).toBeLessThan(2);
+        expect(await open.evaluate(n => [n.closest('dialog').matches(':modal'), getComputedStyle(n).pointerEvents])).toEqual([true, 'none']);
+        await page.getByTestId('scroll').dispatchEvent('scroll');
+        expect(await open.count()).toBe(0);
+        await page.getByRole('button', { name: 'Two', exact: true }).focus();
+        await page.keyboard.press('Tab');
+        expect(await row.evaluate(n => n.matches(':focus-visible'))).toBe(true);
+        await page.clock.runFor(200);
+        expect(await open.count()).toBe(1);
+        const centered = await open.boundingBox();
+        expect(Math.abs(centered.x + centered.width / 2 - (rect.x + rect.width / 2))).toBeLessThan(2);
+        await page.keyboard.press('Escape');
+        expect(await open.count()).toBe(0);
+        expect(await row.evaluate(n => n === document.activeElement && n.closest('dialog').open)).toBe(true);
+        await enter();
+        await page.clock.runFor(380);
+        await row.dispatchEvent('pointerdown');
+        expect(await open.count()).toBe(0);
+        await enter();
+        await row.dispatchEvent('pointerout');
+        await page.clock.runFor(380);
+        expect(await open.count()).toBe(0);
+        await enter();
+        await page.getByRole('button', { name: 'Remove' }).evaluate(n => n.click());
+        await page.clock.runFor(380);
+        expect(await open.count()).toBe(0);
+        await page.getByRole('button', { name: 'Two', exact: true }).dispatchEvent('pointerover');
+        await page.keyboard.press('Escape');
+        expect(await page.locator('dialog:modal').count()).toBe(0);
+        await page.clock.runFor(380);
+        expect(await open.count()).toBe(0);
+      }, undefined, host);
+    } finally {
+      if (host !== browser) await host.close();
+    }
+  }, 15000);
+}
+
 test('modal backdrop tint and blur stay behind the dialog across Escape and reopen', async () => {
   const source = `component App:
   action show:

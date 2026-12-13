@@ -134,6 +134,7 @@ pub(crate) const fn disposition(id: PropId) -> Disposition {
         P::AccessibilitySetSize => Attribute("aria-setsize", Printer::Number, Target::Any),
         P::ImageSource => Attribute("src", Printer::Image, Target::Image),
         P::Decoding => Attribute("decoding", Printer::String, Target::Image),
+        P::DefaultSurface => Inert("the browser paints its default popover surface"),
         P::SafeAreaExtend => Inert("the browser paints the image within its authored box"),
         P::Loading => Attribute("loading", Printer::String, Target::Image),
         P::Fetchpriority => Attribute("fetchpriority", Printer::String, Target::Image),
@@ -288,7 +289,7 @@ pub(crate) const fn disposition(id: PropId) -> Disposition {
         P::IntersectMargin | P::ListRows |
         P::NavigationGrabber | P::Wakelock | P::MidiInputs | P::NavigationInitialDetent |
         P::Start | P::End | P::TextReservation |
-        P::Decorations | P::DecorationStyles | P::DefaultSurface | P::Partition | P::AppleAllowsBackForwardNavigationGestures | P::AppleAllowsMagnification | P::AppleInactiveSchedulingPolicy | P::Atoms |
+        P::Decorations | P::DecorationStyles | P::Partition | P::AppleAllowsBackForwardNavigationGestures | P::AppleAllowsMagnification | P::AppleInactiveSchedulingPolicy | P::Atoms |
         P::AtomStyles | P::AtomFaces | P::Orientationlock | P::KeepMounted |
         P::ParagraphDirs | P::NavigationHistory | P::ReturnPresses | P::SystemBarsHidden |
         P::SvgRelativeFontWeight | P::GlassInteractive | P::Tip | P::TipMessage |

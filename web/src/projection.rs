@@ -518,6 +518,16 @@ pub(crate) fn project_plan<'p>(
         page.html.push_str("</script>");
         page.has_inline_script = true;
     }
+    if plan.view_nodes().any(|(site, _)| {
+        props::literal(plan, site, PropId::AccessibilityRole).as_deref() == Some("tooltip")
+            && props::literal(plan, site, PropId::Popover).as_deref() == Some("manual")
+    }) {
+        plan.facts.part_rules.borrow_mut().insert("[role=tooltip][popover=manual]:popover-open{position:fixed;inset:auto;margin:0;pointer-events:none;max-width:100vw;max-height:100vh;box-sizing:border-box}".into());
+        page.html.push_str("<script>");
+        page.html.push_str(include_str!("tooltip.js"));
+        page.html.push_str("</script>");
+        page.has_inline_script = true;
+    }
     page.html.push_str(&page.activation);
     page.control_needs = crate::control::needs(plan, context.map, context.app);
     page.animation_style = crate::keyframes::stylesheet(plan);
