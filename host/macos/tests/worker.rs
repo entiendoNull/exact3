@@ -59,6 +59,7 @@ fn worker_mail_links_have_one_owner_and_no_direct_session_borrows() {
     let (_, args) = exact_macos::build::preview_recipe_args(&plan, &script, true).unwrap();
     assert!(args.iter().any(|arg| arg.contains("ibex-carrier")));
     assert!(args.iter().any(|arg| arg.contains("exact_mac_calls")));
+    assert!(!args.iter().any(|arg| arg.contains("exact_mac_reader")));
     script.worker_engine = false;
     let fallback = select_for_plan(&plan, &script, true);
     assert!(fallback.archive_plan.ibex_carrier && !fallback.worker_engine);

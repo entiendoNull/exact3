@@ -289,7 +289,7 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
     let development = !release;
     let ibex_carrier = (!config.store || !config.store_sources.is_empty())
         && exact_core_plan::has_app_sources(plan);
-    let archive_plan = CoreArchivePlan {
+    let mut archive_plan = CoreArchivePlan {
         target: macos_target_triple().to_owned(),
         deployment_target: Some(config.minimum_os.clone()),
         development,
@@ -303,6 +303,7 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         literal_colours: true,
         debug_info: release,
         appkit_host: true,
+        mac_reader: false,
         host_requires_std: webview
             || markdown_editor
             || custom_fonts
@@ -339,7 +340,6 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         && !custom_fonts
         && !tier2
         && !video
-        && !webview
         && !context_menus
         && !form_controls
         && !hrefs
@@ -349,6 +349,7 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
             .mac_store_sources
             .iter()
             .any(|n| n == "discardDraft");
+    archive_plan.mac_reader = worker_engine && webview;
     SelectedPlan {
         worker_engine,
         archive_plan,
@@ -431,6 +432,7 @@ pub(crate) fn dynamic_dev_selection(minimum_os: &str) -> SelectedPlan {
             literal_colours: true,
             debug_info: false,
             appkit_host: true,
+            mac_reader: false,
             host_requires_std: true,
             ibex_carrier: false,
             mac_store: None,

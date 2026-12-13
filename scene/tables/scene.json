@@ -1310,7 +1310,10 @@
         "painted": "View",
         "android": "View"
       },
-      "presented": []
+      "presented": [
+        "appkit"
+      ],
+      "uikit_catalogue": "native"
     },
     {
       "name": "Video",

@@ -151,6 +151,8 @@ enum WorkerSignal {
     Deadline(ArmedDeadline, f64),
     #[cfg(exact_canvas_images)]
     ImageSizes(Vec<exact_apple_session::ImageSize>),
+    #[cfg(exact_mac_reader)]
+    ReaderSize(mac::ReaderSize),
 }
 
 fn admit_signal<T>(
@@ -177,11 +179,18 @@ struct WorkerCore {
     pending_kept_seed: Arc<Mutex<Option<Vec<u8>>>>,
     #[cfg(all(exact_host_appkit, exact_native))]
     last_close_request: u64,
+    #[cfg(any(exact_host_appkit, test))]
+    recovery: mac::Recovery,
     live_scroll_nodes: Vec<u32>,
     live_exchanges: BTreeMap<Ticket, Exchange>,
 }
 
 impl WorkerCore {
+    fn new_input(&mut self) {
+        #[cfg(any(exact_host_appkit, test))]
+        self.recovery.resume();
+    }
+
     fn quiet_intervals(&self) -> BTreeMap<u32, (f64, f64)> {
         let mut quiet = BTreeMap::new();
         for &node in &self.live_scroll_nodes {
@@ -233,6 +242,7 @@ impl WorkerCore {
     }
 
     fn post_event(&mut self, event: Event) -> Verdict {
+        self.new_input();
         self.apply_pending_fixtures();
         self.advance_loader_clock();
         match event {
@@ -244,6 +254,8 @@ impl WorkerCore {
                     }
                     #[cfg(exact_canvas_images)]
                     Some(WorkerSignal::ImageSizes(sizes)) => self.loaded.engine.image_sizes(&sizes),
+                    #[cfg(exact_mac_reader)]
+                    Some(WorkerSignal::ReaderSize(size)) => size.apply(&mut self.loaded.engine),
                     None => Verdict::Dropped,
                 }
             }
@@ -349,6 +361,7 @@ impl Engine for WorkerCore {
     }
 
     fn deliver(&mut self, capability: &Self::Capability, reply: Reply) -> Verdict {
+        self.new_input();
         self.advance_loader_clock();
         #[cfg(exact_mac_calls)]
         if let Some(ticket) = &capability.app_call {
@@ -370,6 +383,7 @@ impl Engine for WorkerCore {
     }
 
     fn resize(&mut self, viewport: Viewport) -> Verdict {
+        self.new_input();
         self.apply_pending_fixtures();
         self.advance_loader_clock();
         let v = self.loaded.resize(viewport);
@@ -390,11 +404,14 @@ impl Engine for WorkerCore {
 
     fn refuse(&mut self, a: Acknowledgement) -> Verdict {
         let v = self.loaded.refuse(a);
+        #[cfg(any(exact_host_appkit, test))]
+        self.recovery.refused(v);
         self.refresh_meta();
         v
     }
 
     fn open(&mut self, url: &str) -> Result<String, Refusal> {
+        self.new_input();
         self.apply_pending_fixtures();
         self.advance_loader_clock();
         let kept_seed = self.pending_kept_seed.lock().unwrap().take();
@@ -412,6 +429,10 @@ impl Engine for WorkerCore {
     }
 
     fn take_revision(&mut self) -> Result<Option<Revision>, String> {
+        #[cfg(any(exact_host_appkit, test))]
+        if matches!(self.recovery, mac::Recovery::Waiting) {
+            return Ok(None);
+        }
         #[cfg(exact_host_appkit)]
         self.loaded
             .engine
@@ -421,7 +442,7 @@ impl Engine for WorkerCore {
         if let Some(ref r) = rev {
             self.record_scroll_nodes_from(r);
             #[cfg(any(exact_host_appkit, test))]
-            self.prepare_frame();
+            self.prepare_frame(r);
         }
         #[cfg(all(exact_host_appkit, exact_native))]
         if rev.is_none() {
@@ -611,6 +632,8 @@ impl WorkerSession {
                     pending_kept_seed: kept_construct,
                     #[cfg(all(exact_host_appkit, exact_native))]
                     last_close_request: 0,
+                    #[cfg(any(exact_host_appkit, test))]
+                    recovery: mac::Recovery::Ready,
                     live_scroll_nodes: Vec::new(),
                     live_exchanges: BTreeMap::new(),
                 };

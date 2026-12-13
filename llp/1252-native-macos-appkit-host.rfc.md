@@ -489,7 +489,12 @@ in `app.json` to keep Core on main. Setting it to `true` preserves the
 capability checks in `host/macos/src/select.rs`. Development builds,
 prebuilt hosts, signed update plans and plans requiring direct session
 access keep Core on main. Examples include network transport, routing,
-embedded web content, custom fonts and scroll or reach handlers.
+custom fonts and scroll or reach handlers.
+
+A virtualized inbox can display local HTML messages in a WebKit reader.
+The worker selects the document for the displayed frame and receives
+height observations. AppKit retains the guest across unrelated list
+updates and window resizes (LLP 1253.002 D2, D3).
 
 A hover handler can run on the same worker as a virtualized list. From
 one AppKit hit, the nearest enabled ancestor or hit view with a hover

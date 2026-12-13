@@ -71,6 +71,60 @@ where
             .map(|(_, resource)| resource)
     }
 
+    /// Resolve only the reader rows in this revision. Copy new source bytes on the
+    /// owner thread so a delayed measurement can still name the exact document.
+    #[cfg(exact_native)]
+    pub fn webview_grant(&self, node: u32) -> Option<(Target, u32, alloc::sync::Arc<str>)> {
+        let (session, target) = {
+            let scene = self.view.scene.snapshot();
+            let target = Target::new(
+                scene.header.revision,
+                node,
+                scene.item(node)?.node.generation,
+            );
+            (scene.header.session, target)
+        };
+        let document = self.webview_policy(session, target)?;
+        let scene = self.view.scene.snapshot();
+        let (_, source) = scene.row::<exact_scene::WebViewSource>(node)?;
+        Some((target, document, source.as_str().into()))
+    }
+
+    /// The owner may already have replaced the body at the same node and width.
+    #[cfg(exact_native)]
+    pub fn webview_size_for_source(
+        &mut self,
+        session: u64,
+        target: Target,
+        resource: u32,
+        source: &str,
+        width: f32,
+        height: f32,
+    ) -> bool {
+        use exact_core::scene_delta::columns::Value;
+        use exact_core_plan::vocab::PropId;
+        let Some((slot, _)) = self.webview_target(session, target) else {
+            return false;
+        };
+        let Some(loaded) = self.session.as_ref() else {
+            return false;
+        };
+        let reader = loaded.reader();
+        let Some(row) = reader.get(slot) else {
+            return false;
+        };
+        let Some(columns) = row.properties.carried() else {
+            return false;
+        };
+        let Some(Value::Str(current)) = columns.get(PropId::Src as u16) else {
+            return false;
+        };
+        if current.try_string().ok().as_deref() != Some(source) {
+            return false;
+        }
+        self.webview_size(session, target, resource, width, height)
+    }
+
     /// Accept an isolated height observation at the width of this frame (LLP 1253.002 D3).
     pub fn webview_size(
         &mut self,

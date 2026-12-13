@@ -519,6 +519,7 @@ grow = [
   [294, "Present the result subtree in the active search column and use its controller bounds (LLP 1263.002 D1)."],
   [1, "Install hover input on the AppKit engine worker (LLP 1252 D3 and section 8)."],
   [16, "Deliver host commands in order with AppKit dialog updates (LLP 1250.001 D3 and LLP 1258.001 D3)."],
+  [216, "Keep document grants on the displayed frame and bound retries after AppKit rejects a whole frame (LLP 1250.001 D3 and LLP 1253.002)."],
 ]
 
 [[piece]]
@@ -788,6 +789,7 @@ grow = [
   [41, "Apply live image sizes together in one layout turn and retire obsolete entries (LLP 1250.001 D3 and LLP 1252 section 8)."],
   [49, "Resolve the controlled result root inside its visit and admit its owner samples (LLP 1263.002 D1)."],
   [3, "Defer command-only drains during a pending acknowledgement (LLP 1250.001 D3 and LLP 1258.001 D3)."],
+  [49, "Resolve a worker reader grant and check the live message before applying its height (LLP 1250.001 D3 and LLP 1253.002)."],
 ]
 
 [[piece]]
@@ -1685,6 +1687,7 @@ grow = [
   [-414, "Move modules/desktop-secrets into feature-gated secrets::desktop."],
   [171, "Use one Apple web configuration and navigation delegate for the isolated, script-free local reader."],
   [72, "Decode reactive HTML documents and invalidate previous reader loads and measurements on replacement."],
+  [18, "Retry a deferred document height until accepted or superseded (LLP 1250.001 D3 and LLP 1253.002)."],
 ]
 
 [[piece]]
@@ -1955,6 +1958,7 @@ grow = [
   [59, "Batch AppKit image reports and retry on worker backpressure (LLP 1250.001 D3 and LLP 1252 section 8)."],
   [29, "Keep hover on an enclosing row when its action receives the pointer (LLP 1252 D3 and section 8)."],
   [27, "Keep list focus and scheme changes on the worker with ordered AppKit delivery (LLP 1250.001 D3 and LLP 1258.001 D3)."],
+  [17, "Select the worker reader entry points only for list windows with local HTML (LLP 1250.001 D3 and LLP 1253.002)."],
 ]
 
 [[piece]]

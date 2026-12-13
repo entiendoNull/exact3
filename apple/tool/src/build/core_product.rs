@@ -387,6 +387,7 @@ impl Selected {
             literal_colours: false,
             debug_info: false,
             appkit_host: false,
+            mac_reader: false,
             host_requires_std,
             ibex_carrier: self.ibex_carrier,
             mac_store: None,
@@ -780,6 +781,8 @@ pub struct CoreArchivePlan {
     pub debug_info: bool,
     /// Enable `Host::Appkit` snapshot validation in `apple/src/snapshot.rs` (`LLP 1258.001` D1).
     pub appkit_host: bool,
+    /// A virtualized AppKit list presents a local WebKit document on the worker.
+    pub mac_reader: bool,
     /// Swift entry points that need the full session even in the minimal scene catalogue.
     pub host_requires_std: bool,
     pub ibex_carrier: bool,
@@ -827,6 +830,9 @@ pub fn core_archive_recipe(
     }
     if plan.appkit_host {
         extra_cfgs.push("exact_host_appkit");
+        if plan.mac_reader {
+            extra_cfgs.push("exact_mac_reader");
+        }
         // The inputs archive accepts owned replies from either Mac provider.
         if plan.piece == "inputs" && (plan.ibex_carrier || plan.mac_store.is_some()) {
             extra_cfgs.push("exact_mac_calls");
