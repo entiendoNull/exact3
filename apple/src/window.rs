@@ -398,6 +398,30 @@ pub unsafe extern "C" fn exact_session_set_modal_bounds(
 }
 
 /// # Safety
+/// The session is live and exclusive. The owner identifies a mounted visit.
+#[cfg_attr(any(not(feature = "captured-archive"), exact_apple_canvas), no_mangle)]
+pub unsafe extern "C" fn exact_session_attach_inspector(
+    raw: *mut c_void,
+    visit: u64,
+    owner: exact_engine_api::ContentOwnerId,
+    attached: bool,
+) -> i32 {
+    let s = &mut *raw.cast::<Session>();
+    #[cfg(not(exact_apple_canvas))]
+    {
+        let result = s
+            .engine()
+            .map(|loaded| loaded.engine.attach_inspector(visit, owner, attached));
+        s.record_resize_with_insets(result)
+    }
+    #[cfg(exact_apple_canvas)]
+    {
+        let _ = (s, visit, owner, attached);
+        -1
+    }
+}
+
+/// # Safety
 /// The session is live and exclusive. A non-null sample is readable for this call.
 #[cfg_attr(any(not(feature = "captured-archive"), exact_apple_canvas), no_mangle)]
 pub unsafe extern "C" fn exact_session_update_owner(
@@ -1080,6 +1104,30 @@ macro_rules! window_entries {
             {
                 let _ = (s, modal_group, width, height);
                 0
+            }
+        }
+
+        /// # Safety
+        /// The session is live and exclusive. The owner identifies a mounted visit.
+        #[export_name = concat!($prefix, "attach_inspector")]
+        pub unsafe extern "C" fn exact_session_attach_inspector(
+            raw: *mut c_void,
+            visit: u64,
+            owner: $crate::ContentOwnerId,
+            attached: bool,
+        ) -> i32 {
+            let s = &mut *raw.cast::<$crate::captured_session::Session<$engine>>();
+            #[cfg(not(exact_apple_canvas))]
+            {
+                let result = s
+                    .engine()
+                    .map(|loaded| loaded.engine.attach_inspector(visit, owner, attached));
+                s.record_resize_with_insets(result)
+            }
+            #[cfg(exact_apple_canvas)]
+            {
+                let _ = (s, visit, owner, attached);
+                -1
             }
         }
 

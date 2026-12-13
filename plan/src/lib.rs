@@ -459,6 +459,21 @@ impl Plan {
     fn validate_base_semantics(&self) -> Result<(), PlanError> {
         self.validate_unsettled()?;
         self.validate_list_maxima()?;
+        for (i, request) in self.route_inspectors.iter().enumerate() {
+            let slot = request.route.0;
+            if !self
+                .routes
+                .get(slot as usize)
+                .is_some_and(|r| r.parent.is_some() && r.presentation == RoutePresentation::Sheet)
+                || (i > 0 && self.route_inspectors[i - 1].route.0 >= slot)
+            {
+                return Err(PlanError::BadReference {
+                    table: "route_inspectors",
+                    row: i as u32,
+                    field: "route",
+                });
+            }
+        }
         let activity = !self.activity_slots.is_empty();
         if self.snapshot_entry.is_empty() {
             if self.snapshot_refresh.is_some() || activity {

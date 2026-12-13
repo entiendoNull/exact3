@@ -903,3 +903,40 @@ component App:
         assert!(links.contains("func usesOwnerKeyboard("));
     }
 }
+
+#[test]
+fn inspector_adds_a_split_container_and_owner_sampling_only_when_requested() {
+    for (attr, selected) in [("", false), ("navigationInspector=true", true)] {
+        let plan = contract::compile(&format!(
+            r#"
+routes nav:
+  home "/":
+    detail "/detail"
+    info "/info"
+component App:
+  view:
+    main navigationBack="back" navigationKey=`${{top(nav).id}}`:
+      for e in stack(nav) key=e.id:
+        if e.name == "home":
+          column navigationKey=`${{e.id}}` navigationSplit="split":
+            text "Home"
+        if e.name == "info":
+          column navigationKey=`${{e.id}}` navigationPresentation="modal" {attr}:
+            text "Info"
+"#
+        ))
+        .unwrap();
+        let mut hooks = SwiftHooks {
+            owner: super::owner_policy(&plan),
+            window_host: true,
+            ..Default::default()
+        };
+        let mut sources = Vec::new();
+        hooks.select_header_search(false, &mut sources);
+        assert_eq!(
+            sources.iter().any(|p| p.ends_with("Inspector.swift")),
+            selected
+        );
+        assert_eq!(hooks.owner.enabled && hooks.owner.owner_keyboard, selected);
+    }
+}

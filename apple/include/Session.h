@@ -106,6 +106,7 @@ const uint8_t *exact_snapshot_side_text(const void *, uint32_t, uint64_t, size_t
 
 typedef struct { float top, right, bottom, left; } ExactSafeAreaInsets;
 typedef struct { uint32_t node, generation; } ExactContentOwnerId;
+int32_t exact_session_attach_inspector(void *, uint64_t, ExactContentOwnerId, bool);
 typedef struct {
     float width, height;
     ExactSafeAreaInsets safe_area;

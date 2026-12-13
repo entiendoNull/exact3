@@ -1396,3 +1396,6 @@ component App:
         assert_eq!(node_frame(&mut engine, &scene, "detail").2, widths[1]);
     }
 }
+
+#[path = "layout_env_1245/inspector.rs"]
+mod inspector;

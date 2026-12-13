@@ -282,6 +282,7 @@ pub(crate) struct OwnerPolicy {
     pub enabled: bool,
     pub keep_height: bool,
     pub owner_keyboard: bool,
+    pub inspector: bool,
     pub search_detail: bool,
     pub inset_padding: bool,
     pub routed: bool,
@@ -304,16 +305,19 @@ pub(crate) fn owner_policy(plan: &exact_plan::Plan) -> OwnerPolicy {
             b.kind == exact_plan::BindingKind::Prop
                 && b.id == exact_schema::PropId::NavigationBack as u16
         });
-    let owner_keyboard = routed
-        && (crate::selection::header_search(plan)
-            || plan.bindings.iter().any(|b| {
-                b.kind == exact_plan::BindingKind::Style
-                    && b.id == exact_schema::StyleId::SafeArea as u16
-            }));
+    let inspector = !plan.route_inspectors.is_empty();
+    let owner_keyboard = inspector
+        || routed
+            && (crate::selection::header_search(plan)
+                || plan.bindings.iter().any(|b| {
+                    b.kind == exact_plan::BindingKind::Style
+                        && b.id == exact_schema::StyleId::SafeArea as u16
+                }));
     OwnerPolicy {
         enabled: widget.is_some() || local || owner_keyboard,
         routed,
         owner_keyboard,
+        inspector,
         search_detail: owner_keyboard
             && plan.bindings.iter().any(|b| {
                 b.kind == exact_plan::BindingKind::Prop

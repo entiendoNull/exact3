@@ -165,6 +165,12 @@ impl CapturedInputs {
         );
         emit(
             navigation,
+            "attach_inspector",
+            "int32_t",
+            "void *, uint64_t, ExactContentOwnerId, bool",
+        );
+        emit(
+            navigation,
             "update_owner",
             "int32_t",
             "void *, ExactContentOwnerId, const ExactOwnerSample *",
@@ -710,6 +716,9 @@ pub(super) fn add_event_sources(
 
 impl super::swift_hooks::SwiftHooks {
     pub(crate) fn select_header_search(&mut self, search: bool, sources: &mut Vec<PathBuf>) {
+        if self.owner.inspector && self.window_host {
+            sources.push(crate::root().join("apple/swift/Inspector.swift"));
+        }
         self.header_search =
             search && self.field && self.window_host && !self.worker_engine && !self.canvas;
         if self.header_search {

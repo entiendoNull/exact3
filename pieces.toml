@@ -524,6 +524,7 @@ grow = [
   [1, "Install hover input on the AppKit engine worker (LLP 1252 D3 and section 8)."],
   [16, "Deliver host commands in order with AppKit dialog updates (LLP 1250.001 D3 and LLP 1258.001 D3)."],
   [216, "Keep document grants on the displayed frame and bound retries after AppKit rejects a whole frame (LLP 1250.001 D3 and LLP 1253.002)."],
+  [377, "Mount one Info controller in the native inspector or sheet and report its placement (LLP 1263.001 D1)."],
 ]
 
 [[piece]]
@@ -795,6 +796,7 @@ grow = [
   [3, "Defer command-only drains during a pending acknowledgement (LLP 1250.001 D3 and LLP 1258.001 D3)."],
   [49, "Resolve a worker reader grant and check the live message before applying its height (LLP 1250.001 D3 and LLP 1253.002)."],
   [28, "Explain the unavailable serving origin before constructing a native HTTP request."],
+  [157, "Keep the measured attachment of the active inspector and dismiss it with its detail (LLP 1263.001 D1)."],
 ]
 
 [[piece]]
