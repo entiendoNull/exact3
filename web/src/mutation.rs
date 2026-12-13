@@ -312,7 +312,11 @@ pub(crate) fn script(
     }
     let persisted_slots = crate::web_persist::eligible_slots(plan, census, &reached);
     if !persisted_slots.is_empty() {
-        js.push_str(&crate::web_persist::runtime(plan, &persisted_slots)?);
+        js.push_str(&crate::web_persist::runtime(
+            plan,
+            &persisted_slots,
+            census.settings.as_ref(),
+        )?);
     }
     for (i, id) in reached.iter().enumerate() {
         census.record(format!("slot {id}"), "script");

@@ -156,6 +156,7 @@ pub(crate) struct Census {
     pub fragment_mode: Option<String>,
     pub title: String,
     pub app_id: Option<String>,
+    pub(crate) settings: Option<crate::web_persist::Settings>,
     /// The manifest's `auth.web`, with its issuer, for a page with web sign-in (`auth.rs`).
     pub(crate) web_auth: Option<contract::WebAuth>,
     pub webpage_origin: Option<String>,

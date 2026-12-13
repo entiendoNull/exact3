@@ -118,6 +118,82 @@ async function visit(html, run, answer) {
 }
 
 const read = (page, id) => page.getByTestId(id).textContent();
+
+for (const dev of [false,true]) {
+  test(`declared settings survive publication and import each typed value once (${dev ? 'development' : 'release'})`, async () => {
+    const source = `component App:
+  state maximum = 2 persist
+  state factor = 1 persist
+  action choose:
+    factor = 0.5
+  action increase:
+    maximum = 3
+  view:
+    column:
+      text maximum.toString() testId="maximum"
+      text factor.toString() testId="factor"
+      button "Choose" press=choose
+      button "Increase" press=increase
+`;
+    const old = 'vfx-editor:renderScale';
+    const settings = {
+      namespace:'dev.exact.editor', version:1,
+      slots:{maximum:{from:[{key:old,path:['max']}]},factor:{from:[{key:'editor:bad'}, {key:old,path:['factor']}]}}
+    };
+    const buildPage = (tag, id, config, cosmetic = '') => {
+      const manifest = {name:'Editor',app:{id,name:'Editor'},web_settings:config};
+      const {result,out} = build(`settings-${dev}-${tag}`, source + cosmetic, dev, {'app.json':JSON.stringify(manifest)});
+      expect(result.exitCode,result.stdout.toString()).toBe(0);
+      return readFileSync(join(out,'index.html'),'utf8');
+    };
+    const first=buildPage('first','dev.exact.studio',settings);
+    const rebuilt=buildPage('rebuild','dev.exact.studio',settings,'      text "Help"\n');
+    const peer=buildPage('peer','dev.exact.game',{...settings,slots:{maximum:{},factor:{}}});
+    expect(peer).not.toContain('Object.hasOwn(item');
+    const unrelated=buildPage('other','dev.exact.other',{version:1,slots:{factor:{}}});
+    const pages=new Map([['/other',unrelated],['/game',peer],['/rebuild',rebuilt]]);
+    await visit(first, async (page, url) => {
+      await page.goto(new URL('/seed',url).href);
+      await page.evaluate(old=>{
+        localStorage.setItem(old,JSON.stringify({max:1,factor:0.75}));
+        localStorage.setItem('editor:bad','{');
+        localStorage.setItem('untouched','sentinel');
+      },old);
+      await page.goto(url.href);
+      expect(await read(page,'maximum')).toBe('1');
+      expect(await read(page,'factor')).toBe('0.75');
+      await page.evaluate(old=>localStorage.setItem(old,JSON.stringify({max:9,factor:0.9})),old);
+      await page.reload();
+      expect(await read(page,'factor')).toBe('0.75');
+      const stale=await page.context().newPage();
+      await stale.goto(new URL('/game',url).href);
+      expect(await read(stale,'factor')).toBe('0.75');
+      await page.getByRole('button',{name:'Choose'}).click();
+      await stale.getByRole('button',{name:'Increase'}).click();
+      await stale.close();
+      for (const route of ['/rebuild','/game']) {
+        await page.goto(new URL(route,url).href);
+        expect(await read(page,'factor')).toBe('0.5');
+        expect(await read(page,'maximum')).toBe('3');
+      }
+      await page.goto(new URL('/other',url).href);
+      expect(await read(page,'factor')).toBe('1');
+      expect(await page.evaluate(()=>localStorage.getItem('untouched'))).toBe('sentinel');
+      await page.evaluate(old=>{
+        localStorage.clear();
+        localStorage.setItem(old,JSON.stringify({max:'wrong',factor:0.25}));
+      },old);
+      await page.goto(url.href);
+      expect(await read(page,'maximum')).toBe('2');
+      expect(await read(page,'factor')).toBe('0.25');
+      await page.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw new DOMException('storage unavailable','SecurityError')}}));
+      await page.reload();
+      expect(await read(page,'factor')).toBe('1');
+      await page.getByRole('button',{name:'Choose'}).click();
+      expect(await read(page,'factor')).toBe('0.5');
+    }, path => path==='/seed' ? new Response('<html></html>',{headers:{'content-type':'text/html'}}) : pages.has(path) ? new Response(pages.get(path),{headers:{'content-type':'text/html'}}) : undefined);
+  });
+}
 for (const engine of ['chromium', 'firefox']) {
   test(`a native color well fills its cell and keeps keyboard focus in ${engine}`, async () => {
     const html = publish(`color-well-${engine}`, `component App:

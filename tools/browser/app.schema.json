@@ -303,6 +303,39 @@
       },
       "x-ios-impact": "metadata-only"
     },
+    "web_settings": {
+      "type": "object",
+      "required": ["version", "slots"],
+      "additionalProperties": false,
+      "properties": {
+        "namespace": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
+        "version": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "slots": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["key"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "key": { "type": "string", "minLength": 1 },
+                    "path": { "type": "array", "items": { "type": "string" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "Root persisted settings with stable same-origin storage keys. The namespace defaults to app.id.",
+      "x-ios-impact": "metadata-only"
+    },
     "web_worlds": {
       "type": "object",
       "additionalProperties": {

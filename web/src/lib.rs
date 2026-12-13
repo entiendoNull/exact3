@@ -567,6 +567,13 @@ fn prepare_inner(
     plan.facts.development = options.development;
     census.app_id = manifest["app"]["id"].as_str().map(str::to_owned);
     plan.facts.app_id = census.app_id.clone();
+    census.settings = web_persist::Settings::read(manifest, &plan).map_err(|why| {
+        refusal(
+            INPUT,
+            why,
+            "Declare root persisted states in web_settings.slots in app.json",
+        )
+    })?;
     census.web_auth = contract::web_auth(manifest).ok().flatten();
     census.webpage_origin = manifest["app"]["origin"]
         .as_str()
