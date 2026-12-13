@@ -446,7 +446,9 @@ class SceneState {
             val oldUrl = node.imageUrl
 
             if ((mask and MASK_GEOM) != 0) {
-                node.generation = buf.int
+                val nextGeneration = buf.int
+                if (node.generation != nextGeneration && id in gestureNodeIds) gesturesChanged = true
+                node.generation = nextGeneration
                 node.kind = buf.get().toInt() and 0xFF
                 node.role = buf.get().toInt() and 0xFF
                 node.flags = buf.int

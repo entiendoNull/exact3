@@ -537,6 +537,7 @@ grow = [
   [23, "Transfer the window font environment to the Apple worker (LLP 1250.001 D1 and LLP 1252 section 8)."],
   [51, "Preserve embedded accessibility and bind native button symbols with the current caption (LLP 1245.000 S3)."],
   [3, "Resolve native button symbols against the mounted host traits (LLP 1245.000 S3)."],
+  [41, "Retire a recycled native gesture node’s motion state and undelivered feedback."],
 ]
 
 [[piece]]
@@ -1775,6 +1776,7 @@ grow = [
   [47, "Add generation-atomic open_assets, open_app_and_ibc, and open_ibex_worker to AndroidDeliveryHost per LLP 1172.014 and LLP 1208.001 D4."],
   [27, "Validate gestureTakeCommits array lengths with checked_mul/jint::try_from and delete per-commit JNI local references in android/session."],
   [13, "Make ExactDelivery.close() atomic via AtomicLong and preserve primary stageBlobStream IOExceptions via try-with-resources."],
+  [3, "Discard the retired node’s native gesture feedback and motion values."],
 ]
 
 [[piece]]
@@ -1821,6 +1823,7 @@ grow = [
   [217, "Fix Android P2 video stack Z-order/position/error redaction, ExactWorldHost boot-order postMessage state, and RAII ScopedEnv/JniWakeBox exception guards."],
   [100, "Apply the declared keyboard policy to system bars and IME samples in one turn (LLP 1245.000 S3)."],
   [5, "Report bottom clearance from native placement and content resize (LLP 1245.000 S3)."],
+  [3, "Retire native gestures on a scene generation change and cancel input captured on the old handle."],
 ]
 
 [[piece]]

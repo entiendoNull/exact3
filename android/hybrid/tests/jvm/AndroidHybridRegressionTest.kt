@@ -147,15 +147,21 @@ object AndroidHybridRegressionTest {
 
     private fun testReparentedGesture() {
         val scene = SceneState()
-        for (parent in 1..2) {
+        fun publish(parent: Int, generation: Int, declareGesture: Boolean = false): Boolean {
+            val version = scene.gesturesVersion
             val buf = ByteBuffer.allocate(96).order(ByteOrder.LITTLE_ENDIAN)
             buf.putLong(1).putInt(1).put(0.toByte()).put(ByteArray(12)) // incremental, no root or ID lists
             buf.putInt(1).putInt(3).put(MASK_GEOM.toByte())
-            buf.putInt(1).putShort(0).putInt(0).putInt(parent).put(ByteArray(17))
-            if (parent == 1) buf.putInt(1).putInt(3).putInt(1).put(65.toByte())
+            buf.putInt(generation).putShort(0).putInt(0).putInt(parent).put(ByteArray(17))
+            if (declareGesture) buf.putInt(1).putInt(3).putInt(1).put(65.toByte())
             scene.applyDelta(buf.array().copyOf(buf.position()))
             check(scene.gestureAncestors == setOf(parent))
+            return scene.gesturesVersion != version
         }
+        check(publish(1, 1, declareGesture = true))
+        check(!publish(2, 1))
+        check(publish(2, 2))
+        check(!publish(2, 2))
     }
 
     private fun testFontStackGenericBeforeBundledDoesNotInvert() {

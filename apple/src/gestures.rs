@@ -215,6 +215,9 @@ impl AppleGestureSession {
     /// Detaches all gesture programs on `node`.
     pub fn detach_node(&mut self, node: u64) {
         let evs = self.runtime.detach_node(node, &mut self.engine);
+        self.engine.remove(node);
+        self.pending_commits.retain(|commit| commit.node != node);
+        self.pending_haptics.retain(|cue| cue.node != node);
         self.record_events(evs);
     }
 
@@ -1048,6 +1051,45 @@ pub unsafe extern "C" fn exact_gesture_observe_style(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recycled_photo_starts_at_identity_and_only_live_releases_are_delivered() {
+        let mut session = AppleGestureSession::new();
+        let dsl = "photo-transform(min-scale=0.6, max-scale=3.0)";
+        for (node, start) in [(41, 0.0), (42, 1.0)] {
+            session.register_dsl(node, dsl).unwrap();
+            for (id, phase, x, time) in [
+                (1, PointerPhase::Down, -40., 0.),
+                (2, PointerPhase::Down, 40., 0.005),
+                (1, PointerPhase::Move, -70., 0.03),
+                (2, PointerPhase::Move, 90., 0.035),
+                (1, PointerPhase::Up, -70., 0.05),
+                (2, PointerPhase::Up, 90., 0.055),
+            ] {
+                session
+                    .step_pointer(PointerSample::new(id, phase, x, 0., start + time), &[node])
+                    .unwrap();
+            }
+        }
+        assert_eq!(
+            session
+                .pending_commits
+                .iter()
+                .map(|event| event.node)
+                .collect::<Vec<_>>(),
+            [41, 42]
+        );
+        session.detach_node(41);
+        session.register_dsl(41, dsl).unwrap();
+        let (replacement, _) = session.sample_transform(41, 2.);
+        assert_eq!(&replacement[..3], &[0., 0., 1.]);
+        let commits = session.take_commits();
+        assert_eq!(commits.len(), 1);
+        assert_eq!(commits[0].node, 42);
+        assert!(
+            matches!(commits[0].kind, GestureCommitKind::TransformRelease { scale, .. } if scale > 1.)
+        );
+    }
 
     #[test]
     fn seeded_apple_hybrid_scroll_arbitration_and_haptics() {
