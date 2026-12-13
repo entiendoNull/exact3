@@ -356,6 +356,35 @@ component App:
         }
         assert_eq!(poll.started.len(), 1, "worker must emit HTTP fetch work");
         let req = poll.started.pop().unwrap();
+        // Both publications can reach the main loop before it polls the carrier.
+        let mut cancelled = (&*req.cast::<Work<WorkerCapability>>()).clone();
+        cancelled.capability.ticket += 1;
+        let ticket = cancelled.capability.ticket;
+        let state = &mut *session.cast::<WorkerSession>();
+        let mut answered = cancelled.capability.clone();
+        answered.ticket = ticket + 2;
+        state.pending_replies.push_back((
+            answered,
+            Reply::Response {
+                status: 200,
+                headers: vec![],
+                body: vec![],
+            },
+        ));
+        state.work_queue.push_back(cancelled);
+        state.receive_requests(vec![], vec![ticket, ticket + 1, ticket + 2]);
+        assert!(state.pending_replies.is_empty());
+        exact_worker_carrier_poll(
+            session,
+            (&mut poll as *mut PollState).cast(),
+            on_start,
+            on_abort,
+        );
+        assert!(
+            poll.started.is_empty(),
+            "cancelled work must never reach the wire"
+        );
+        assert_eq!(poll.aborted, [ticket + 1]);
         let mut url_len = 0;
         let url_ptr = exact_worker_carrier_url(req, &mut url_len);
         let url = std::str::from_utf8(slice::from_raw_parts(url_ptr, url_len)).unwrap();

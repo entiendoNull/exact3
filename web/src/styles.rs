@@ -169,13 +169,13 @@ pub(crate) fn control_paint(
     plan: &crate::plan::Plan,
     census: &mut crate::census::Census,
 ) -> Result<(), (usize, String)> {
-    let tuples = (0..exact_plan_kernel_helpers::bridge::tuples(plan)).collect();
     let paint = |census: &mut crate::census::Census,
                  site: usize,
                  selector: &str,
                  b: exact_plan::BindingsRow| {
         let value = crate::expr::constant(plan, b.expr, &Default::default())
             .ok_or_else(|| (site, format!("a literal {selector} style")))?;
+        let tuples = crate::mode::control_tuples(plan, exact_plan::NodesId(site as u32));
         let (css, _) =
             crate::mode::leaf(plan, &b, &value, &tuples, census).map_err(|why| (site, why))?;
         census.paired_paint |= css.paired;

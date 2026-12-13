@@ -853,3 +853,37 @@ fn scroll_coalesce_merges_only_contiguous_tail_and_reserves_settlement() {
     );
     assert_eq!(got[4], "ack 1");
 }
+
+#[test]
+fn reply_backpressure_preserves_order_and_wakes_without_a_revision() {
+    let h = harness(4, true, Seed::None);
+    h.worker.post(Event::Back).unwrap();
+    h.entered.recv_timeout(Duration::from_secs(2)).unwrap();
+    let mut pending = (1..=4)
+        .map(|i| (i, Reply::Called(Ok(vec![i as u8]))))
+        .collect();
+    let result = h.worker.deliver_pending(&mut pending);
+    let settlement = h.worker.acknowledge(ack(7));
+    h.release.send(()).unwrap();
+    assert_eq!(result, Ok(()));
+    assert!(settlement.is_ok());
+    assert_eq!(pending.len(), 2);
+    assert_eq!(pending.front(), Some(&(3, Reply::Called(Ok(vec![3])))));
+    h.wakes.recv_timeout(Duration::from_secs(2)).unwrap();
+    barrier(&h.worker);
+    assert!(h.worker.drain().revision.unwrap().is_none());
+    h.worker.deliver_pending(&mut pending).unwrap();
+    assert!(pending.is_empty());
+    barrier(&h.worker);
+    assert_eq!(
+        h.log.try_iter().collect::<Vec<_>>(),
+        [
+            "Back",
+            "deliver 1",
+            "deliver 2",
+            "ack 7",
+            "deliver 3",
+            "deliver 4"
+        ]
+    );
+}

@@ -586,8 +586,11 @@ pub unsafe extern "C" fn exact_worker_mac_calls_pump(
                 info,
                 app_call: Some(cap),
             };
+            s.pending_replies.push_back((token, reply));
+        }
+        if !s.pending_replies.is_empty() {
             worker
-                .deliver(token, reply)
+                .deliver_pending(&mut s.pending_replies)
                 .map_err(|e| format!("app reply refused: {e:?}"))?;
         }
         Ok(std::mem::take(&mut s.meta.0.lock().unwrap().appkit.calls))

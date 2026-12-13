@@ -1427,10 +1427,14 @@ fn build_window_fixture(
         (selected.vectors, "Vectors"),
         (selected.custom_fonts, "Fonts"),
         (selected.clock, "Wake"),
+        (selected.transport, "TransportHost"),
     ] {
         if enabled {
             compile.arg(host.join(format!("{file}.swift")));
         }
+    }
+    if selected.transport {
+        compile.arg(ws.join("apple/transport/Carrier.swift"));
     }
     if selected.worker_engine {
         compile.arg(ws.join("apple/worker/CoreTextMeasure.swift"));
@@ -1483,16 +1487,13 @@ fn run_window(home: &tempfile::TempDir, name: &str, argument: Option<&str>) {
     }
 }
 
-#[path = "mail/mod.rs"]
 mod mail;
 
 #[path = "reader/mod.rs"]
 mod reader;
 
-#[path = "menus/mod.rs"]
 mod menus;
 
-#[path = "tabs/mod.rs"]
 mod tabs;
 
 #[path = "select/mod.rs"]

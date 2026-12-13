@@ -214,10 +214,16 @@ impl WorkerCore {
             m.quiet = quiet;
         }
         m.armed_deadline = armed;
+        m.url = url;
         if let Some(bytes) = kept {
             m.kept_bytes = Some(bytes);
+            // A kept answer can change without producing a scene revision.
+            #[cfg(exact_host_appkit)]
+            if let Some(wake) = m.wake.clone() {
+                drop(m);
+                wake.call();
+            }
         }
-        m.url = url;
     }
 
     fn advance_loader_clock(&mut self) {
@@ -519,6 +525,7 @@ pub struct WorkerSession {
     error: String,
     work_queue: VecDeque<Work<WorkerCapability>>,
     cancelled_queue: VecDeque<Ticket>,
+    pending_replies: VecDeque<(WorkerCapability, Reply)>,
     wait_next_take_ms: u64,
     last_scroll_offset: BTreeMap<u32, f64>,
     viewport_height: f64,
@@ -546,6 +553,7 @@ impl WorkerSession {
             error,
             work_queue: VecDeque::new(),
             cancelled_queue: VecDeque::new(),
+            pending_replies: VecDeque::new(),
             wait_next_take_ms: 0,
             last_scroll_offset: BTreeMap::new(),
             viewport_height: 844.0,
@@ -678,6 +686,7 @@ impl WorkerSession {
                 error: String::new(),
                 work_queue: VecDeque::new(),
                 cancelled_queue: VecDeque::new(),
+                pending_replies: VecDeque::new(),
                 wait_next_take_ms: 0,
                 last_scroll_offset: BTreeMap::new(),
                 viewport_height,
@@ -760,12 +769,9 @@ impl WorkerSession {
         };
         #[cfg(not(all(exact_host_appkit, exact_native)))]
         let published = worker.drain();
-        for w in published.work {
-            self.work_queue.push_back(w);
-        }
-        for c in published.cancelled {
-            self.cancelled_queue.push_back(c);
-        }
+        self.receive_requests(published.work, published.cancelled);
+        // Retry after rearming the mailbox so a concurrent drain cannot lose the wake.
+        self.retry_replies();
         for n in published.notifications {
             match n {
                 Notification::Verdict { verdict, .. } => match verdict {

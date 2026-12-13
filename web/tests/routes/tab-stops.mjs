@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {brotliCompressSync, constants} from 'node:zlib';
 import {siteFor} from '../routes-browser.mjs';
-import {publication} from '../routes-publication.mjs';
+import {serveStatic} from '../../serve/serve.mjs';
 import {fixtureReady} from '../support/browser.mjs';
 import {once} from '../support/differential.mjs';
 
@@ -379,6 +379,8 @@ async function keyFrom(p,from,name,to) {
 // A press can query only its list, test at most N-1 other members and focus once.
 async function arrowWork(p, count, kind, mode) {
   if(kind==='local-late')await click(p,'show');
+  // The first key hydrates the cold page. Measure the inserted tabs after that turn.
+  if(kind==='routed-history')await arrow(p,'role-tab-home','ArrowRight','role-tab-search');
   await p.evaluate(`(()=>{
     const list=document.querySelector('${kind==='local-fragment'?'#mount ':''}[role=tablist]');
     const makeTab=(i)=>Object.assign(document.createElement('button'),{role:'tab',textContent:'Tab '+i});
@@ -486,7 +488,8 @@ export function tabStopTests({test,tab,afterAll}) {
   async function serve(kind,mode,run,navigate=true,seed,errors=[]) {
     await (built??=fixtures());
     const site=join(output,kind,mode);
-    const handler=kind.startsWith('routed')?publication(site).handler:(req,res)=>{
+    const handler=(req,res)=>{
+      if(kind.startsWith('routed'))return serveStatic(site,req,res);
       res.setHeader('Content-Type','text/html');
       const html=readFileSync(join(site,'index.html'),'utf8');
       if(kind!=='local-fragment'){res.end(html);return;}

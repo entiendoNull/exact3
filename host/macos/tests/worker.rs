@@ -296,3 +296,45 @@ fn routed_lists_post_navigation_and_read_only_the_shown_viewport() {
         assert!(!swift.contains("exact_worker_update_owner"));
     }
 }
+
+#[test]
+fn network_list_uses_the_same_owner_for_requests_replies_and_kept_answers() {
+    let plan = contract::compile(include_str!("mail/network.contract")).unwrap();
+    let mut config = MacosAppConfig::defaults_for("Inbox");
+    for worker in [true, false] {
+        config.worker_engine = worker;
+        let selected = select_for_plan(&plan, &config, true);
+        assert!(selected.transport);
+        assert_eq!(selected.worker_engine, worker);
+        let (header, swift) = emit_links(&selected);
+        for entry in [
+            "poll",
+            "release",
+            "ticket",
+            "url",
+            "method",
+            "request_body",
+            "header_count",
+            "header_name",
+            "header_value",
+            "request_debug",
+            "deliver",
+            "open_kept",
+            "take_kept",
+        ] {
+            let symbol = format!("exact_worker_carrier_{entry}");
+            assert_eq!(header.contains(&format!("{symbol}(")), worker, "{entry}");
+            assert_eq!(
+                swift.contains(&format!("let exact_carrier_{entry} = {symbol}")),
+                worker,
+                "{entry}"
+            );
+        }
+        assert!(swift.contains("MacTransportHost()"));
+        assert!(swift.contains("persistKept: host.isPrimaryWindow"));
+        assert_eq!(swift.contains("WorkerSessionHost.attach"), worker);
+        assert_eq!(swift.contains("WorkerSessionHost.detach"), worker);
+    }
+    config.worker_engine = true;
+    assert!(!select_for_plan(&plan, &config, false).worker_engine);
+}

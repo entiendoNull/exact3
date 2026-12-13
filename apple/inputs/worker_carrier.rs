@@ -1,6 +1,46 @@
 //! Worker transport and clock C FFI entries (`LLP 1250.001`).
 use super::*;
 
+impl WorkerSession {
+    pub(super) fn receive_requests(
+        &mut self,
+        work: Vec<Work<WorkerCapability>>,
+        cancelled: Vec<Ticket>,
+    ) {
+        self.work_queue.extend(work);
+        if !cancelled.is_empty() {
+            // A request and its cancellation can arrive between carrier polls.
+            // Only abort requests the host has actually started.
+            let mut retired: std::collections::BTreeSet<_> = cancelled.iter().copied().collect();
+            self.work_queue
+                .retain(|request| !retired.remove(&request.capability.ticket));
+            self.pending_replies.retain(|(capability, _)| {
+                #[cfg(exact_mac_calls)]
+                if capability.app_call.is_some() {
+                    return true;
+                }
+                !retired.remove(&capability.ticket)
+            });
+            self.cancelled_queue.extend(
+                cancelled
+                    .into_iter()
+                    .filter(|ticket| retired.remove(ticket)),
+            );
+        }
+    }
+
+    pub(super) fn retry_replies(&mut self) {
+        if self.pending_replies.is_empty() {
+            return;
+        }
+        if let Some(worker) = &self.worker {
+            if let Err(error) = worker.deliver_pending(&mut self.pending_replies) {
+                self.error = format!("response delivery refused: {error:?}");
+            }
+        }
+    }
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn exact_worker_carrier_poll(
     raw: *mut c_void,
@@ -10,12 +50,8 @@ pub unsafe extern "C" fn exact_worker_carrier_poll(
 ) {
     let s = &mut *raw.cast::<WorkerSession>();
     if let Some(ref worker) = s.worker {
-        for w in worker.take_work() {
-            s.work_queue.push_back(w);
-        }
-        for c in worker.take_cancelled() {
-            s.cancelled_queue.push_back(c);
-        }
+        let (work, cancelled) = worker.take_requests();
+        s.receive_requests(work, cancelled);
     }
     while let Some(ticket) = s.cancelled_queue.pop_front() {
         abort(context, ticket);
@@ -126,10 +162,16 @@ pub unsafe extern "C" fn exact_worker_carrier_deliver(
     let reply = *Box::from_raw(reply.cast::<Reply>());
     let req = &*request.cast::<Work<WorkerCapability>>();
     let value = match &s.worker {
-        Some(w) => match w.deliver(req.capability.clone(), reply) {
-            Ok(_) => "Accepted".into(),
-            Err(v) => format!("{v:?}"),
-        },
+        Some(w) => {
+            s.pending_replies.push_back((req.capability.clone(), reply));
+            match w.deliver_pending(&mut s.pending_replies) {
+                Ok(()) => "Accepted".into(),
+                Err(v) => {
+                    s.pending_replies.pop_back();
+                    format!("{v:?}")
+                }
+            }
+        }
         None => "Ended".into(),
     };
     s.output = value;

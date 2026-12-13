@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { analyzeImage, binaryName, decodePng, formatReport, inspect, parseInspectArgs, verifyLookReport } from '../inspect.mjs';
 import { Refusal } from '../line.mjs';
-import { scratch } from './games.mjs';
+import { ENGINE, scratch } from './games.mjs';
 
 const root = scratch('inspect');
 afterAll(root.remove);
@@ -482,6 +482,26 @@ test('inspect locates sparse RGB changes even when the percentage rounds to zero
   assert.deepEqual(changed.changed_bounds, [9, 3, w, h]);
   assert(!changed.warnings.includes('input_had_no_effect'));
 });
+
+test('inspect reports the producer, authored location and source of a rejected shader', async () => {
+  const out = join(root.dir, 'rejected-shader');
+  const child = Bun.spawn([
+    process.execPath, join(ENGINE, 'game/dev/game.mjs'), '--dir', join(ENGINE, 'game/native'),
+    'inspect', '--example', 'rejected-shader', '--shot', 'bad:1', '--size', '96x64', '--out', out,
+  ], { stdout: 'ignore', stderr: 'pipe' });
+  const [status, error] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+  assert.equal(status, 2, error);
+  assert.match(error, /held inspect shot failed/);
+  if (error.includes('no adapter; fix: install a GPU driver')) {
+    console.error('NOT RUN: inspect shader diagnostic needs a GPU adapter');
+    return;
+  }
+  const refusal = error.trim().split('\n').at(-1);
+  for (const detail of ['rain-ripples:3:16', 'reserved', '/*水🌊*/ let cast = true;"', 'correct the WGSL source']) {
+    assert(refusal.includes(detail), refusal);
+  }
+  assert(!existsSync(join(out, 'bad.png')));
+}, 600_000);
 
 test('inspect selects an example explicitly and rejects an ambiguous target', () => {
   const args = parseInspectArgs(['--example', 'dusk'], root.dir);

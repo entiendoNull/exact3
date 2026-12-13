@@ -82,6 +82,13 @@ pub(crate) fn folded(plan: &Plan, site: NodesId) -> Option<u32> {
     })
 }
 
+pub(crate) fn control_tuples(plan: &Plan, site: NodesId) -> Tuples {
+    folded(plan, site).map_or_else(
+        || (0..bridge::tuples(plan)).collect(),
+        |tuple| [tuple].into(),
+    )
+}
+
 pub(crate) fn has_pin(plan: &Plan, site: NodesId) -> bool {
     style(plan, &plan.node(site), StyleId::Mode).is_some()
 }

@@ -523,24 +523,24 @@ fn emit_transport_and_clock_links(
 ) {
     if selected.transport {
         if let Some(captured) = selected.captured {
-            let prefix = captured.prefix();
-            header.push_str(&format!(
-                "void {prefix}carrier_poll(void *, void *, void (*)(void *, void *), void (*)(void *, uint64_t));\n\
-                 const uint8_t *{prefix}carrier_deliver(void *, const void *, void *, size_t *);\n\
-                 bool {prefix}carrier_open_kept(void *, const uint8_t *, size_t, const uint8_t *, size_t);\n\
-                 const uint8_t *{prefix}carrier_take_kept(void *, size_t *);\n"
-            ));
-            swift.push_str(&format!(
-                "let exact_carrier_poll = {prefix}carrier_poll\n\
-                 let exact_carrier_deliver = {prefix}carrier_deliver\n\
-                 let exact_carrier_open_kept = {prefix}carrier_open_kept\n\
-                 let exact_carrier_take_kept = {prefix}carrier_take_kept\n"
-            ));
+            let prefix = if selected.worker_engine {
+                "exact_worker_"
+            } else {
+                captured.prefix()
+            };
+            let (declarations, aliases) = exact_apple_tool::build::carrier_bindings(prefix);
+            header.push_str(&declarations);
+            swift.push_str(&aliases);
         }
         swift.push_str(
-            r#"func attachAppTransport(_ host: SessionView, _ session: UnsafeMutableRawPointer) {
-  let th = MacTransportHost()
-  th.attach(session: session, host: host, persistKept: true)
+            "func attachAppTransport(_ host: SessionView, _ session: UnsafeMutableRawPointer) {\n",
+        );
+        if selected.worker_engine {
+            swift.push_str("  WorkerSessionHost.attach(to: host, session: session)\n");
+        }
+        swift.push_str(
+            r#"  let th = MacTransportHost()
+  th.attach(session: session, host: host, persistKept: host.isPrimaryWindow)
   host.transportStorage = th
 }
 func openAppSession(_ host: SessionView, _ session: UnsafeMutableRawPointer, _ startURL: String) -> Bool {
@@ -553,7 +553,7 @@ func openAppSession(_ host: SessionView, _ session: UnsafeMutableRawPointer, _ s
   }
 }
 func pumpAppTransport(_ host: SessionView) {
-  (host.transportStorage as? MacTransportHost)?.carrier.pump()
+  (host.transportStorage as? MacTransportHost)?.pump()
 }
 func appTransportProbeMetrics(_ host: SessionView) -> [String: Any]? {
   (host.transportStorage as? MacTransportHost)?.probeMetrics()
@@ -561,9 +561,12 @@ func appTransportProbeMetrics(_ host: SessionView) -> [String: Any]? {
 func closeAppTransport(_ host: SessionView) {
   (host.transportStorage as? MacTransportHost)?.close()
   host.transportStorage = nil
-}
 "#,
         );
+        if selected.worker_engine {
+            swift.push_str("  WorkerSessionHost.detach(from: host)\n");
+        }
+        swift.push_str("}\n");
     } else if selected.worker_engine {
         swift.push_str(
             r#"func attachAppTransport(_ view: SessionView, _ raw: UnsafeMutableRawPointer) {

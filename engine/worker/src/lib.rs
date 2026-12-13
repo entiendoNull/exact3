@@ -65,10 +65,33 @@ struct State<C> {
     stopping: bool,
     notified: bool,
     pending_revision: bool,
+    waiting_to_deliver: bool,
     url: Option<String>,
     published: Published<C>,
     #[cfg(test)]
     seed: tests::Seed,
+}
+impl<C> State<C> {
+    fn full(&self, reserve: bool) -> bool {
+        let reserved = usize::from(reserve) + usize::from(reserve && self.active.is_some());
+        let full = self.queue.len() + reserved >= self.capacity;
+        #[cfg(test)]
+        let full = full && self.seed != tests::Seed::Unbounded;
+        full
+    }
+
+    fn push(&mut self, call: Call<C>, synchronous: bool) -> Sequence {
+        let sequence = if synchronous {
+            0
+        } else {
+            self.next += 1;
+            self.next
+        };
+        self.queue.push_back((sequence, call));
+        #[cfg(test)]
+        tests::after_enqueue(self);
+        sequence
+    }
 }
 struct Shared<C> {
     state: Mutex<State<C>>,
@@ -112,6 +135,14 @@ impl<C> Mailbox<C> {
             self.shared.ready.notify_one();
         }
         revision
+    }
+    /// Poll both lists at the same instant so a cancellation cannot overtake its request.
+    pub fn take_requests(&self) -> (Vec<Work<C>>, Vec<Ticket>) {
+        let mut state = self.shared.state.lock().unwrap();
+        (
+            std::mem::take(&mut state.published.work),
+            std::mem::take(&mut state.published.cancelled),
+        )
     }
     pub fn take_work(&self) -> Vec<Work<C>> {
         std::mem::take(&mut self.shared.state.lock().unwrap().published.work)
@@ -202,6 +233,7 @@ where
                 stopping: false,
                 notified: false,
                 pending_revision: false,
+                waiting_to_deliver: false,
                 url: None,
                 published: Published::default(),
                 #[cfg(test)]
@@ -338,11 +370,7 @@ where
         if s.stopping {
             return Err(Verdict::Ended);
         }
-        let reserved = usize::from(reserve) + usize::from(reserve && s.active.is_some());
-        let full = s.queue.len() + reserved >= s.capacity;
-        #[cfg(test)]
-        let full = full && s.seed != tests::Seed::Unbounded;
-        if !synchronous && full {
+        if !synchronous && s.full(reserve) {
             return Err(Verdict::QueueFull);
         }
         if let Call::Post(_, arrival) = &mut call {
@@ -350,17 +378,9 @@ where
                 *arrival = Some(Arrival::try_from(sample()).map_err(|_| Verdict::AppRefused)?);
             }
         }
-        let sequence = if synchronous {
-            0
-        } else {
-            s.next += 1;
-            s.next
-        };
         #[cfg(test)]
         let seed = s.seed;
-        s.queue.push_back((sequence, call));
-        #[cfg(test)]
-        tests::after_enqueue(&mut s);
+        let sequence = s.push(call, synchronous);
         self.mailbox.shared.ready.notify_one();
         drop(s);
         #[cfg(test)]
@@ -431,6 +451,30 @@ where
     }
     pub fn deliver(&self, capability: E::Capability, reply: Reply) -> Result<Sequence, Verdict> {
         self.enqueue(Call::Deliver(capability, reply), false, false)
+    }
+    /// Move as many completed replies as fit without taking the settlement
+    /// slot. Drain the next wake and retry any remaining replies in order.
+    pub fn deliver_pending(
+        &self,
+        pending: &mut VecDeque<(E::Capability, Reply)>,
+    ) -> Result<(), Verdict> {
+        let mut s = self.mailbox.shared.state.lock().unwrap();
+        if s.stopping {
+            return Err(Verdict::Ended);
+        }
+        if s.capacity < 2 {
+            return Err(Verdict::QueueFull);
+        }
+        let before = pending.len();
+        while !pending.is_empty() && !s.full(true) {
+            let (capability, reply) = pending.pop_front().unwrap();
+            s.push(Call::Deliver(capability, reply), false);
+        }
+        s.waiting_to_deliver |= !pending.is_empty();
+        if pending.len() < before {
+            self.mailbox.shared.ready.notify_one();
+        }
+        Ok(())
     }
     pub fn set_window_focus(&self, focused: bool) -> Result<Sequence, Verdict> {
         self.enqueue(Call::Window(WindowEvent::Focus(focused)), false, false)
@@ -533,11 +577,18 @@ fn publish<E: Engine>(
     let mut s = shared.state.lock().unwrap();
     #[cfg(test)]
     let actionable = actionable && !tests::quiet_delay(s.seed, notification.as_ref());
-    let available =
-        !matches!(revision, Ok(None)) || !work.is_empty() || !cancelled.is_empty() || actionable;
+    s.active = None;
+    let retry = s.waiting_to_deliver && !s.full(true);
+    if retry {
+        s.waiting_to_deliver = false;
+    }
+    let available = retry
+        || !matches!(revision, Ok(None))
+        || !work.is_empty()
+        || !cancelled.is_empty()
+        || actionable;
     #[cfg(test)]
     let available = available || tests::wake_on_acceptance(s.seed, notification.as_ref());
-    s.active = None;
     s.url = Some(url);
     if !matches!(revision, Ok(None)) {
         s.published.revision = revision;
