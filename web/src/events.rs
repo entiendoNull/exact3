@@ -124,7 +124,7 @@ pub(crate) const fn disposition(kind: EventKind) -> Disposition {
         E::Intersect => Disposition::Lowered(Lowered { dom: "intersect", inline: false, carried: Carried::Intersection, attachment: Attachment::Intersection }),
         E::Focusin => Disposition::Lowered(Lowered { dom: "focusin", inline: false, carried: Carried::None, attachment: Attachment::Listener }),
         E::Focusout => Disposition::Lowered(Lowered { dom: "focusout", inline: false, carried: Carried::None, attachment: Attachment::Listener }),
-        E::Close => Disposition::Refused("close needs its own web delivery mechanism"),
+        E::Close => Disposition::Lowered(Lowered { dom: "close", inline: false, carried: Carried::None, attachment: Attachment::Listener }),
         E::Toggle => Disposition::Refused("toggle needs its own web delivery mechanism"),
         E::Keyboardgeometrychange => Disposition::Refused("keyboardgeometrychange requires a host keyboard geometry source"),
         E::Scrollend => Disposition::Refused("scrollend needs its own web delivery mechanism"),
@@ -570,6 +570,9 @@ fn runtime_for(
     }
     if resize {
         out.push_str("if(row.event[1]==='Resize'){observeElement(n,run);return;}");
+    }
+    if kinds.contains(&EventKind::Close) {
+        out.push_str("if(row.event[0]==='close'){n.addEventListener('close',e=>{if(e.target===n&&!n.open)run(e)});return;}");
     }
     if rows.iter().any(|r| r.attachment == Attachment::Frame) {
         out.push_str("if(row.event[1]==='Frame'){");

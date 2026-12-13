@@ -628,7 +628,7 @@ fn lower_checked(
         value.js = name;
     };
     let prove_id_text =
-        scope.prove_id_text || ops.iter().any(|i| crate::commands::show_modal(plan, i));
+        scope.prove_id_text || ops.iter().any(|i| crate::commands::dialog_command(plan, i));
     for (at, i) in ops.iter().enumerate() {
         loop {
             if joins

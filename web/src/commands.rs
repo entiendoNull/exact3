@@ -4,7 +4,7 @@ use crate::projection::props::{self, idref};
 use exact_plan::{Code, Opcode};
 use std::{cell::Cell, rc::Rc};
 
-const ROWS: &[(&str, &str)] = &[("showModal", "dialog")];
+const ROWS: &[(&str, &str)] = &[("showModal", "dialog"), ("close", "dialog")];
 /// The dialog transaction's helper, in order. A part marked `true` is the popover stack: it
 /// records each auto and hint popover as it opens, saves the open ones before the turn's first
 /// `showModal()` hides them, and reopens them when the turn is refused. Only a page that can hold
@@ -27,6 +27,8 @@ const HELPER: [(bool, &str); 11] = [
 pub(crate) struct Selection {
     browser: bool,
     dialog: bool,
+    close_dialog: bool,
+    observes_close: bool,
     pub(crate) focus: bool,
     select_text: bool,
     reveal: bool,
@@ -104,7 +106,12 @@ pub(crate) fn handler_body(
 
 pub(crate) fn selected<'a>(plan: &'a Plan) -> &'a Selection {
     plan.facts.commands.get_or_init(|| {
-        let mut seen = Selection::default();
+        let mut seen = Selection {
+            observes_close: plan
+                .view_handlers()
+                .any(|h| h.event == exact_plan::EventKind::Close),
+            ..Default::default()
+        };
         let codes = if plan.facts.cold_region.is_some() {
             crate::regions::codes(plan)
         } else {
@@ -150,7 +157,8 @@ pub(crate) fn selected<'a>(plan: &'a Plan) -> &'a Selection {
                 }
                 _ => {
                     seen.browser = true;
-                    seen.dialog |= name == "showModal";
+                    seen.dialog |= matches!(name, "showModal" | "close");
+                    seen.close_dialog |= name == "close";
                     seen.focus |= matches!(name, "focus" | "selectText" | "scrollIntoView");
                     seen.reveal |= name == "scrollIntoView";
                     seen.select_text |= name == "selectText";
@@ -203,8 +211,12 @@ pub(crate) fn handles_key(plan: &Plan, handler: &exact_plan::HandlersRow) -> boo
                 .any(|name| matches!(name, "preventDefault" | "stopPropagation")))
 }
 
-pub(crate) fn show_modal(plan: &Plan, i: &exact_plan::bytecode::Instruction) -> bool {
-    i.op == Opcode::Command && plan.str(exact_plan::StrId(i.args[0] as u32)) == "showModal"
+pub(crate) fn dialog_command(plan: &Plan, i: &exact_plan::bytecode::Instruction) -> bool {
+    i.op == Opcode::Command
+        && matches!(
+            plan.str(exact_plan::StrId(i.args[0] as u32)),
+            "showModal" | "close"
+        )
 }
 
 pub(crate) fn prove_row_ids(plan: &Plan) {
@@ -250,7 +262,7 @@ pub(crate) fn prove_row_ids(plan: &Plan) {
 fn body_shows_dialog(plan: &Plan, body: Code) -> bool {
     exact_plan::bytecode::instructions(plan.code(body))
         .flatten()
-        .any(|i| show_modal(plan, &i))
+        .any(|i| dialog_command(plan, &i))
 }
 
 fn can_remove_dialog(plan: &Plan, body: Code, dialog: usize) -> bool {
@@ -357,12 +369,23 @@ pub(crate) fn lower(
     };
     let target: String = serde_json::from_str(argument)
         .map_err(|_| format!("browser Command {name} needs a constant target id. Pass a literal id or a component prop that expands to one."))?;
-    let dialog = idref::command_target(plan, handler.map(|site| site.node), &target, tag)?;
+    let dialog = idref::command_target(plan, handler.map(|site| site.node), &target, tag, name)?;
+    let apply = if name == "close" {
+        "closeBrowserDialog"
+    } else {
+        "openBrowserDialog"
+    };
     if dialog.scoped {
-        let handler =
-            handler.ok_or("browser Command showModal in a dialog copy needs its own handler")?;
+        let handler = handler.ok_or_else(|| {
+            format!("browser Command {name} in a dialog copy needs its own handler")
+        })?;
         if can_remove_dialog(plan, handler.body, dialog.site) {
-            return Err(format!("browser Command showModal target {target:?} may be removed by this handler. Keep its arm and row unchanged while opening it."));
+            let operation = if name == "close" {
+                "closing"
+            } else {
+                "opening"
+            };
+            return Err(format!("browser Command {name} target {target:?} may be removed by this handler. Keep its arm and row unchanged while {operation} it."));
         }
         plan.facts.scoped_dialog.set(true);
         let id = if idref::repeated_site(plan, dialog.site) {
@@ -375,13 +398,11 @@ pub(crate) fn lower(
         } else {
             argument.clone()
         };
-        return Ok(format!(
-            "browserCommands.push([openBrowserDialog,{id},true]);"
-        ));
+        return Ok(format!("browserCommands.push([{apply},{id},true]);"));
     }
     plan.facts.unscoped_dialog.set(true);
     Ok(if selected(plan).ordered() {
-        format!("browserCommands.push([openBrowserDialog,{argument}]);")
+        format!("browserCommands.push([{apply},{argument}]);")
     } else {
         format!("dialogCommands.push({argument});")
     })
@@ -396,6 +417,8 @@ impl Selection {
             || self.game_message
             || self.module_command
             || self.root_font
+            || self.close_dialog
+            || self.dialog && self.observes_close
     }
 }
 
@@ -507,8 +530,13 @@ pub(crate) fn wire(
     let mut script = String::new();
     if selection.dialog {
         if scoped || selection.ordered() {
-            script.push_str(&crate::routes::select_template(
+            let dialog = crate::routes::select_template(
                 include_str!("focus-dialog.js"),
+                "close-dialog",
+                selection.close_dialog,
+            );
+            script.push_str(&crate::routes::select_template(
+                &dialog,
                 "scoped-dialog",
                 scoped,
             ));

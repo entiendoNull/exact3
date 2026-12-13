@@ -194,6 +194,7 @@ grow = [
   [-13, "Compose gates for HTTP and host rows and select keyed cache retirement when emitting the scope."],
   [61, "Observe fractional browser display density for viewport rows that read it."],
   [114, "Publish and fingerprint the required gesture runtime and track recognizers across DOM insertions, moves and retirement."],
+  [38, "Deliver native dialog close events and validate close targets before applying accepted browser commands."],
 ]
 
 [[piece]]
