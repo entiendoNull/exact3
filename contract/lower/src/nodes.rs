@@ -1391,6 +1391,8 @@ impl Lowerer<'_> {
                     &self.styles,
                 );
             }
+            let origins = origins.as_deref().expect("site origins");
+            sites.record_bindings(id, self.b.plan(), attrs, &bindings, origins);
             debug_assert_eq!(sites.nodes.len(), id.0 as usize);
             let mut site = sites::node_site(
                 *span,
@@ -1398,7 +1400,7 @@ impl Lowerer<'_> {
                 parent.map(|p| p.0).or(self.site_parent),
                 button,
                 &bindings,
-                origins.as_deref().expect("site origins"),
+                origins,
                 look_sites,
             );
             site.component_def = self.components.active_def;

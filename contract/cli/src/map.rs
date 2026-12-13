@@ -496,6 +496,43 @@ impl SourceMap {
         Some((self.sources.path(site.span), (site.span, site.end)))
     }
 
+    /// The authored attribute responsible for a dynamic binding.
+    pub fn binding_source(
+        &self,
+        node: usize,
+        kind: exact_plan::BindingKind,
+        id: u16,
+    ) -> Option<(&std::path::Path, Span)> {
+        let span = match kind {
+            exact_plan::BindingKind::Prop => *self
+                .sites
+                .binding_spans
+                .as_ref()?
+                .props
+                .get(&(node as u32, id))?,
+            exact_plan::BindingKind::Style => {
+                self.written_style(node, exact_kernel_style::StyleId::from_bit(id as u32)?)?
+                    .span
+            }
+        };
+        Some((self.sources.path(span), span))
+    }
+
+    /// The authored handler attribute on this node.
+    pub fn handler_source(
+        &self,
+        node: usize,
+        event: exact_plan::EventKind,
+    ) -> Option<(&std::path::Path, Span)> {
+        let span = *self
+            .sites
+            .binding_spans
+            .as_ref()?
+            .events
+            .get(&(node as u32, event as u32))?;
+        Some((self.sources.path(span), span))
+    }
+
     /// The shared definition holding the plan node, when its component was compiled once.
     pub fn node_component(&self, node: usize) -> Option<exact_plan::ComponentDefsId> {
         self.sites.nodes.get(node)?.component_def

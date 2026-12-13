@@ -80,7 +80,7 @@ pub(crate) fn command(
 }
 
 /// One-based `[line, col, end_line, end_col]` of `file` as bytes, the end exclusive.
-fn location(
+pub(crate) fn location(
     map: &contract::SourceMap,
     file: &Path,
     at: [u32; 4],

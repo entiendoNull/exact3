@@ -198,6 +198,7 @@ grow = [
   [2, "Keep search result placement in the authored document (LLP 1263.002 D1)."],
   [0, "Support an accepted cancel handler keeping the owning native dialog open."],
   [13, "Paint the selected native range thumb shadows and preserve native geometry and input."],
+  [167, "Locate the first authored source that explains a refused early control recording."],
 ]
 
 [[piece]]
