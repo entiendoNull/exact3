@@ -1403,48 +1403,5 @@ mod inspector;
 #[path = "layout_env_1245/container_units.rs"]
 mod container_units;
 
-#[cfg(exact_canvas_images)]
-#[test]
-fn native_button_caption_keeps_the_symbol_and_title_fonts_separate() {
-    let plan = compile(
-        r#"
-component App:
-  state show = true
-  action toggle:
-    show = !show
-  view:
-    main:
-      button press=toggle buttonStyle="filled" testId="trail":
-        image (show ? "symbol:sf/map.fill" : "symbol:close") font-size=24 font-weight=700 testId="mark"
-        text "Trail" font-size=14 font-weight=400 testId="title"
-"#,
-    );
-    let mut engine = CoreEngine::new(&plan, 1, host(sample_at(402., 874.).viewport())).unwrap();
-    engine.set_native_button_sizing(true);
-    engine.open("/").unwrap();
-    let mut scene = Snapshot::default();
-    sync_snapshot(&mut engine, &mut scene);
-    let node = node_id(&mut engine, "trail");
-    for turn in 0..3 {
-        if turn != 0 {
-            engine.post(exact_engine_api::Event::Press { node });
-            assert_eq!(engine.run(), Verdict::Accepted);
-            sync_snapshot(&mut engine, &mut scene);
-        }
-        for (id, size, weight) in [("title", 14., 400), ("mark", 24., 700)] {
-            let child = node_id(&mut engine, id);
-            assert_eq!(
-                scene.row::<exact_scene::Font>(child).map(|(f, _)| f.size),
-                Some(size),
-                "{id}"
-            );
-            assert_eq!(
-                scene
-                    .row::<exact_scene::TextStyle>(child)
-                    .map(|(s, _)| s.weight),
-                Some(weight),
-                "{id}"
-            );
-        }
-    }
-}
+#[path = "layout_env_1245/captions.rs"]
+mod captions;

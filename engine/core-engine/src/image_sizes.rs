@@ -282,26 +282,29 @@ where
                         {
                             let fit = paint.as_ref().map_or(0, |p| p.object_fit);
                             let mut tint_role = None;
-                            let tint = if img_kind == 2 {
-                                sym_tint
-                            } else {
-                                paint.as_ref().and_then(|p| p.tint).and_then(|t| match t {
-                                    exact_core_plan::paint::Tint::Pair(pair) => Some(pair),
-                                    exact_core_plan::paint::Tint::Role(role) => {
-                                        tint_role = Some(role);
-                                        Some([0, 0])
+                            let (_, tint) = self.view.sites.image_paint(
+                                core,
+                                &row,
+                                img_kind,
+                                sym_tint,
+                                paint.as_ref().and_then(|p| p.tint),
+                            );
+                            let tint = tint.and_then(|t| match t {
+                                exact_core_plan::paint::Tint::Pair(pair) => Some(pair),
+                                exact_core_plan::paint::Tint::Role(role) => {
+                                    tint_role = Some(role);
+                                    Some([0, 0])
+                                }
+                                exact_core_plan::paint::Tint::Current => row.layout.map(|l| {
+                                    if l.text.paired_ink() {
+                                        [l.color, l.dark]
+                                    } else if l.text.colour() {
+                                        [l.color, l.color]
+                                    } else {
+                                        [0, 0]
                                     }
-                                    exact_core_plan::paint::Tint::Current => row.layout.map(|l| {
-                                        if l.text.paired_ink() {
-                                            [l.color, l.dark]
-                                        } else if l.text.colour() {
-                                            [l.color, l.color]
-                                        } else {
-                                            [0, 0]
-                                        }
-                                    }),
-                                })
-                            };
+                                }),
+                            });
                             let lazy = crate::carried::image_is_lazy(&row.properties);
                             images.push(ImageNodeRow {
                                 node,

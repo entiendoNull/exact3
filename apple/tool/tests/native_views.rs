@@ -339,10 +339,10 @@ component App:
           map-surface aria-label=(open ? "Selected landmarks" : "Every landmark") flex=1 width="100%" -exact-safe-area-ignore="container keyboard"
           column position="absolute" left=32 top=110 gap=12:
             button press=toggle width=62 height=46 aria-label="Plain glyph":
-              image (open ? "symbol:close" : "symbol:sf/star.fill")
+              image (open ? "symbol:close" : "symbol:sf/star.fill") -exact-tint-color="light-dark(#ff0055, #00ff55)"
             button press=toggle buttonStyle="filled" width=152 height=46:
               if !open:
-                image "symbol:sf/map.fill" font-size=24 font-weight=700
+                image "symbol:sf/map.fill" font-size=24 font-weight=700 -exact-tint-color="light-dark(#ff0055, #00ff55)"
               text "Trail" font-size=14 font-weight=400
             button press=toggle width=152 height=46:
               image (open ? "symbol:sf/exact.unavailable" : "symbol:sf/map.fill") font-size=24 font-weight=700
@@ -375,7 +375,12 @@ final class MapSurface: ExactNativeInstance {
   private func check(_ step: Int) {
     guard let window = surface.window, let box = surface.superview else { return }
     window.layoutIfNeeded()
-    let open = step == 1
+    let open = step == 2
+    let dark = window.traitCollection.userInterfaceStyle == .dark
+    if step > 0 && window.traitCollection.userInterfaceStyle != window.overrideUserInterfaceStyle {
+      failures.append("appearance did not switch")
+    }
+    let tint = UIColor(red: dark ? 0 : 1, green: dark ? 1 : 0, blue: 1/3, alpha: 1)
     let label = open ? "Selected landmarks" : "Every landmark"
     if box.isAccessibilityElement || box.accessibilityLabel != label
         || !surface.isAccessibilityElement || surface.accessibilityLabel != "Map controls" {
@@ -394,9 +399,9 @@ final class MapSurface: ExactNativeInstance {
       finish("plain or mixed button hit")
       return
     }
-    if !shows(open ? "xmark" : "star.fill", on: plain) { failures.append("plain symbol") }
+    if !shows(open ? "xmark" : "star.fill", on: plain, tint: tint) { failures.append("plain symbol at step \(step)") }
     if trail.configuration?.title != "Trail"
-        || (open ? trail.currentImage != nil : !shows("map.fill", on: trail)) {
+        || (open ? trail.currentImage != nil : !shows("map.fill", on: trail, tint: tint)) {
       failures.append("title and conditional symbol")
     }
     let glyph = UIImage.SymbolConfiguration(font: .systemFont(ofSize: 24, weight: .bold))
@@ -430,14 +435,21 @@ final class MapSurface: ExactNativeInstance {
     if !shows(symbol, on: button) {
       failures.append("missing badge symbol at step \(step)")
     }
-    if step == 2 { finish(nil); return }
-    button.sendActions(for: .touchUpInside)
+    if step == 3 { finish(nil); return }
+    if step == 0 {
+      window.overrideUserInterfaceStyle = dark ? .light : .dark
+    } else {
+      button.sendActions(for: .touchUpInside)
+    }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.check(step + 1) }
   }
 
-  private func shows(_ name: String, on button: UIButton) -> Bool {
-    guard let icon = button.configuration?.image ?? button.currentImage, let expected = UIImage(systemName: name),
-          icon.isEqual(expected), let face = button.imageView, face.image != nil,
+  private func shows(_ name: String, on button: UIButton, tint: UIColor? = nil) -> Bool {
+    guard let icon = button.configuration?.image ?? button.currentImage, let symbol = UIImage(systemName: name, compatibleWith: button.traitCollection)
+    else { return false }
+    let expected = tint.map { symbol.withTintColor($0, renderingMode: .alwaysOriginal) } ?? symbol
+    guard icon.isEqual(expected),
+          let face = button.imageView, face.image != nil,
           !face.isHidden, !face.bounds.isEmpty else { return false }
     return button.bounds.contains(face.convert(face.bounds, to: button))
   }

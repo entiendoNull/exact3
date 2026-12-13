@@ -536,6 +536,7 @@ grow = [
   [-28, "Use the compiler’s original collection declaration range during Apple product selection."],
   [23, "Transfer the window font environment to the Apple worker (LLP 1250.001 D1 and LLP 1252 section 8)."],
   [51, "Preserve embedded accessibility and bind native button symbols with the current caption (LLP 1245.000 S3)."],
+  [3, "Resolve native button symbols against the mounted host traits (LLP 1245.000 S3)."],
 ]
 
 [[piece]]
@@ -816,6 +817,7 @@ grow = [
   [23, "Preserve separate size and weight for native symbol captions (LLP 1245.000 S3)."],
   [101, "Select and deliver typed scroll actions after movement (LLP 1172.002 and LLP 1252 section 8)."],
   [-36, "Select native scroll callbacks and hidden text independently while keeping target colour admission out of the executable mask."],
+  [24, "Resolve native button symbol tint consistently in both image paths (LLP 1245.000 S3)."],
 ]
 
 [[piece]]
@@ -1999,6 +2001,7 @@ grow = [
   [0, "Check AppKit collection directory requirements and retain the compiler-produced envelope."],
   [156, "Match worker font selection to AppKit drawing and cache window faces (LLP 1250.001 D1 and LLP 1252 section 8)."],
   [-8, "Remove the AppKit worker exclusion for scroll and edge handlers (LLP 1172.002 and LLP 1252 section 8)."],
+  [210, "Read HTML and RTF as Markdown in the selected AppKit editor (LLP 1253.000 D6)."],
 ]
 
 [[piece]]

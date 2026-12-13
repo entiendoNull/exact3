@@ -58,6 +58,7 @@ extension ExactMacAppDelegate {
     let observeEdit = ProcessInfo.processInfo.environment["EXACT_MAIL_EDIT_TURN"] == "1"
     var firstPaletteEditTurn: [String: Double] = [:]
     var cursor = 0
+    var richTransfer = false
     var samples = [String: [Double]]()
     var counts = [String: [String: Int]]()
     func measure(_ label: String, _ action: () -> Void) {
@@ -420,6 +421,7 @@ extension ExactMacAppDelegate {
         let selected = editor.selectedRange()
         precondition(host.performAccessiblePress(find("format")!))
         until("plain text") { editor.formatting == nil && !isItalic() }
+        precondition(!editor.readablePasteboardTypes.contains(MacMarkdownPaste.markdown))
         precondition(editor.selectedRange() == selected && editor.string == source)
         precondition(host.performAccessiblePress(find("format")!))
         until("restyled text") { isItalic() }
@@ -427,6 +429,88 @@ extension ExactMacAppDelegate {
         precondition(window.makeFirstResponder(editor))
         editor.undo(nil)
         until("undo markup") { text("body-value") == "a海🌊" }
+        @MainActor func checkHTML(_ fragment: String, _ expected: String?) {
+          let result = MacMarkdownPaste.decode(Data(fragment.utf8), type: .html)
+          guard result == expected else { fatalError("HTML produced \(result ?? "nil")") }
+        }
+        checkHTML(
+          #"<h2>Inbox</h2><ol start="7"><li><span style="font-weight: 700">Read</span></li><li><s>Done</s></li></ol>"#,
+          "## Inbox\n\n7. **Read**\n8. ~~Done~~")
+        checkHTML(
+          #"<script>ignored</script><p style="display:none">ignored</p><a href="file:///ignored">Name</a><img src="https://example.test/pic" alt="🍊">"#,
+          "Name🍊")
+        checkHTML(
+          #"<a href="https://example.test/a(b)">[Look]</a> <code>a`b</code>"#,
+          #"[\[Look\]](https://example.test/a%28b%29) ``a`b``"#)
+        checkHTML("<div><img src='https://example.test/pic'></div>", nil)
+        checkHTML(String(repeating: "<div>", count: 65) + "deep", nil)
+        precondition(MacMarkdownPaste.decode(Data("plain".utf8), type: .rtf) == nil)
+        let types = editor.readablePasteboardTypes
+        guard let html = types.firstIndex(of: .html), let rtf = types.firstIndex(of: .rtf),
+          let plain = types.firstIndex(of: .string), html < plain, rtf < plain
+        else { fatalError("formatted clipboard text is lost to the plain alternative") }
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        if pasteboard.clearContents() > 0 {
+          let html = """
+            <p>Meet <strong>海🌊</strong> &amp; <em>review</em><br><a href="https://example.test/a">Plan</a></p>
+            """
+          precondition(pasteboard.setString("plain alternative", forType: .string))
+          precondition(pasteboard.setString(html, forType: .html))
+          editor.setSelectedRange(NSRange(location: 1, length: 3))
+          precondition(editor.readSelection(from: pasteboard))
+          let expected = "aMeet **海🌊** & *review*\n[Plan](https://example.test/a)"
+          guard editor.string == expected else {
+            fatalError("rich paste produced \(editor.string)")
+          }
+          until("HTML paste") { text("body-value") == expected }
+          editor.undo(nil)
+          until("undo HTML paste") { text("body-value") == "a海🌊" }
+          editor.redo(nil)
+          until("redo HTML paste") { text("body-value") == expected }
+          editor.undo(nil)
+          until("restore draft") { text("body-value") == "a海🌊" }
+          let source = "# Friday 🌊\n**Plan** with [link](https://example.test)\n"
+          pasteboard.clearContents()
+          let rtf = Data(#"{\rtf1\ansi Meet \b here\b0  right \i now\i0 .}"#.utf8)
+          precondition(pasteboard.setData(rtf, forType: .rtf))
+          precondition(pasteboard.setString("plain alternative", forType: .string))
+          editor.selectAll(nil)
+          precondition(editor.readSelection(from: pasteboard))
+          until("RTF paste") { text("body-value") == "Meet **here** right *now*." }
+          editor.selectAll(nil)
+          precondition(editor.readSelection(from: pasteboard, type: .string))
+          until("paste as plain text") { text("body-value") == "plain alternative" }
+          pasteboard.clearContents()
+          precondition(pasteboard.setString("<script>ignored</script>", forType: .html))
+          precondition(pasteboard.setString("readable fallback", forType: .string))
+          editor.selectAll(nil)
+          precondition(editor.readSelection(from: pasteboard))
+          until("empty rich fragment") { text("body-value") == "readable fallback" }
+          editor.selectAll(nil)
+          editor.insertText(source, replacementRange: editor.selectedRange())
+          until("source before copy") { text("body-value") == source }
+          editor.selectAll(nil)
+          pasteboard.clearContents()
+          precondition(editor.writeSelection(to: pasteboard, types: editor.writablePasteboardTypes))
+          precondition(pasteboard.string(forType: .string) == source)
+          precondition(pasteboard.string(forType: .html)?.contains("Friday") == true)
+          editor.setSelectedRange(NSRange(location: source.utf16.count, length: 0))
+          precondition(editor.readSelection(from: pasteboard))
+          until("exact Markdown round trip") { text("body-value") == source + source }
+          pasteboard.clearContents()
+          precondition(pasteboard.setString("<b>stay</b>", forType: .html))
+          editor.setMarkedText(
+            "かな", selectedRange: NSRange(location: 1, length: 0),
+            replacementRange: editor.selectedRange())
+          precondition(!editor.readSelection(from: pasteboard, type: .html))
+          precondition(editor.hasMarkedText())
+          editor.insertText("", replacementRange: editor.markedRange())
+          editor.selectAll(nil)
+          editor.insertText("a海🌊", replacementRange: editor.selectedRange())
+          until("original draft after transfer") { text("body-value") == "a海🌊" }
+          richTransfer = true
+        }
         let tile = NSBitmapImageRep(
           bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 1, bitsPerSample: 8,
           samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB,
@@ -636,6 +720,7 @@ extension ExactMacAppDelegate {
       ]
     }
     var report: [String: Any] = [
+      "rich_transfer": richTransfer,
       "worker": macCoreOffMain, "sweep_late": lateTicks, "sweep_gaps": gaps,
       "sweep_cpu_pct": sweepCPU,
       "startup_settle_ms": settleTime, "visible": visible, "launch_rows_ms": launch,

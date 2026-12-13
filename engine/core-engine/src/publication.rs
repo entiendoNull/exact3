@@ -238,6 +238,33 @@ impl<const SELECT: u32> Sites<SELECT> {
         self.site(core, host.row.id)
             .is_some_and(|(_, site)| site.press)
     }
+    #[cfg(any(exact_canvas_images, not(exact_core_no_std)))]
+    pub(super) fn image_paint(
+        &self,
+        core: &exact_core::CoreSession,
+        row: &TextNode,
+        kind: u32,
+        ink: Option<[u32; 2]>,
+        tint: Option<exact_core_plan::paint::Tint>,
+    ) -> (bool, Option<exact_core_plan::paint::Tint>) {
+        use exact_core_plan::paint::Tint;
+        if kind != 2 {
+            return (false, tint);
+        }
+        let caption = row
+            .layout
+            .and_then(|l| l.parent)
+            .and_then(|p| self.site(core, p))
+            .is_some_and(|(k, _)| k == Kind::Button);
+        // Only a native button face accepts a symbol tint. With no tint,
+        // leave the template image to the control, including its pressed state.
+        if caption && tint != Some(Tint::Current) {
+            (true, tint)
+        } else {
+            (caption, ink.map(Tint::Pair))
+        }
+    }
+
     pub(super) fn site(&self, core: &exact_core::CoreSession, id: SlotId) -> Option<(Kind, Site)> {
         self.authored.get(id.slot as usize).copied().or_else(|| {
             let declared = exact_plan::NodesId(core.declaration(id)?);
@@ -1089,12 +1116,15 @@ impl<const SELECT: u32> Sites<SELECT> {
             if let Some(image) = row.image(resolve).map_err(fault)? {
                 // A native caption has no independent image box. Its glyph
                 // still has its own point size and weight beside the title.
-                if image.kind == 2 {
-                    if let Some(layout) = row.layout.filter(|l| {
-                        l.parent
-                            .and_then(|p| self.site(core, p))
-                            .is_some_and(|(k, _)| k == Kind::Button)
-                    }) {
+                let (caption, tint) = self.image_paint(
+                    core,
+                    row,
+                    image.kind,
+                    image.tint,
+                    paint.as_ref().and_then(|p| p.tint),
+                );
+                if caption {
+                    if let Some(layout) = row.layout {
                         if layout.text.font() {
                             side(sides, Font::new(node, layout.text.size(layout.font_size)));
                         }
@@ -1118,15 +1148,9 @@ impl<const SELECT: u32> Sites<SELECT> {
                     image.source,
                 );
                 let fit = paint.as_ref().map_or(0, |p| p.object_fit);
-                let tint = if image.kind == 2 {
-                    image.tint
-                } else {
-                    paint
-                        .as_ref()
-                        .and_then(|p| p.tint)
-                        .map(|t| crate::border::raster_tint(sides, node, row, t))
-                        .transpose()?
-                };
+                let tint = tint
+                    .map(|t| crate::border::image_tint(sides, node, row, t))
+                    .transpose()?;
                 let extend = crate::carried::image_edges(row).map_err(fault)?;
                 if fit != 0 || tint.is_some() || extend != 0 {
                     let said = tint.is_some();

@@ -82,7 +82,10 @@ extension SessionView {
       }
       // An unavailable symbol still owns its font. Keep it out of the title.
       ids.remove(at: index)
-      guard let symbol = UIImage(systemName: currentImageSource(snapshot, id)) else { return nil }
+      guard
+        let symbol = UIImage(
+          systemName: currentImageSource(snapshot, id), compatibleWith: traitCollection)
+      else { return nil }
       if let tint = imageTint(snapshot.row(id, .imagestyle)) {
         return (id, symbol.withTintColor(tint, renderingMode: .alwaysOriginal))
       }
