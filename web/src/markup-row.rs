@@ -78,7 +78,7 @@ impl Readers {
             let Ok(Some(text)) = text_binding(plan, NodesId(site as u32)) else {
                 continue;
             };
-            if literal(plan, text.expr) {
+            if super::fixed_text(plan, text.expr).is_ok_and(|text| text.is_some()) {
                 continue;
             }
             match inspect(plan, site, text.expr, node.arm, &mut authored) {
@@ -256,13 +256,6 @@ fn written_root(mut expr: &Expr) -> Option<&str> {
         Expr::Ident(name, _) => Some(name),
         _ => None,
     }
-}
-
-fn literal(plan: &Plan, code: Code) -> bool {
-    matches!(
-        crate::lowering::lower(plan, code),
-        Ok(body) if matches!(body.value, crate::lowering::Expr::Text(_))
-    )
 }
 
 fn inspect(

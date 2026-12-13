@@ -75,6 +75,41 @@ fn constant_markdown_lowers_to_existing_rows() {
 }
 
 #[test]
+fn fixed_markdown_keeps_its_formatting_on_an_interactive_page() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::copy(
+        root().join("apps/hello/app.json"),
+        dir.path().join("app.json"),
+    )
+    .unwrap();
+    let source = r#"component Reader:
+  state dish = "Lunch"
+  derive title = `**${dish}**`
+  state count = 0
+  action add:
+    count = count + 1
+  view:
+    column:
+      text title markup="markdown"
+      button press=add:
+        text `${count}`
+"#;
+    std::fs::write(dir.path().join("app.contract"), source).unwrap();
+    for development in [false, true] {
+        let out = dir.path().join(if development { "dev" } else { "release" });
+        let result = exact_static_web::build(&exact_static_web::Build {
+            app: dir.path().into(),
+            out: out.clone(),
+            development,
+            fragment: None,
+        });
+        assert_eq!(result.exit_code, 0, "{:?}", result.findings);
+        let html = std::fs::read_to_string(out.join("index.html")).unwrap();
+        assert!(html.contains("font-weight:700;\">Lunch</span>"), "{html}");
+    }
+}
+
+#[test]
 fn seeded_mutable_markdown_refuses_before_publication() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::copy(
