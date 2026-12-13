@@ -286,25 +286,17 @@ fn emit_form_control_links(selected: &SelectedPlan, swift: &mut String) {
   _ view: NSView, _ id: UInt32, _ node: ExactSceneNode, _ snapshot: Snapshot, _ host: SessionView,
   _ disabled: Bool, _ inert: Bool, _ testId: String?
 ) -> Bool {
+  guard isFormControlSceneKind(node.kind) else { return false }
   let off = disabled || inert
+  if let control = macFocusTargetView(view) as? NSControl, control.isEnabled == off {
+    host.keyViewLoopDirty = true
+  }
   let label = snapshot.name(id)
   let authored: ExactSceneAuthored? = snapshot.row(id, .authored)
   let fc: ExactSceneFormControl? = snapshot.row(id, .formcontrol)
   if let sel = view as? SceneSelectView {
     sel.host = host
-    var options: [(title: String, value: String)] = []
-    for cid in snapshot.children(id) {
-      guard snapshot.node(cid) != nil else { continue }
-      let t = snapshot.text(cid)
-      let lbl = snapshot.name(cid)
-      let title = t.isEmpty ? lbl : t
-      let val = lbl.isEmpty ? title : lbl
-      if !title.isEmpty || !val.isEmpty {
-        options.append((title: title.isEmpty ? val : title, value: val))
-      }
-    }
-    let selectedVal = snapshot.text(id)
-    sel.configure(options: options, selectedValue: selectedVal, disabled: off, label: label, testId: testId)
+    sel.configure(snapshot: snapshot, disabled: off, label: label, testId: testId)
     return true
   }
   let flags = fc?.flags ?? 0

@@ -1495,3 +1495,6 @@ mod menus;
 
 #[path = "tabs/mod.rs"]
 mod tabs;
+
+#[path = "select/mod.rs"]
+mod select;

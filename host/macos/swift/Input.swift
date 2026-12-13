@@ -14,13 +14,14 @@ extension SessionView {
     keyLoopRebuildCount += 1
     var focusables: [NSView] = []
     for id in snapshot.order {
-      guard let view = workspaceKeyView(self, id) ?? macTabKeyView(views[id]) ?? views[id],
-        view.window === owner, !view.isHiddenOrHasHiddenAncestor,
-        view.acceptsFirstResponder,
+      guard let mounted = workspaceKeyView(self, id) ?? macTabKeyView(views[id]) ?? views[id],
         let node = snapshot.node(id), node.width > 0, node.height > 0,
         node.flags & SceneFlag.disabled == 0
       else { continue }
-      if snapshot.inert(id) { continue }
+      let view = isFormControlSceneKind(node.kind) ? macFocusTargetView(mounted) : mounted
+      guard view.window === owner, !view.isHiddenOrHasHiddenAncestor,
+        view.acceptsFirstResponder, !snapshot.inert(id)
+      else { continue }
       focusables.append(view)
     }
     // Link the session before closing the ring to preserve Shift-Tab wraparound.

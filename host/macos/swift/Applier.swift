@@ -118,6 +118,10 @@ extension SessionView {
         while at >= 0 {
           let aid = UInt32(at)
           if let pn = snapshot.node(aid) {
+            // An option can change its title or availability without changing the select's value.
+            if isFormControlSceneKind(pn.kind) && pn.kind == SceneKind.select.rawValue {
+              set.insert(aid)
+            }
             if !foundButton && pn.kind == SceneKind.button.rawValue {
               set.insert(aid)
               foundButton = true
