@@ -493,7 +493,18 @@ by HTTP, Ibex3 or a native store in the same window. Set `host.macos.workerEngin
 in `app.json` to keep Core on main. Setting it to `true` preserves the
 capability checks in `host/macos/src/select.rs`. Development builds,
 prebuilt hosts, signed update plans and plans requiring direct session
-access keep Core on main. Examples include video and the workspace host.
+access keep Core on main. The workspace host still requires direct access.
+
+A video in a virtualized list uses the same engine owner as the list.
+AppKit reads the source, fit and playback flags from the displayed
+snapshot. Changing pause or mute keeps the player and its position.
+Recycling, removing a view and closing a session release the old player
+even when another object still holds the view (LLP 1253.000 D1).
+
+The AppKit tests `mail::list_video_on_appkit` and
+`mail::list_video_on_main` decode a bundled clip, play and pause it,
+scroll to another clip and remove the list. They retain each departed
+view to check its player directly, including at shutdown.
 
 A multi-window list has one worker per window and one shared application
 (LLP 1212.003 D1). AppKit can open or reuse a destination even when the

@@ -237,7 +237,7 @@ fn list_navigation_on_main() {
 #[test]
 #[ignore = "exercises AppKit list windows and sibling wakeups on the worker"]
 fn list_windows_on_appkit() {
-    exercise_routed_list(
+    exercise_list_fixture(
         true,
         "Windows",
         include_str!("windows.contract"),
@@ -248,7 +248,7 @@ fn list_windows_on_appkit() {
 #[test]
 #[ignore = "checks list windows with the worker disabled"]
 fn list_windows_on_main() {
-    exercise_routed_list(
+    exercise_list_fixture(
         false,
         "Windows",
         include_str!("windows.contract"),
@@ -257,7 +257,7 @@ fn list_windows_on_main() {
 }
 
 fn exercise_list_navigation(worker: bool) {
-    exercise_routed_list(
+    exercise_list_fixture(
         worker,
         "Navigation",
         include_str!("navigation.contract"),
@@ -265,11 +265,36 @@ fn exercise_list_navigation(worker: bool) {
     );
 }
 
-fn exercise_routed_list(worker: bool, case: &str, contract: &str, fixture: &str) {
+#[test]
+#[ignore = "plays and retires bundled video in a worker list"]
+fn list_video_on_appkit() {
+    exercise_list_video(true);
+}
+
+#[test]
+#[ignore = "plays and retires bundled video with the worker disabled"]
+fn list_video_on_main() {
+    exercise_list_video(false);
+}
+
+fn exercise_list_video(worker: bool) {
+    exercise_list_fixture(
+        worker,
+        "Video",
+        include_str!("video.contract"),
+        include_str!("VideoWindow.swift"),
+    );
+}
+
+fn exercise_list_fixture(worker: bool, case: &str, contract: &str, fixture: &str) {
     let name = format!("List{case}");
     let app = tempfile::tempdir().unwrap();
     let dir = app.path();
     fs::write(dir.join("app.contract"), contract).unwrap();
+    if case == "Video" {
+        fs::create_dir(dir.join("assets")).unwrap();
+        fs::write(dir.join("assets/clip.mp4"), include_bytes!("clip.mp4")).unwrap();
+    }
     fs::write(
         dir.join("app.json"),
         serde_json::json!({
