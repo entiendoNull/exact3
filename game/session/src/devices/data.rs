@@ -87,7 +87,10 @@ impl Held {
                 let away = value.is_finite() && *value != 0.0;
                 (Held::PadAxis(index, *axis, *value), away)
             }
-            RawEvent::Pointer(_) | RawEvent::Motion(_) | RawEvent::Wheel(_) => return None,
+            RawEvent::Pointer(_)
+            | RawEvent::Motion(_)
+            | RawEvent::Wheel(_)
+            | RawEvent::WheelTravel(_) => return None,
         })
     }
 
