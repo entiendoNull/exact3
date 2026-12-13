@@ -337,7 +337,6 @@ pub fn select_for_plan(plan: &Plan, config: &MacosAppConfig, release: bool) -> S
         && !router
         && !multi_window
         && !host_commands
-        && !images
         && !custom_fonts
         && !tier2
         && !video

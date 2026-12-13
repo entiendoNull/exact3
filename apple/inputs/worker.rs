@@ -145,17 +145,36 @@ impl SharedClock {
     }
 }
 
+// Each queued clock marker consumes exactly one payload, even if a later
+// deadline arrives before the worker reaches an earlier image measurement.
+enum WorkerSignal {
+    Deadline(ArmedDeadline, f64),
+    #[cfg(exact_canvas_images)]
+    ImageSizes(Vec<exact_apple_session::ImageSize>),
+}
+
+fn admit_signal<T>(
+    pending: &mut VecDeque<T>,
+    payload: T,
+    post: impl FnOnce() -> Result<u64, Verdict>,
+) -> Result<u64, Verdict> {
+    pending.push_back(payload);
+    let result = post();
+    if result.is_err() {
+        pending.pop_back();
+    }
+    result
+}
+
 /// Worker-owned `Engine` wrapper around `SessionLoader<CoreEngine>`.
 struct WorkerCore {
     loaded: SessionLoader<CoreEngine>,
     meta: Arc<(Mutex<PublishedMeta>, Condvar)>,
     fixtures_rx: Arc<Mutex<Option<Vec<u8>>>>,
     clock: Arc<Mutex<SharedClock>>,
-    pending_wakes: Arc<Mutex<VecDeque<(ArmedDeadline, f64)>>>,
+    pending_signals: Arc<Mutex<VecDeque<WorkerSignal>>>,
     pending_shown: Arc<Mutex<VecDeque<ShownIdentity>>>,
     pending_kept_seed: Arc<Mutex<Option<Vec<u8>>>>,
-    #[cfg(exact_canvas_images)]
-    pending_image_sizes: Arc<Mutex<VecDeque<Vec<exact_apple_session::ImageSize>>>>,
     #[cfg(all(exact_host_appkit, exact_native))]
     last_close_request: u64,
     live_scroll_nodes: Vec<u32>,
@@ -213,36 +232,20 @@ impl WorkerCore {
         }
     }
 
-    #[cfg(exact_canvas_images)]
-    fn apply_pending_image_sizes(&mut self) -> Verdict {
-        let mut out = Verdict::Idle;
-        loop {
-            let next = self.pending_image_sizes.lock().unwrap().pop_front();
-            let Some(batch) = next else { break };
-            let v = CoreEngine::image_sizes(&mut self.loaded.engine, &batch);
-            if v == Verdict::Accepted {
-                out = Verdict::Accepted;
-            }
-        }
-        out
-    }
-
     fn post_event(&mut self, event: Event) -> Verdict {
         self.apply_pending_fixtures();
         self.advance_loader_clock();
         match event {
             Event::Clock { by_ms: None } => {
-                if let Some((arm, now_ms)) = self.pending_wakes.lock().unwrap().pop_front() {
-                    return self.loaded.engine.post_deadline(arm, now_ms);
-                }
-                #[cfg(exact_canvas_images)]
-                {
-                    let v = self.apply_pending_image_sizes();
-                    if v == Verdict::Accepted {
-                        return v;
+                let signal = self.pending_signals.lock().unwrap().pop_front();
+                match signal {
+                    Some(WorkerSignal::Deadline(arm, now_ms)) => {
+                        self.loaded.engine.post_deadline(arm, now_ms)
                     }
+                    #[cfg(exact_canvas_images)]
+                    Some(WorkerSignal::ImageSizes(sizes)) => self.loaded.engine.image_sizes(&sizes),
+                    None => Verdict::Dropped,
                 }
-                return Verdict::Dropped;
             }
             Event::Shown {
                 revision,
@@ -485,11 +488,9 @@ pub struct WorkerSession {
     meta: Arc<(Mutex<PublishedMeta>, Condvar)>,
     fixtures_rx: Arc<Mutex<Option<Vec<u8>>>>,
     clock: Arc<Mutex<SharedClock>>,
-    pending_wakes: Arc<Mutex<VecDeque<(ArmedDeadline, f64)>>>,
+    pending_signals: Arc<Mutex<VecDeque<WorkerSignal>>>,
     pending_shown: Arc<Mutex<VecDeque<ShownIdentity>>>,
     pending_kept_seed: Arc<Mutex<Option<Vec<u8>>>>,
-    #[cfg(exact_canvas_images)]
-    pending_image_sizes: Arc<Mutex<VecDeque<Vec<exact_apple_session::ImageSize>>>>,
     output: String,
     error: String,
     work_queue: VecDeque<Work<WorkerCapability>>,
@@ -500,17 +501,23 @@ pub struct WorkerSession {
 }
 
 impl WorkerSession {
+    fn queue_signal(&self, signal: WorkerSignal) -> Result<u64, Verdict> {
+        let worker = self.worker.as_ref().ok_or(Verdict::Ended)?;
+        let mut pending = self.pending_signals.lock().unwrap();
+        admit_signal(&mut pending, signal, || {
+            worker.post_reserving_slot(Event::Clock { by_ms: None })
+        })
+    }
+
     fn failed(error: String) -> Self {
         Self {
             worker: None,
             meta: Arc::new((Mutex::new(PublishedMeta::default()), Condvar::new())),
             fixtures_rx: Arc::new(Mutex::new(None)),
             clock: Arc::new(Mutex::new(SharedClock::new())),
-            pending_wakes: Arc::new(Mutex::new(VecDeque::new())),
+            pending_signals: Arc::new(Mutex::new(VecDeque::new())),
             pending_shown: Arc::new(Mutex::new(VecDeque::new())),
             pending_kept_seed: Arc::new(Mutex::new(None)),
-            #[cfg(exact_canvas_images)]
-            pending_image_sizes: Arc::new(Mutex::new(VecDeque::new())),
             output: String::new(),
             error,
             work_queue: VecDeque::new(),
@@ -529,23 +536,18 @@ impl WorkerSession {
         let meta = Arc::new((Mutex::new(PublishedMeta::default()), Condvar::new()));
         let fixtures_rx: Arc<Mutex<Option<Vec<u8>>>> = Arc::new(Mutex::new(None));
         let clock = Arc::new(Mutex::new(SharedClock::new()));
-        let pending_wakes: Arc<Mutex<VecDeque<(ArmedDeadline, f64)>>> =
+        let pending_signals: Arc<Mutex<VecDeque<WorkerSignal>>> =
             Arc::new(Mutex::new(VecDeque::new()));
         let pending_shown: Arc<Mutex<VecDeque<ShownIdentity>>> =
             Arc::new(Mutex::new(VecDeque::new()));
         let pending_kept_seed: Arc<Mutex<Option<Vec<u8>>>> = Arc::new(Mutex::new(None));
-        #[cfg(exact_canvas_images)]
-        let pending_image_sizes: Arc<Mutex<VecDeque<Vec<exact_apple_session::ImageSize>>>> =
-            Arc::new(Mutex::new(VecDeque::new()));
         let meta_construct = meta.clone();
         let fixtures_construct = fixtures_rx.clone();
         let clock_construct = clock.clone();
         let clock_core = clock.clone();
-        let wakes_construct = pending_wakes.clone();
+        let signals_construct = pending_signals.clone();
         let shown_construct = pending_shown.clone();
         let kept_construct = pending_kept_seed.clone();
-        #[cfg(exact_canvas_images)]
-        let image_sizes_construct = pending_image_sizes.clone();
         let meta_wake = meta.clone();
 
         let started = Worker::start_with_window_events(
@@ -600,11 +602,9 @@ impl WorkerSession {
                     meta: meta_construct.clone(),
                     fixtures_rx: fixtures_construct,
                     clock: clock_core,
-                    pending_wakes: wakes_construct,
+                    pending_signals: signals_construct,
                     pending_shown: shown_construct,
                     pending_kept_seed: kept_construct,
-                    #[cfg(exact_canvas_images)]
-                    pending_image_sizes: image_sizes_construct,
                     #[cfg(all(exact_host_appkit, exact_native))]
                     last_close_request: 0,
                     live_scroll_nodes: Vec::new(),
@@ -645,11 +645,9 @@ impl WorkerSession {
                 meta,
                 fixtures_rx,
                 clock,
-                pending_wakes,
+                pending_signals,
                 pending_shown,
                 pending_kept_seed,
-                #[cfg(exact_canvas_images)]
-                pending_image_sizes,
                 output: String::new(),
                 error: String::new(),
                 work_queue: VecDeque::new(),

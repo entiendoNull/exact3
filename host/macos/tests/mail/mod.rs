@@ -99,6 +99,12 @@ fn exercise_mail(ibex: bool) {
     let app = if requested.is_some() || ibex {
         fs::create_dir_all(&copy).unwrap();
         fs::copy(app.join("app.contract"), copy.join("app.contract")).unwrap();
+        fs::create_dir_all(copy.join("assets")).unwrap();
+        fs::copy(
+            app.join("assets/sender.png"),
+            copy.join("assets/sender.png"),
+        )
+        .unwrap();
         if ibex {
             fs::copy(app.join("ibex.ts"), copy.join("app.ts")).unwrap();
         } else {

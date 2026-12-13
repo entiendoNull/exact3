@@ -1214,23 +1214,22 @@ fn emit_media_and_vector_links(selected: &SelectedPlan, header: &mut String, swi
                 "../../../apple/image-pipeline/ImageEdges.swift"
             ));
         }
-        let size_fn = if selected.origin {
-            header.push_str(
-                "bool exact_origin_view_image_sizes(void *, const ExactSceneNaturalImageSize *, size_t, const uint8_t *, size_t);\n",
-            );
-            "exact_origin_view_image_sizes".to_owned()
-        } else if let Some(captured) = selected.captured {
-            let prefix = captured.prefix();
-            header.push_str(&format!(
-                "bool {prefix}image_sizes(void *, const ExactSceneNaturalImageSize *, size_t, const uint8_t *, size_t);\n"
-            ));
-            format!("{prefix}image_sizes")
+        swift.push_str(include_str!("../swift/ImageReports.swift"));
+        let (size_fn, result, convert) = if selected.worker_engine {
+            ("exact_worker_image_sizes_try".to_owned(), "int32_t", "")
         } else {
-            header.push_str(
-                "bool exact_session_image_sizes(void *, const ExactSceneNaturalImageSize *, size_t, const uint8_t *, size_t);\n",
-            );
-            "exact_session_image_sizes".to_owned()
+            let prefix = if selected.origin {
+                "exact_origin_view_"
+            } else if let Some(captured) = selected.captured {
+                captured.prefix()
+            } else {
+                "exact_session_"
+            };
+            (format!("{prefix}image_sizes"), "bool", " ? 1 : 0")
         };
+        header.push_str(&format!(
+            "{result} {size_fn}(void *, const ExactSceneNaturalImageSize *, size_t, const uint8_t *, size_t);\n"
+        ));
         swift.push_str(&format!(
             r#"@inline(__always) func isImageSceneKind(_ kind: UInt32) -> Bool {{ kind == SceneKind.image.rawValue }}
 func makeMacImageView(_ id: UInt32) -> NSView {{ SceneImageView(nodeId: id, frame: .zero) }}
@@ -1238,20 +1237,14 @@ func isMacImageView(_ view: NSView) -> Bool {{ view is SceneImageView }}
 func resetRecycledMacImage(_ view: NSView, newId: UInt32) {{
   (view as? SceneImageView)?.resetForRecycle(newId: newId)
 }}
-func macImageLoader(_ host: SessionView) -> MacImageLoader {{
-  if let existing = host.imageLoaderStorage as? MacImageLoader {{ return existing }}
-  let loader = MacImageLoader()
-  #if DEVELOPMENT
-    let args = ProcessInfo.processInfo.arguments
-    if let idx = args.firstIndex(of: "--transport-origin"), idx + 1 < args.count {{
-      loader.originOverride = args[idx + 1]
-    }}
-  #endif
-  host.imageLoaderStorage = loader
-  return loader
+func postMacImageSizes(
+  _ session: UnsafeMutableRawPointer, _ rows: UnsafeBufferPointer<ExactSceneNaturalImageSize>,
+  _ bytes: UnsafeBufferPointer<UInt8>
+) -> Int32 {{
+  {size_fn}(session, rows.baseAddress, rows.count, bytes.baseAddress, bytes.count){convert}
 }}
 func macImagesPending(_ host: SessionView) -> Bool {{
-  (host.imageLoaderStorage as? MacImageLoader)?.hasPendingLoads ?? false
+  (host.imageLoaderStorage as? MacWindowImages)?.hasPendingLoads ?? false
 }}
 func configureMacImageView(
   _ view: NSView, _ id: UInt32, _ node: ExactSceneNode, _ snapshot: Snapshot, _ host: SessionView,
@@ -1285,18 +1278,13 @@ func configureMacImageView(
     borderColor: borderColor)
   imgView.configure(
     source: source, kind: row?.kind ?? 0, fit: style?.fit ?? 0, tint: tint, dark: dark,
-    label: snapshot.name(id), hintSize: node.frame.size, loader: macImageLoader(host)
+    label: snapshot.name(id), hintSize: node.frame.size, loader: macWindowImages(host).loader
   ) {{ [weak host] size in
-    guard let host, let session = host.session, let size, size.width > 0, size.height > 0 else {{ return }}
-    let bytes = Array(source.utf8)
-    var rec = ExactSceneNaturalImageSize(
+    guard let host, let size, size.width > 0, size.height > 0 else {{ return }}
+    let record = ExactSceneNaturalImageSize(
       session: sessionId, revision: revision, node: id, generation: gen,
-      width: Float(size.width), height: Float(size.height),
-      source_offset: 0, source_count: UInt32(bytes.count))
-    let ok = bytes.withUnsafeBufferPointer {{ buf in
-      {size_fn}(session, &rec, 1, buf.baseAddress, buf.count)
-    }}
-    if ok {{ host.take() }}
+      width: Float(size.width), height: Float(size.height), source_offset: 0, source_count: 0)
+    macWindowImages(host).report(record, source: source, to: host)
   }}
   imgView.setAccessibilityIdentifier(testId ?? "")
   return true

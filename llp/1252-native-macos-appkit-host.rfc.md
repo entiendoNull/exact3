@@ -489,7 +489,22 @@ in `app.json` to keep Core on main. Setting it to `true` preserves the
 capability checks in `host/macos/src/select.rs`. Development builds,
 prebuilt hosts, signed update plans and plans requiring direct session
 access keep Core on main. Examples include network transport, routing,
-embedded web content, custom fonts, images and scroll or reach handlers.
+embedded web content, custom fonts and scroll or reach handlers.
+
+Raster images, system symbols and SVG can appear in a worker list. AppKit
+clears the old bitmap on a source change. It batches natural sizes at the
+end of the turn so a cache hit during scene application cannot reenter the
+presenter. A full queue leaves the batch pending for retry. A replacement
+measurement supersedes the previous one for that node, and Core checks the
+session, generation and source before applying dimensions (LLP 1011).
+Core commits all changed sizes in one layout turn. It records dimensions
+only after that turn succeeds, keeps one generation per image node and
+discards entries when their nodes leave the scene or change generation.
+An unchanged batch makes no layout turn.
+
+The mail fixture uses a bundled 40 by 20 bitmap at its natural size in the
+header and cropped to a circle in each row. The mailbox switch checks the
+recycled views against the displayed senders.
 
 A supported list can include dialogs. The mail test opens a glass keyboard
 shortcuts panel, vetoes the first dismissal, allows the second without an

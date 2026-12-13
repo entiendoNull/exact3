@@ -290,6 +290,36 @@ where
         Ok((images, vectors))
     }
 
+    /// A recycled row must report its dimensions even if it got the same picture.
+    pub(super) fn retire_image_sizes(&mut self, revision: &Revision) {
+        let sizes = &mut self.host.image_intrinsics;
+        if sizes.is_empty() {
+            return;
+        }
+        if revision.header.whole != 0 {
+            let snapshot = self.view.scene.snapshot();
+            sizes.retain(|&id, (generation, _)| {
+                snapshot
+                    .item(id)
+                    .is_some_and(|row| row.node.generation == *generation)
+            });
+            return;
+        }
+        for gone in &revision.removals {
+            if gone.table == exact_scene::Table::Node as u32 {
+                sizes.remove(&(gone.key as u32));
+            }
+        }
+        for node in &revision.nodes {
+            if sizes
+                .get(&node.node)
+                .is_some_and(|(generation, _)| *generation != node.generation)
+            {
+                sizes.remove(&node.node);
+            }
+        }
+    }
+
     /// Validate and apply a batch of host-reported natural image sizes against the shown scene.
     pub fn image_sizes(&mut self, sizes: &[ImageSize]) -> Verdict {
         let header = self.view.scene.snapshot().header;
@@ -461,9 +491,9 @@ where
                 let existing = self
                     .host
                     .image_intrinsics
-                    .get(&(size.node, size.generation))
-                    .copied()
-                    .flatten();
+                    .get(&size.node)
+                    .filter(|(generation, _)| *generation == size.generation)
+                    .map(|(_, dimensions)| *dimensions);
                 if existing != dimensions {
                     updates.push((slot, size.node, size.generation, dimensions));
                 }
@@ -478,18 +508,17 @@ where
         let Some(session) = self.session.as_mut() else {
             return Verdict::Ended;
         };
-        for &(slot, node, generation, dimensions) in &updates {
-            if session.set_intrinsic_size(slot, dimensions).is_err() {
-                return Verdict::AppRefused;
-            }
+        let sizes = updates.iter().map(|&(slot, _, _, size)| (slot, size));
+        if session.set_intrinsic_sizes(sizes).is_err() {
+            return Verdict::AppRefused;
+        }
+        for &(_, node, generation, dimensions) in &updates {
             match dimensions {
                 Some(dim) => {
-                    self.host
-                        .image_intrinsics
-                        .insert((node, generation), Some(dim));
+                    self.host.image_intrinsics.insert(node, (generation, dim));
                 }
                 None => {
-                    self.host.image_intrinsics.remove(&(node, generation));
+                    self.host.image_intrinsics.remove(&node);
                 }
             }
         }

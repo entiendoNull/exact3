@@ -1459,10 +1459,10 @@ where
                 Some(dim) => {
                     self.host
                         .image_intrinsics
-                        .insert((node, id.generation), Some(dim));
+                        .insert(node, (id.generation, dim));
                 }
                 None => {
-                    self.host.image_intrinsics.remove(&(node, id.generation));
+                    self.host.image_intrinsics.remove(&node);
                 }
             }
         }

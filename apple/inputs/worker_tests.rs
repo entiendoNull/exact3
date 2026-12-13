@@ -358,6 +358,17 @@ component App:
 }
 
 #[test]
+fn refused_worker_signal_leaves_no_payload_for_the_next_turn() {
+    let mut pending = VecDeque::from([1]);
+    assert_eq!(
+        admit_signal(&mut pending, 2, || Err(Verdict::QueueFull)),
+        Err(Verdict::QueueFull)
+    );
+    assert!(admit_signal(&mut pending, 3, || Ok(7)).is_ok());
+    assert_eq!(pending, [1, 3]);
+}
+
+#[test]
 fn worker_timer_wake_survives_epoch_alignment_and_concurrent_events() {
     let plan = contract::compile(
         r#"component App:
@@ -454,7 +465,7 @@ fn worker_timer_wake_survives_epoch_alignment_and_concurrent_events() {
         );
 
         // Queue a tap BEFORE firing the wake so an unrelated event runs ahead of the wake;
-        // pending_wakes must not be stolen by the tap event.
+        // pending_signals must not be stolen by the tap event.
         let tap_target = Target {
             revision: rev1.header.revision,
             node: tap_btn.node,
