@@ -53,6 +53,15 @@ pub(super) fn parse_core_gesture_commit(
                 )
             })
         }
+        NativeEvent::TransformGeometry => {
+            let nums = parse_n(value, 4)?;
+            nums.iter().all(|&n| pixel(n) && n >= 0.0).then(|| {
+                (
+                    EventKind::Transformgeometry,
+                    nums.into_iter().map(Value::Number).collect(),
+                )
+            })
+        }
         NativeEvent::TransformRelease => {
             let nums = parse_n(value, 6)?;
             (pixel(nums[0])
@@ -78,6 +87,19 @@ mod tests {
 
     #[test]
     fn gesture_commit_core_parser_validates_domains_and_bounds() {
+        assert_eq!(
+            parse_core_gesture_commit(NativeEvent::TransformGeometry, "320,480,600,800"),
+            Some((
+                exact_plan::EventKind::Transformgeometry,
+                [320., 480., 600., 800.].map(Value::Number).to_vec()
+            ))
+        );
+        for invalid in ["0,-1,2,3", "1,2,3", "1,2,3,NaN", "1,2,3,4,5"] {
+            assert_eq!(
+                parse_core_gesture_commit(NativeEvent::TransformGeometry, invalid),
+                None
+            );
+        }
         assert_eq!(
             parse_core_gesture_commit(NativeEvent::SwipeRight, ""),
             Some((exact_plan::EventKind::Swiperight, vec![]))

@@ -18,6 +18,8 @@ pub(super) struct Sites<const SELECT: u32> {
     columns: Option<&'static exact_core_plan::ColumnLink>,
     #[cfg(exact_native)]
     native: Option<&'static exact_core_plan::native_tables::NativeTables>,
+    #[cfg(exact_native)]
+    presentation: Vec<exact_core_plan::presentation::Presentation>,
     pub roots: Vec<SlotId>,
     root_font: bool,
     pub stacking: bool,
@@ -136,6 +138,12 @@ impl<const SELECT: u32> Sites<SELECT> {
             columns: links.columns,
             #[cfg(exact_native)]
             native: links.native,
+            #[cfg(exact_native)]
+            presentation: links
+                .native
+                .and_then(|n| n.presentation)
+                .map(|resolve| resolve(plan))
+                .unwrap_or_default(),
             authored,
             roots,
             root_font: SELECT & exact_core_plan::ROOT_FONT != 0
@@ -929,31 +937,23 @@ impl<const SELECT: u32> Sites<SELECT> {
             }
         }
         #[cfg(exact_native)]
-        if SELECT & exact_core_plan::CARRIED != 0 {
-            crate::native::record_gesture(
-                sides,
-                node,
-                row,
-                computed_style.as_deref(),
-                paint.as_ref(),
-            );
-        }
+        crate::native::present::<SELECT>(
+            sides,
+            node,
+            row,
+            computed_style.as_deref(),
+            paint.as_ref(),
+            self.presentation
+                .get(site.declaration as usize)
+                .copied()
+                .unwrap_or_default(),
+        );
         #[cfg(all(exact_native, exact_scene_admission))]
         crate::native::record_colour_scope(sides, node, paint.as_ref());
         #[cfg(exact_canvas_images)]
         let tinted = kind == Kind::Image && paint.as_ref().is_some_and(|p| p.tint.is_some());
         #[cfg(not(exact_canvas_images))]
         let tinted = false;
-        #[cfg(exact_native)]
-        if let Some((shadow, wire)) = crate::carried::box_shadow_row(node, paint.as_ref()) {
-            insert(sides, shadow, wire);
-        }
-        #[cfg(exact_native)]
-        if !sides.gestures.contains_key(&u64::from(node)) {
-            if let Some(tr) = crate::carried::transform_row(node, paint.as_ref()) {
-                side(sides, tr);
-            }
-        }
         #[cfg(exact_native)]
         let has_material = SELECT & exact_core_plan::CARRIED != 0
             && if let Some(mat) = crate::carried::material_row(

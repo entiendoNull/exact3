@@ -217,6 +217,7 @@ final class GestureSessionHost {
 
   func syncReorder(in sv: SessionView) {
     sessionView = sv
+    for bridge in bridges.values where bridge.targetDepth != 0 { bridge.syncPhoto(in: sv) }
     guard let raw, let snap = sv.snapshot else { return }
     var ctx = SyncCtx(sv: sv, reported: initialScrollReported)
     let now = CACurrentMediaTime()
@@ -479,6 +480,40 @@ final class ExactGestureBridge: UIGestureRecognizer, UIGestureRecognizerDelegate
   private var handoffLockedOffset: CGFloat = 0
   private var handoffSheetOwns: Bool = false
   fileprivate var reorderOffsetY: Double = 0
+  fileprivate var targetDepth: UInt32 = 0
+  private weak var photo: UIView?
+  private var geometry: [Double]?
+  private var visual: UIView? { targetDepth == 0 ? view : photo }
+
+  fileprivate func syncPhoto(in host: SessionView) {
+    guard let snap = host.snapshot, let id = dragTarget(host, nodeId, targetDepth),
+      let target = host.views[id], let image = snap.node(id),
+      let parent = UInt32(exactly: snap.parent(id)), let clip = snap.node(parent),
+      let handle = snap.node(UInt32(nodeId))
+    else { return }
+    if photo !== target { geometry = nil }
+    photo = target
+    paintLayer = host.reorderPaintLayer(id)
+    let transform: ExactSceneTransform? = snap.row(id, .transform)
+    applyAuthoredStyle(
+      mask: 3, tx: Double(transform?.tx ?? 0), ty: Double(transform?.ty ?? 0),
+      scale: Double(transform?.scale ?? 1), rotate: 0, opacity: 1, height: 0, immediate: false)
+    let size = [Double(clip.width), Double(clip.height), Double(image.width), Double(image.height)]
+    guard size != geometry else { return }
+    geometry = size
+    // Applying a revision cannot re-enter the input path. Coalesce resizes
+    // and reject callbacks from recycled handles before delivering the fact.
+    let generation = handle.generation
+    DispatchQueue.main.async { [weak self, weak host] in
+      guard let self, let host, self.geometry == size, self.view != nil,
+        host.views[UInt32(self.nodeId)] === self.view,
+        host.snapshot?.node(UInt32(self.nodeId))?.generation == generation
+      else { return }
+      self.hostSession.onCommit?(
+        self.nodeId, SceneNativeEvent.transformgeometry.rawValue,
+        size.map { String($0) }.joined(separator: ","))
+    }
+  }
   weak var paintLayer: CALayer?
 
   init(nodeId: UInt64, dsl: String, sessionHost: GestureSessionHost? = nil) {
@@ -511,13 +546,28 @@ final class ExactGestureBridge: UIGestureRecognizer, UIGestureRecognizerDelegate
     _ view: UIView, in host: AnyObject? = nil, nodeId: UInt64, dsl: String?,
     paintLayer: CALayer? = nil, onCommit: ((UInt64, UInt32, String) -> Void)? = nil,
     styleMask: UInt32 = 0, tx: Double = 0, ty: Double = 0, scale: Double = 1,
-    rotate: Double = 0, opacity: Double = 1, height: Double = 0
+    rotate: Double = 0, opacity: Double = 1, height: Double = 0, targetDepth: UInt32 = 0
   ) {
     if let host, let onCommit {
       GestureSessionHost.forHost(host).onCommit = onCommit
     }
+    let sheet = targetDepth != 0 && dsl == ""
+    for pan in (view.gestureRecognizers ?? []).compactMap({ $0 as? ExactHeightDrag }) {
+      if sheet && pan.node == nodeId && pan.depth == targetDepth { return }
+      pan.cancelHold()
+      view.removeGestureRecognizer(pan)
+    }
+    if sheet, let host {
+      detach(view)
+      view.addGestureRecognizer(
+        ExactHeightDrag(GestureSessionHost.forHost(host), nodeId, targetDepth))
+      return
+    }
     let existing = (view.gestureRecognizers ?? []).compactMap { $0 as? ExactGestureBridge }
-    if let dsl, existing.count == 1, existing[0].nodeId == nodeId, existing[0].dsl == dsl {
+    if let dsl, existing.count == 1, existing[0].nodeId == nodeId, existing[0].dsl == dsl,
+      existing[0].targetDepth == targetDepth
+    {
+      if targetDepth != 0 { return }
       existing[0].paintLayer = paintLayer
       existing[0].applyAuthoredStyle(
         mask: styleMask, tx: tx, ty: ty, scale: scale, rotate: rotate, opacity: opacity,
@@ -530,8 +580,10 @@ final class ExactGestureBridge: UIGestureRecognizer, UIGestureRecognizerDelegate
       let sessionHost = host.map(GestureSessionHost.forHost)
       if let onCommit { sessionHost?.onCommit = onCommit }
       let bridge = ExactGestureBridge(nodeId: nodeId, dsl: dsl, sessionHost: sessionHost)
-      bridge.paintLayer = paintLayer
+      bridge.targetDepth = targetDepth
       view.addGestureRecognizer(bridge)
+      if targetDepth != 0 { return }
+      bridge.paintLayer = paintLayer
       bridge.applyAuthoredStyle(
         mask: styleMask, tx: tx, ty: ty, scale: scale, rotate: rotate, opacity: opacity,
         height: height, immediate: true)
@@ -554,6 +606,10 @@ final class ExactGestureBridge: UIGestureRecognizer, UIGestureRecognizerDelegate
   }
 
   static func detach(_ view: UIView) {
+    for pan in (view.gestureRecognizers ?? []).compactMap({ $0 as? ExactHeightDrag }) {
+      pan.cancelHold()
+      view.removeGestureRecognizer(pan)
+    }
     for bridge in (view.gestureRecognizers ?? []).compactMap({ $0 as? ExactGestureBridge }) {
       bridge.close()
       view.removeGestureRecognizer(bridge)
@@ -577,8 +633,9 @@ final class ExactGestureBridge: UIGestureRecognizer, UIGestureRecognizerDelegate
 
   private func setVisual(_ transform: CGAffineTransform, alpha: CGFloat) {
     hostSession.noAnim {
-      view?.transform = transform
+      visual?.transform = transform
       paintLayer?.setAffineTransform(transform)
+      guard targetDepth == 0 else { return }
       if let view, abs(view.alpha - alpha) > 1e-4 { view.alpha = alpha }
       paintLayer?.opacity = Float(alpha)
     }
@@ -664,7 +721,7 @@ final class ExactGestureBridge: UIGestureRecognizer, UIGestureRecognizerDelegate
       steppedAny = true
       let winPt = touch.location(in: window)
       let rawPt: CGPoint
-      if let view, let parent = view.superview {
+      if let view = visual, let parent = view.superview {
         if phase == 0 && dragOriginCenter == nil { dragOriginCenter = view.center }
         let anchor = dragOriginCenter ?? view.center
         let p = touch.location(in: parent)
@@ -862,4 +919,99 @@ final class ExactReorderRecognizer: UIGestureRecognizer, UIGestureRecognizerDele
   func gestureRecognizer(
     _ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
   ) -> Bool { (other.view as? UIScrollView)?.panGestureRecognizer === other }
+}
+
+// The handle owns delivery. Every lookup walks the mounted scene, so two
+// keyed sheets with the same authored id cannot move each other's contents.
+@MainActor
+private func dragTarget(_ host: SessionView, _ id: UInt64, _ depth: UInt32) -> UInt32? {
+  guard let snap = host.snapshot, depth > 0 else { return nil }
+  var node = UInt32(id)
+  for _ in 0..<depth {
+    guard let next = UInt32(exactly: snap.parent(node)) else { return nil }
+    node = next
+  }
+  return node
+}
+
+@MainActor
+final class ExactHeightDrag: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
+  weak var session: GestureSessionHost?
+  let node: UInt64
+  let depth: UInt32
+  private weak var sheet: UIView?
+  private weak var paint: CALayer?
+  private var start: CGFloat = 0
+  private var shown: CGFloat = 0
+
+  init(_ session: GestureSessionHost, _ node: UInt64, _ depth: UInt32) {
+    self.session = session
+    self.node = node
+    self.depth = depth
+    super.init(target: nil, action: nil)
+    maximumNumberOfTouches = 1
+    delegate = self
+    addTarget(self, action: #selector(step))
+  }
+
+  func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+    let v = velocity(in: nil)
+    return abs(v.y) > abs(v.x)
+  }
+
+  func gestureRecognizer(
+    _ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+  ) -> Bool { (other.view as? UIScrollView)?.panGestureRecognizer === other }
+
+  private func display(_ height: CGFloat) {
+    guard let sheet else { return }
+    let change = height - sheet.bounds.height
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    sheet.bounds.size.height = height
+    sheet.center.y += change / 2
+    paint?.bounds.size.height = height
+    paint?.position.y += change / 2
+    CATransaction.commit()
+    shown = height
+  }
+
+  func cancelHold() {
+    if sheet != nil { display(start) }
+    sheet = nil
+    paint = nil
+  }
+
+  @objc private func step() {
+    guard let host = session?.sessionView, host.views[UInt32(node)] === view,
+      let id = dragTarget(host, node, depth), let target = host.views[id]
+    else {
+      cancelHold()
+      return
+    }
+    switch state {
+    case .began:
+      sheet = target
+      paint = host.reorderPaintLayer(id)
+      start = target.bounds.height
+      shown = start
+      setTranslation(.zero, in: nil)
+    case .changed:
+      guard target === sheet else {
+        cancelHold()
+        return
+      }
+      display(max(0, start - translation(in: nil).y))
+    case .ended:
+      guard target === sheet else {
+        cancelHold()
+        return
+      }
+      let payload = "\(Double(shown)),\(Double(-velocity(in: nil).y))"
+      cancelHold()
+      session?.onCommit?(node, SceneNativeEvent.heightrelease.rawValue, payload)
+    case .cancelled, .failed: cancelHold()
+    default: break
+    }
+  }
 }

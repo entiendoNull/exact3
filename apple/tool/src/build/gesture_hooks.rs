@@ -43,6 +43,7 @@ pub fn plan_uses_gesture_commits(plan: &exact_plan::Plan) -> bool {
                 | EventKind::Detentrelease
                 | EventKind::Heightrelease
                 | EventKind::Transformrelease
+                | EventKind::Transformgeometry
                 | EventKind::Longpress
                 | EventKind::Dblclick
                 | EventKind::Panrelease

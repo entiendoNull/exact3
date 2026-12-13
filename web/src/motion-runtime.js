@@ -295,6 +295,7 @@ export async function engine({
       const id = viewId(el);
       if (id == null) return () => {};
       const prevTouchAction = el.style?.touchAction ?? '';
+      let origin;
       if (el.style) el.style.touchAction = gestureProgram.touchAction(id);
       const PHASE = { pointerdown: 0, pointermove: 1, pointerup: 2, pointercancel: 3, lostpointercapture: 4 };
       const hitChainOf = (start) => {
@@ -315,7 +316,8 @@ export async function engine({
       let deadlineTimer = null;
       const dispatchBatch = ({ status, events }) => {
         for (const ev of events) {
-          const targetEl = views.get(ev.node) ?? (ev.node === id ? el : null);
+          // IDREF programs present on the ancestor but commit to the handle.
+          const targetEl = ev.type === 'commit' && ev.node === id ? el : views.get(ev.node) ?? (ev.node === id ? el : null);
           if (ev.type === 'lifecycle') {
             if (ev.kind === 'began') {
               if (targetEl?.style && !authored.has(ev.node)) authored.set(ev.node, targetEl.style.cssText ?? '');
@@ -370,7 +372,13 @@ export async function engine({
         const timeS = (typeof e.timeStamp === 'number' && Number.isFinite(e.timeStamp) && e.timeStamp >= 0 ? e.timeStamp : now()) / 1000;
         const [lead, trail] = phase === 0 ? edgeDistances(e) : [Infinity, Infinity];
         const chain = phase === 0 ? hitChainOf(el) : [];
-        dispatchBatch(gestureProgram.pointer(e.pointerId ?? 1, phase, e.clientX ?? 0, e.clientY ?? 0, timeS, chain, lead, trail));
+        const photo = views.get(id);
+        if (phase === 0 && photo && photo !== el && (e.isPrimary || !origin)) {
+          const box = photo.getBoundingClientRect();
+          origin = [box.left + box.width / 2, box.top + box.height / 2];
+        }
+        const x = (e.clientX ?? 0) - (origin?.[0] ?? 0), y = (e.clientY ?? 0) - (origin?.[1] ?? 0);
+        dispatchBatch(gestureProgram.pointer(e.pointerId ?? 1, phase, x, y, timeS, chain, lead, trail));
         scheduleDeadline(timeS);
       };
       const types = Object.keys(PHASE);
@@ -463,7 +471,7 @@ export async function engine({
 
 /** Keep gesture programs attached to their mounted DOM elements. */
 export async function mountMotion(root, options = {}) {
-  const selector = '[data-exact-gesture]';
+  const selector = '[data-exact-gesture],[data-transformdragfor]';
   const views = new Map(), records = new Map();
   const mo = await engine({views, viewId: el => records.get(el)?.id, ...options});
   let nextId = 1, closed = false;
@@ -471,26 +479,51 @@ export async function mountMotion(root, options = {}) {
     const record = records.get(el);
     if (!record) return;
     el.$gestureDetach?.();
+    record.resize?.disconnect();
     mo.gone(record.id);
     records.delete(el);
     views.delete(record.id);
   }
   function update(el) {
-    const dsl = el.getAttribute('data-exact-gesture'), key = el.getAttribute('data-k');
+    const name = el.getAttribute('data-transformdragfor');
+    const key = el.getAttribute('data-k');
+    let target = el, clip = null;
+    if (name) {
+      target = el.parentElement;
+      while (target && target !== root && target.id !== name) target = target.parentElement;
+      clip = target?.parentElement;
+      if (!clip || target === root) { retire(el); return; }
+    }
+    const dsl = name ? 'photo-transform()' : el.getAttribute('data-exact-gesture');
     let record = records.get(el);
-    if (record && (dsl !== record.dsl || key !== record.key)) {
+    if (record && (dsl !== record.dsl || key !== record.key || target !== record.target || clip !== record.clip)) {
       retire(el);
       record = undefined;
     }
     if (!dsl) return;
     if (!record) {
-      record = {id:nextId++, dsl, key};
+      record = {id:nextId++, dsl, key, target, clip};
       records.set(el, record);
-      views.set(record.id, el);
+      views.set(record.id, target);
+      if (clip) {
+        const measure = () => {
+          if (records.get(el) !== record || !el.isConnected || !el.$tgeometry) return;
+          const size = [clip.clientWidth, clip.clientHeight, target.offsetWidth, target.offsetHeight];
+          if (record.size?.every((n, i) => n === size[i])) return;
+          record.size = size;
+          el.$tgeometry(...size);
+        };
+        if (typeof ResizeObserver === 'function') {
+          record.resize = new ResizeObserver(measure);
+          record.resize.observe(clip);
+          record.resize.observe(target);
+        }
+        queueMicrotask(measure);
+      }
     }
-    const h = parseFloat(el.style?.height);
-    if (Number.isFinite(h)) mo.height(record.id, [h, el.style?.transition || null]);
-    mo.observe(record.id, [el.style?.translate || '0px 0px', parseFloat(el.style?.scale) || 1, parseFloat(el.style?.rotate) || 0, parseFloat(el.style?.opacity) || 1, el.style?.transition || null, null]);
+    const h = parseFloat(target.style?.height);
+    if (Number.isFinite(h)) mo.height(record.id, [h, target.style?.transition || null]);
+    mo.observe(record.id, [target.style?.translate || '0px 0px', parseFloat(target.style?.scale) || 1, parseFloat(target.style?.rotate) || 0, parseFloat(target.style?.opacity) || 1, target.style?.transition || null, null]);
     mo.gesture(el, dsl);
   }
   function sync() {
@@ -521,7 +554,7 @@ export async function mountMotion(root, options = {}) {
     if (touched.size) mo.flush();
   }
   const observer = typeof MutationObserver === 'function' && root?.nodeType ? new MutationObserver(changed) : null;
-  observer?.observe(root, {subtree:true, childList:true, attributes:true, attributeFilter:['data-exact-gesture','data-k']});
+  observer?.observe(root, {subtree:true, childList:true, attributes:true, attributeFilter:['data-exact-gesture','data-transformdragfor','data-k']});
   sync();
   return {engine:mo, sync, close() {
     if (closed) return;

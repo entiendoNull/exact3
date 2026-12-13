@@ -50,12 +50,45 @@ fn migration_checklist_inspects_the_named_project_without_writing() {
 }
 
 #[test]
-fn ios_flags_overflow_wrap_only_on_the_unsupported_node() {
-    let app = b"component App:\n  view:\n    column:\n      input aria-label=\"Name\" value=\"\" overflow-wrap=\"anywhere\"\n      text \"Blocked\" overflow-wrap=\"anywhere\"\n";
-    let (checked, _) = run("exact check ios", &[("app.contract", app)]);
-    assert_eq!(checked.verdict, Verdict::Findings);
-    assert_eq!(checked.findings.len(), 1);
-    assert_eq!(checked.findings[0].range.as_ref().unwrap().line, 5);
+fn ios_text_and_input_wrap_anywhere() {
+    let app = br#"component App:
+  view:
+    column:
+      input aria-label="Name" value="" overflow-wrap="anywhere"
+      text "Unbreakable" overflow-wrap="anywhere"
+"#;
+    assert_eq!(
+        run("exact check ios", &[("app.contract", app)]).0.verdict,
+        Verdict::Pass
+    );
+}
+
+#[test]
+fn ios_and_web_share_platform_and_compositor_styles() {
+    let app = br#"type Page = { platform: string }
+component App:
+  resource page = exactPage() as shape Page
+  state factor = 1
+  action enlarge:
+    factor = 1.25
+  view:
+    column scale=factor corner-shape="squircle" border-radius=16 touch-action="pan-y" transition="scale 200ms ease":
+      button page.platform press=enlarge
+"#;
+    for cmd in ["exact check ios", "exact check web"] {
+        let answer = run(
+            cmd,
+            &[
+                ("app.contract", app),
+                (
+                    "app.json",
+                    br#"{"name":"Cards","app":{"id":"dev.exact.cards","name":"Cards"}}"#,
+                ),
+            ],
+        )
+        .0;
+        assert_eq!(answer.verdict, Verdict::Pass, "{:?}", answer.findings);
+    }
 }
 
 #[test]
@@ -615,7 +648,7 @@ component App:
 }
 
 #[test]
-fn ios_geometry_refusal_shows_the_release_only_gesture() {
+fn ios_distinguishes_a_photo_handle_from_a_release_only_gesture() {
     let photo = r#"component App
   state value = 0
   action receive(x: number, y: number, scale: number, vx: number, vy: number, vs: number)
@@ -632,19 +665,14 @@ fn ios_geometry_refusal_shows_the_release_only_gesture() {
     };
     let handle_src = "\n        column transformDragFor=\"photo\" transformrelease=receive transformgeometry=geometry";
     let handle = check(handle_src);
-    assert_eq!(handle.verdict, Verdict::Findings);
-    let gesture = r#"gesture="photo-transform()""#;
-    assert!(handle.findings[0].message.contains(gesture));
-    let finding = handle
+    assert_eq!(handle.verdict, Verdict::Pass);
+    let bad = check(&handle_src.replace("photo", "missing"));
+    assert_eq!(bad.verdict, Verdict::Findings);
+    assert!(bad
         .findings
         .iter()
-        .find(|d| d.actual.as_deref() == Some("handlers.event.transformgeometry"))
-        .unwrap();
-    let location = finding.range.as_ref().unwrap();
-    assert_eq!(
-        &format!("{photo}{handle_src}")[location.start..location.end],
-        "transformgeometry"
-    );
+        .any(|d| d.message.contains("transformDragFor")));
+    let gesture = r#"gesture="photo-transform()""#;
     let release = check(&format!(" {gesture} transformrelease=receive"));
     assert_eq!(release.verdict, Verdict::Pass);
 }

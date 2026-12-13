@@ -245,10 +245,15 @@ pub fn project_page(plan: &Plan, row: &ResourcesRow, facts: &HostFacts) -> Optio
         .map(|i| {
             let field = plan.field(i);
             let name = plan.str(field.name);
-            let value = if name == "name" {
-                Value::str("")
-            } else {
-                page.field(name)?
+            let value = match name {
+                "name" => Value::str(""),
+                "platform" if cfg!(target_os = "ios") => Value::str("ios"),
+                "platform" if cfg!(target_os = "macos") => Value::str("macos"),
+                "platform" if cfg!(target_os = "android") => Value::str("android"),
+                #[cfg(not(exact_core_no_std))]
+                "platform" if !cfg!(target_arch = "wasm32") => Value::str(std::env::consts::OS),
+                "platform" if !cfg!(target_arch = "wasm32") => return None,
+                _ => page.field(name)?,
             };
             value.conforms(plan, field.ty).then_some(value)
         })

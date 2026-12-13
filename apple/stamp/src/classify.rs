@@ -873,12 +873,14 @@ pub fn uikit_style_refusals(plan: &Plan) -> Vec<(u32, &'static str)> {
                     let (name, carried, heading_only, _) =
                         exact_scene_images::uikit_style(b.id.into()).expect("plan style row");
                     let carried = carried
+                        || exact_core_plan::presentation::carries(plan, &b)
                         || exact_scene::uikit_style(b.id.into()).is_some_and(|r| r.1)
                         || native_row_default(plan, &b, false);
                     (!carried && !(heading_only && has_heading(plan, &n)))
                         .then_some((i as u32, name))
                 })
         })
+        .chain(exact_core_plan::presentation::invalid_handles(plan))
         .collect()
 }
 

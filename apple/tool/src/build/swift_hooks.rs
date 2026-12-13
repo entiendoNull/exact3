@@ -572,7 +572,7 @@ impl SwiftHooks {
             };
             let _ = writeln!(
                 out,
-                "  @MainActor func gestureFace(_ id: UInt32) {{ guard let view = views[id], let s = snapshot else {{ return }}; let row: ExactSceneGesture? = s.row(id, .gesture); let dsl: String? = row.map {{ _ in stringBytes {{ exact_snapshot_side_text(s.raw, SceneTable.gesture.rawValue, UInt64(id), $0) }} }}; ExactGestureBridge.sync(view, in: self, nodeId: UInt64(id), dsl: dsl, paintLayer: {paint}{commit_arg}, styleMask: row?.style_mask ?? 0, tx: Double(row?.tx ?? 0), ty: Double(row?.ty ?? 0), scale: Double(row?.scale ?? 1), rotate: Double(row?.rotate ?? 0), opacity: Double(row?.opacity ?? 1), height: Double(row?.height ?? 0)) }}"
+                "  @MainActor func gestureFace(_ id: UInt32) {{ guard let view = views[id], let s = snapshot else {{ return }}; let row: ExactSceneGesture? = s.row(id, .gesture); let dsl: String? = row.map {{ _ in stringBytes {{ exact_snapshot_side_text(s.raw, SceneTable.gesture.rawValue, UInt64(id), $0) }} }}; ExactGestureBridge.sync(view, in: self, nodeId: UInt64(id), dsl: dsl, paintLayer: {paint}{commit_arg}, styleMask: row?.style_mask ?? 0, tx: Double(row?.tx ?? 0), ty: Double(row?.ty ?? 0), scale: Double(row?.scale ?? 1), rotate: Double(row?.rotate ?? 0), opacity: Double(row?.opacity ?? 1), height: Double(row?.height ?? 0), targetDepth: row?.target_depth ?? 0) }}"
             );
             let _ = writeln!(
                 out,
@@ -960,10 +960,24 @@ impl SwiftHooks {
                 out,
                 "@inline(__always) func isSceneScrollSurface(_ view: UIView) -> Bool {{ {surface} }}"
             );
-            let gesture = if self.gestures {
-                "view.gestureRecognizers?.contains(where: { $0 is ExactGestureBridge || $0 is ExactReorderRecognizer }) == true"
+            let mut kinds = vec![];
+            if self.gestures {
+                kinds.extend([
+                    "$0 is ExactGestureBridge",
+                    "$0 is ExactReorderRecognizer",
+                    "$0 is ExactHeightDrag",
+                ]);
+            }
+            if self.transform {
+                kinds.push("$0 is ScrollPolicyPan");
+            }
+            let gesture = if kinds.is_empty() {
+                "false".to_owned()
             } else {
-                "false"
+                format!(
+                    "view.gestureRecognizers?.contains(where: {{ {} }}) == true",
+                    kinds.join(" || ")
+                )
             };
             let _ = writeln!(
                 out,

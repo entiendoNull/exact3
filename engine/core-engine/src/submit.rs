@@ -429,6 +429,7 @@ where
                         | exact_scene::NativeEvent::DetentRelease
                         | exact_scene::NativeEvent::HeightRelease
                         | exact_scene::NativeEvent::TransformRelease
+                        | exact_scene::NativeEvent::TransformGeometry
                         | exact_scene::NativeEvent::DoubleTap
                         | exact_scene::NativeEvent::LongPress
                         | exact_scene::NativeEvent::PanRelease

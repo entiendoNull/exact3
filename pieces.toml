@@ -218,6 +218,7 @@ grow = [
   [21, "Resume a pending game scale when its canvas regains its size"],
   [45, "Publish independent keyboard outlines and track the pressed cursor on opted-in world canvases"],
   [333, "Deliver typed events in order and format a selected live reply with the shared reader (LLP 1016.000 D2 and LLP 1264.002 D4)."],
+  [69, "Deliver photo geometry and release to the handle, present on its own ancestor and publish the browser platform fact (LLP 1241)."],
 ]
 
 [[piece]]
@@ -609,6 +610,7 @@ grow = [
   [8, "Release keyboard input when a worker key handler finishes (LLP 1250.001 D3)."],
   [39, "Skip a second window wake after an acknowledged frame when no key is waiting (LLP 1250.001 D3)."],
   [27, "Coalesce UIKit owner samples per pane and validate the latest mount before reading geometry (LLP 1245.000 S3)."],
+  [287, "Apply continuous corners, transitions, scale, scroll policies and ancestor drag handles through optional UIKit presenters (LLP 1215.003 and 1245.000)."],
 ]
 
 [[piece]]

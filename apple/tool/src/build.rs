@@ -627,7 +627,11 @@ fn build_at(
         if box_shadow {
             sources.push(root().join("apple/shadow/BoxShadowHost.swift"));
         }
-        let uses_transform = exact_core_link::plan_uses_translate(&plan);
+        let uses_transform = exact_core_link::plan_uses_translate(&plan)
+            || plan
+                .bindings
+                .iter()
+                .any(|b| exact_core_plan::presentation::selects(&b));
         transform = !canvas && (resident.is_some() || uses_transform);
         if transform {
             sources.push(root().join("apple/transform/TransformHost.swift"));

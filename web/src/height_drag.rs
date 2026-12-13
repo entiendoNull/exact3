@@ -229,7 +229,7 @@ impl Shape {
             css.push(',');
         }
         Ok(format!(
-            ":where([data-exact-height-handle]){{touch-action:pan-x pinch-zoom}}[data-exact-hold-height]{{transition:{css}height 0s!important}}"
+            ":where([data-exact-height-target]){{box-sizing:border-box}}:where([data-exact-height-handle]){{touch-action:pan-x pinch-zoom}}[data-exact-hold-height]{{transition:{css}height 0s!important}}"
         ))
     }
 

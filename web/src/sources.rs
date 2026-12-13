@@ -1099,7 +1099,9 @@ pub(crate) fn keyed_row(plan: &Plan, row: &exact_plan::ResourcesRow) -> Checked<
 pub(crate) fn platform(plan: &Plan, row: &exact_plan::ResourcesRow) -> bool {
     matches!(
         plan.str(row.source),
-        exact_plan_analysis::viewport::SOURCE | crate::wall_time::SOURCE
+        exact_plan_analysis::viewport::SOURCE
+            | crate::wall_time::SOURCE
+            | exact_plan_analysis::page::SOURCE
     )
 }
 pub(crate) fn platforms(plan: &Plan) -> bool {
@@ -1161,7 +1163,9 @@ pub(crate) fn omit_unread_viewport(plan: &mut exact_plan::Plan) {
             if read.contains(&id)
                 || !matches!(
                     plan.str(row.source),
-                    exact_plan_analysis::viewport::SOURCE | crate::wall_time::SOURCE
+                    exact_plan_analysis::viewport::SOURCE
+                        | crate::wall_time::SOURCE
+                        | exact_plan_analysis::page::SOURCE
                 )
             {
                 let index = next;
@@ -1196,6 +1200,10 @@ pub(crate) fn viewport_admit(
     embedded: bool,
 ) -> Result<(), (exact_plan::StrId, String)> {
     for row in plan.resources.iter().filter(|r| platform(plan, r)) {
+        if plan.str(row.source) == exact_plan_analysis::page::SOURCE {
+            viewport_rows::page_platform(plan, row).map_err(|why| (row.name, why))?;
+            continue;
+        }
         if embedded && plan.str(row.source) == crate::wall_time::SOURCE {
             return Err((
                 row.name,

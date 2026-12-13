@@ -426,6 +426,7 @@ where
                     exact_scene::NativeEvent::DetentRelease => EventKind::Detentrelease,
                     exact_scene::NativeEvent::HeightRelease => EventKind::Heightrelease,
                     exact_scene::NativeEvent::TransformRelease => EventKind::Transformrelease,
+                    exact_scene::NativeEvent::TransformGeometry => EventKind::Transformgeometry,
                     exact_scene::NativeEvent::DoubleTap => EventKind::Dblclick,
                     exact_scene::NativeEvent::LongPress => EventKind::Longpress,
                     exact_scene::NativeEvent::PanRelease => EventKind::Panrelease,

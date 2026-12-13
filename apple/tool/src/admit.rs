@@ -51,7 +51,11 @@ pub fn admit_ios_plan(
         refusals.push(IosAdmissionRefusal {
             key: Some(format!("host.ios.node.{site}.style.{name}")),
             message: format!("UIKit cannot present {name} on plan node {site}"),
-            guidance: Some(format!("remove {name} from this node")),
+            guidance: Some(if name.ends_with("DragFor") {
+                format!("Give {name} one literal ancestor id and bind its release action on the handle. A photo also needs transformgeometry and a clipping parent.")
+            } else {
+                format!("remove {name} from this node")
+            }),
         });
     }
     if is_origin {

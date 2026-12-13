@@ -43,6 +43,44 @@ recognizer is disabled in this pass. Entry content uses its outlet's visible saf
 area. UIKit's pushed controllers extend beneath the bar by default; the applier
 places content in their safe area and resizes the engine to that content rectangle.
 
+## Styles and handles shared with web
+
+In a standalone iOS app, `overflow-wrap="anywhere"` selects Tier 2 for text
+measurement and drawing. A single `corner-shape="squircle"` or
+`corner-shape="-exact-continuous"` uses UIKit’s continuous corner curve with
+the authored radius. Use `round` for circular arcs. The continuous curve
+approximates a CSS squircle.
+
+Use numeric `scale` for a uniform transform around the center. The compositor
+applies translation independently. A literal transition can name `scale`,
+`opacity`, `translate` or `height`. Give the properties the same duration
+and easing. Use `linear`, `ease`, `ease-in`, `ease-out` or `ease-in-out` without
+a delay. Initial presentation and Reduce Motion apply the target immediately.
+For example, `transition="scale 150ms ease, opacity 150ms ease"` fades and
+scales a card. Height animates the layer while layout uses the new height.
+
+On a handle, `touch-action` controls which pans the enclosing scroll view
+can take. Choose `auto`, `none`, `pan-x` or `pan-y`. For a sheet, put
+`heightDragFor="sheet" heightrelease=release` inside an ancestor with
+`id="sheet" height=sheetPx box-sizing="border-box"`. An upward drag grows it.
+The action receives the height and its velocity in points per second. Set
+`sheetPx` to the chosen height in that action.
+
+For a photo, place the moving box inside a clipping box. Give the moving
+box a literal id and put a handle with `transformDragFor` naming that id
+inside it. Bind both actions on the handle. `transformgeometry` receives
+clip width, clip height, photo width and photo height on mount and resize.
+`transformrelease` receives x, y, scale and the three corresponding velocities.
+The handle looks up its own ancestors, so another visit with the same id
+cannot receive the drag. For release alone, use `gesture="photo-transform()"`
+on the moving element.
+
+Declare `type Page = { platform: string }` and
+`resource page = exactPage() as shape Page` to read `page.platform`.
+iOS returns `"ios"`, macOS returns `"macos"`, Android returns `"android"`
+and the browser returns `"web"`. The web declaration currently supports
+this field alone on an unconditional resource.
+
 ## Core Haptics patterns on iOS
 
 Bind a cue to an [Apple Haptic and Audio Pattern (AHAP)](https://developer.apple.com/documentation/corehaptics/representing-haptic-patterns-in-ahap-files)

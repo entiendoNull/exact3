@@ -539,11 +539,17 @@ pub(super) fn shortcut_prop(properties: &exact_core::scene_delta::Properties) ->
 pub(super) fn transform_row(
     node: u32,
     paint: Option<&exact_core_plan::paint::PaintInputs<'_>>,
+    policy: exact_core_plan::presentation::Presentation,
 ) -> Option<exact_scene::Transform> {
-    let paint = paint?;
-    let [tx, ty] = paint.translate.unwrap_or([0.0, 0.0]);
-    let [tx_pct, ty_pct] = paint.translate_percent.unwrap_or([0.0, 0.0]);
-    let tz = paint.translate_z.unwrap_or(0.0);
+    let scale = paint
+        .and_then(|p| p.scale)
+        .filter(|n| n.is_finite())
+        .unwrap_or(1.0);
+    let [tx, ty] = paint.and_then(|p| p.translate).unwrap_or([0.0, 0.0]);
+    let [tx_pct, ty_pct] = paint
+        .and_then(|p| p.translate_percent)
+        .unwrap_or([0.0, 0.0]);
+    let tz = paint.and_then(|p| p.translate_z).unwrap_or(0.0);
     let clean = |v: f32| if v.is_finite() { v } else { 0.0 };
     let (tx, ty, tx_pct, ty_pct, tz) = (
         clean(tx),
@@ -552,11 +558,29 @@ pub(super) fn transform_row(
         clean(ty_pct),
         clean(tz),
     );
-    if tx == 0.0 && ty == 0.0 && tx_pct == 0.0 && ty_pct == 0.0 && tz == 0.0 {
+    if tx == 0.0
+        && ty == 0.0
+        && tx_pct == 0.0
+        && ty_pct == 0.0
+        && tz == 0.0
+        && scale == 1.0
+        && !policy.styled()
+    {
         return None;
     }
     Some(exact_scene::Transform::new(
-        node, tx, ty, tx_pct, ty_pct, tz,
+        node,
+        tx,
+        ty,
+        tx_pct,
+        ty_pct,
+        tz,
+        scale,
+        policy.continuous.into(),
+        policy.touch,
+        policy.transitions,
+        policy.duration,
+        policy.curve,
     ))
 }
 

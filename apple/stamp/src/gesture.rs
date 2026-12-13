@@ -15,7 +15,12 @@ pub fn needs_gesture_bridge(plan: &Plan) -> bool {
             b.kind == BindingKind::Prop
                 && matches!(
                     PropId::from_wire(b.id),
-                    Some(PropId::ReorderFor | PropId::ReorderGroup)
+                    Some(
+                        PropId::ReorderFor
+                            | PropId::ReorderGroup
+                            | PropId::TransformDragFor
+                            | PropId::HeightDragFor
+                    )
                 )
         })
 }

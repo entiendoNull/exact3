@@ -264,7 +264,7 @@ fn grouped_row_uses_native_paragraph_and_cleared_shape() {
     assert!(!crate::selection::typography(&plain));
 
     for (style, missing) in [
-        ("corner-shape=\"squircle\"", "corner_shape"),
+        ("corner-shape=\"bevel\"", "corner_shape"),
         ("overflow-wrap=\"anywhere\"", "overflow_wrap"),
         ("hyphens=\"none\"", "hyphens"),
     ] {
@@ -285,4 +285,26 @@ fn grouped_row_uses_native_paragraph_and_cleared_shape() {
             "{style}"
         );
     }
+}
+
+#[test]
+fn a_sheet_binds_its_ancestor_and_rejects_unavailable_timing() {
+    let source = r#"component App:
+  state h = 200
+  action release(height: number, velocity: number):
+    h = height
+  view:
+    column id="sheet" height=h transition="height 250ms ease-out" corner-shape="-exact-continuous":
+      column:
+        column heightDragFor="sheet" heightrelease=release touch-action="pan-x"
+"#;
+    let plan = contract::compile(source).unwrap();
+    assert!(style_refusals(&plan).is_empty());
+    assert!(exact_apple_stamp::gesture::needs_gesture_bridge(&plan));
+    let rows = exact_core_plan::presentation::resolve(&plan);
+    assert!(rows[0].target && rows[0].continuous);
+    assert_eq!((rows[0].transitions, rows[0].duration), (8, 0.25));
+    assert_eq!((rows[2].depth, rows[2].touch), (2, 2));
+    let delayed = contract::compile(&source.replace("ease-out", "ease-out 200ms")).unwrap();
+    assert_eq!(style_refusals(&delayed), vec![(0, "transition")]);
 }

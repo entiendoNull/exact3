@@ -11,6 +11,8 @@ pub mod vocab;
 use vocab::no_std_prelude::*;
 mod catalog;
 pub mod native_tables;
+#[cfg(not(exact_core_no_std))]
+pub mod presentation;
 /// The suffix of the census and ledger recorded for the selected admission catalogue.
 pub use catalog::CATALOGUE;
 /// Whether the selected scene catalogue publishes image nodes.

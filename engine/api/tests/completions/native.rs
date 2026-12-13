@@ -102,6 +102,7 @@ fn legacy_native_identity_matrix() {
             | NativeEvent::DetentRelease
             | NativeEvent::HeightRelease
             | NativeEvent::TransformRelease
+            | NativeEvent::TransformGeometry
             | NativeEvent::DoubleTap
             | NativeEvent::LongPress
             | NativeEvent::PanRelease
