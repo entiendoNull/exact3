@@ -3,11 +3,6 @@ use alloc::{collections::BTreeSet, string::String, vec::Vec};
 use exact_plan::{BindingKind, Code, EventKind, MutationMode, Opcode, Plan, StrId};
 use exact_schema::{PropId, StyleId};
 
-/// Commands whose host is an AppKit window. Bare focus is shared with other hosts.
-pub fn appkit_command(name: &str) -> bool {
-    matches!(name, "hideWindow" | "setWindowOpacity" | "exitFullscreen")
-}
-
 /// Inspect the command name and argument count, including compiled action bodies.
 pub fn any_command(plan: &Plan, mut pred: impl FnMut(&str, u64) -> bool) -> bool {
     let (mut hit, mut scan) = (false, Scan::default());

@@ -5,6 +5,11 @@
 use crate::vocab::no_std_prelude::*;
 use exact_core::{layout_seam::LayoutKind, style_ir::StylePropId as P};
 
+/// Commands whose host is an AppKit window. Bare focus is shared with other hosts.
+pub fn appkit_command(name: &str) -> bool {
+    matches!(name, "hideWindow" | "setWindowOpacity" | "exitFullscreen")
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum Lower {
     Metadata,

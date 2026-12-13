@@ -43,9 +43,9 @@ pub use panels::{native_bar, tabs};
 mod queries;
 #[cfg(not(exact_core_no_std))]
 pub use queries::{
-    any_command, app_source_names, app_sources, appkit_command, back_guards_required,
-    dialog_commands_required, haptic_commands_required, has_app_sources, list_seek_required,
-    needs_dialogs, never_wakes, root_font_command_required, surface_resource_reads,
+    any_command, app_source_names, app_sources, back_guards_required, dialog_commands_required,
+    haptic_commands_required, has_app_sources, list_seek_required, needs_dialogs, never_wakes,
+    root_font_command_required, surface_resource_reads,
 };
 mod regions;
 mod sites;
@@ -333,6 +333,7 @@ impl Links {
 pub mod lists;
 mod rows;
 mod support;
+pub use support::appkit_command;
 mod tags;
 mod terminal;
 mod translate;
