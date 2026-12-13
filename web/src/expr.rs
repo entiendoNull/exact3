@@ -1060,6 +1060,9 @@ fn lower_checked(
                     let name = plan.str(exact_plan::StrId(i.args[1] as u32));
                     if let Some(call) = plan.facts.modules.call(plan, name, &args)? {
                         statements.push_str(&format!("moduleSend({id},{call});"));
+                    } else if plan.facts.app_module.has_source(name) {
+                        let args = crate::app_data::esm::source_arguments(plan, name, &args)?;
+                        statements.push_str(&format!("send({id},{},[{args}]);", quote(name)));
                     } else {
                         let source = plan
                             .fetches

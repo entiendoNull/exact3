@@ -6,7 +6,6 @@ use crate::{
     resource::{quote, slots, view},
     window_mode,
 };
-use exact_plan::bytecode::instructions;
 use exact_plan::{Opcode, TypeKind};
 type Checked<T> = Result<T, String>;
 
@@ -72,25 +71,7 @@ pub(crate) fn script(
     {
         return Err("mutation routes".into());
     }
-    let mut reply_source = false;
-    for action in &plan.actions {
-        let ops = instructions(plan.code(action.body))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| format!("{e:?}"))?;
-        let sends = ops.iter().any(|i| i.op == Opcode::Send);
-        reply_source |= sends;
-        if sends
-            && ops.iter().any(|i| {
-                i.op == Opcode::StoreSlot
-                    && plan.mutations.iter().any(|m| m.slot.0 == i.args[0] as u32)
-            })
-        {
-            return Err(
-                "mutation actions cannot mix sends and mutation assignments; put the assignment in a separate action"
-                    .into(),
-            );
-        }
-    }
+    let (mut reply_source, app_mutations) = host::mutation_sends(plan)?;
     let full_plan;
     let cap_plan = if plan.facts.tx_split {
         full_plan = plan.selection();
@@ -470,6 +451,7 @@ pub(crate) fn script(
             crate::resource::sources::extended(plan),
             crate::resource::sources::keyed(plan),
             has_kept,
+            app_mutations,
             plan.facts
                 .drawings
                 .enabled()

@@ -826,28 +826,35 @@ pub(crate) fn encode_arg(
     })
 }
 
-pub(crate) fn arguments(plan: &Plan, row: &ResourcesRow) -> Result<String, String> {
-    let source_name = plan.str(row.source);
+pub(crate) fn source_arguments(
+    plan: &Plan,
+    source_name: &str,
+    args: &[String],
+) -> Result<String, String> {
     let source_row = plan
         .sources
         .iter()
         .find(|s| plan.str(s.name) == source_name)
-        .ok_or("app.ts resource source declaration")?;
-    Ok(row
+        .ok_or("app.ts source declaration")?;
+    if args.len() != source_row.params.len as usize {
+        return Err(format!("app.ts source {source_name} argument count"));
+    }
+    Ok(source_row
+        .params
+        .iter()
+        .zip(args)
+        .map(|(id, arg)| encode_arg(plan, plan.source_params[id.0 as usize].ty, arg, 0))
+        .collect::<Result<Vec<_>, _>>()?
+        .join(","))
+}
+
+pub(crate) fn arguments(plan: &Plan, row: &ResourcesRow) -> Result<String, String> {
+    let args = row
         .args
         .iter()
-        .enumerate()
-        .map(|(i, arg_id)| {
-            let raw = crate::expr::expr(plan, plan.arg(arg_id).expr)?;
-            if let Some(pid) = source_row.params.iter().nth(i) {
-                let pty = plan.source_params[pid.0 as usize].ty;
-                encode_arg(plan, pty, &raw, 0)
-            } else {
-                Ok(raw)
-            }
-        })
-        .collect::<Result<Vec<_>, String>>()?
-        .join(","))
+        .map(|id| crate::expr::expr(plan, plan.arg(id).expr))
+        .collect::<Result<Vec<_>, _>>()?;
+    source_arguments(plan, plan.str(row.source), &args)
 }
 
 /// Emit the `resources[i]` table entry for a resource backed by `app.ts` ESM.

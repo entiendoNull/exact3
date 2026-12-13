@@ -188,6 +188,7 @@ grow = [
   [14, "Deliver the context menu event with optional pointer records and accepted default cancellation."],
   [1, "Identify style rows printed together in the generated web reference."],
   [-46, "Resolve web command refusals from compiler spans and remove the dialog source reparser."],
+  [55, "Send typed mutation arguments to pure TypeScript exports and settle replies through the session."],
 ]
 
 [[piece]]
