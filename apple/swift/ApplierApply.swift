@@ -934,6 +934,7 @@ extension SessionView {
         (parent, frame.origin.x) = (c.view, frame.origin.x + rect.minX)
         frame.origin.y += rect.minY
       }
+      if parent == nil { parent = resultParent(self, id) }
       if parent == nil { entryPlacement(id) }
     #endif
     while parent == nil && at >= 0 {
@@ -945,7 +946,8 @@ extension SessionView {
             x: frame.origin.x + CGFloat(node.x), y: frame.origin.y + CGFloat(node.y))
         }
         #if NAVIGATION
-          entryPlacement(UInt32(at))
+          parent = resultParent(self, UInt32(at))
+          if parent == nil { entryPlacement(UInt32(at)) }
         #endif
       }
       at = snapshot.parent(at)

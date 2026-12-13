@@ -867,3 +867,39 @@ component App:
         );
     }
 }
+
+#[test]
+fn detail_search_links_the_result_controller_only_when_requested() {
+    for (request, selected) in [("", false), ("searchResultsPlacement=\"detail\"", true)] {
+        let plan = contract::compile(&format!(
+            r#"
+routes nav:
+  home "/"
+component App:
+  view:
+    main navigationBack="back":
+      header:
+        input type="search" aria-label="Find" aria-controls="matches" {request}
+      column id="matches":
+        text "Results"
+"#
+        ))
+        .unwrap();
+        let mut hooks = SwiftHooks {
+            owner: super::owner_policy(&plan),
+            field: true,
+            window_host: true,
+            ..Default::default()
+        };
+        let mut sources = Vec::new();
+        hooks.select_header_search(crate::selection::header_search(&plan), &mut sources);
+        let mut links = String::new();
+        hooks.emit(&mut links);
+        assert_eq!(
+            sources.iter().any(|p| p.ends_with("SearchResults.swift")),
+            selected
+        );
+        assert_eq!(links.contains("func resultParent("), !selected);
+        assert!(links.contains("func usesOwnerKeyboard("));
+    }
+}

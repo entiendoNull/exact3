@@ -101,15 +101,21 @@ private final class SearchEvents: NSObject, UISearchBarDelegate, UISearchControl
     if host.fieldValues[id] == nil, bar.searchTextField.markedTextRange == nil { draft = text }
     observeCommit(bar)
     host.edit(bar.searchTextField)
+    revealSearchResults(host, bar)
   }
 
   func searchBarCancelButtonClicked(_ bar: UISearchBar) {
     cancelled = true
   }
 
+  func didPresentSearchController(_ controller: UISearchController) {
+    if let host = current(controller.searchBar) { layoutSearchPanes(host) }
+  }
+
   func didDismissSearchController(_ controller: UISearchController) {
     let bar = controller.searchBar
     guard let host = current(bar) else { return }
+    layoutSearchPanes(host)
     if let value = host.fieldValues[id] ?? draft, bar.searchTextField.markedTextRange == nil {
       bar.text = value
     }
@@ -177,11 +183,12 @@ func prepareHeaderSearch(
 ) {
   guard
     changed || revision.header.whole != 0 || !revision.chrome_items.isEmpty
-      || !revision.chrome.isEmpty
+      || !revision.chrome.isEmpty || replacedSearchRoot(host, scene)
       || revision.removals.contains(where: {
         $0.table == SceneTable.chromeitem.rawValue || $0.table == SceneTable.chrome.rawValue
       })
   else { return }
+  defer { bindSearchPanes(host, scene, &geometry) }
   for entry in scene.entries {
     guard let controller = host.controllers[entry.visit] else { continue }
     let item = controller.navigationItem
@@ -203,6 +210,9 @@ func prepareHeaderSearch(
       if id == field?.node && old.events.generation == field?.generation,
         old.events.current(old.searchBar) != nil
       {
+        // The header stays covered by native chrome while its route moves
+        // behind a detail or becomes interactive again in a separate column.
+        if changed { gates.insert(id) }
         continue
       }
       old.events.host = nil

@@ -386,6 +386,16 @@ extension SessionView: UINavigationControllerDelegate, UISheetPresentationContro
     let outlet = modals.outlets.removeValue(forKey: group) ?? 0
     if !installing { postBack(outlet, dismissModal: (rootVisit, UInt32(max(1, rows.count)))) }
   }
+  static func changesNavigation(from old: ExactSceneEntry, to entry: ExactSceneEntry) -> Bool {
+    #if NATIVE_HINTS
+      if old.presented_stack != entry.presented_stack { return true }
+    #endif
+    return old.node != entry.node || old.outlet != entry.outlet
+      || old.presentation != entry.presentation || old.route != entry.route
+      || old.modal_group != entry.modal_group || old.stackOrder != entry.stackOrder
+      || old.column != entry.column || old.backGuarded != entry.backGuarded
+  }
+
   #if BACK_GUARDS
     func finishGuardedPops() {
       let pops = pendingGuardedPops
@@ -472,13 +482,7 @@ extension SessionView: UINavigationControllerDelegate, UISheetPresentationContro
         start: exact_snapshot_entries(snapshot.raw, &count), count: count)
       return entries.contains { entry in
         guard let old = rows.first(where: { $0.visit == entry.visit }) else { return true }
-        #if NATIVE_HINTS
-          if old.presented_stack != entry.presented_stack { return true }
-        #endif
-        return old.node != entry.node || old.outlet != entry.outlet
-          || old.presentation != entry.presentation || old.route != entry.route
-          || old.modal_group != entry.modal_group || old.stackOrder != entry.stackOrder
-          || old.backGuarded != entry.backGuarded
+        return Self.changesNavigation(from: old, to: entry)
       }
     }
 
@@ -549,6 +553,7 @@ extension SessionView: UINavigationControllerDelegate, UISheetPresentationContro
     }
   #endif
   func layoutEntries() {
+    defer { layoutSearchPanes(self) }
     #if DEVELOPMENT && OBSERVATION
       let countCoverWork = argument("--viewport-cover-work") != nil
       #if VIEWPORT
@@ -600,6 +605,7 @@ extension SessionView: UINavigationControllerDelegate, UISheetPresentationContro
             max(0, bounds.maxY - frame.minY))
         #endif
       }
+      frame = searchSidebar(self, outlet, frame)
       #if ROUTED_PAINT
         if installing {
           if let parent = nav.view.superview { nav.view.frame = convert(frame, to: parent) }

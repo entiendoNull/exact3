@@ -282,6 +282,7 @@ pub(crate) struct OwnerPolicy {
     pub enabled: bool,
     pub keep_height: bool,
     pub owner_keyboard: bool,
+    pub search_detail: bool,
     pub inset_padding: bool,
     pub routed: bool,
 }
@@ -313,6 +314,11 @@ pub(crate) fn owner_policy(plan: &exact_plan::Plan) -> OwnerPolicy {
         enabled: widget.is_some() || local || owner_keyboard,
         routed,
         owner_keyboard,
+        search_detail: owner_keyboard
+            && plan.bindings.iter().any(|b| {
+                b.kind == exact_plan::BindingKind::Prop
+                    && b.id == exact_schema::PropId::SearchResultsPlacement as u16
+            }),
         inset_padding: local
             || crate::selection::style_reads(plan, |s| s.contains("env(safe-area-inset-")),
         keep_height: owner_keyboard
@@ -322,6 +328,16 @@ pub(crate) fn owner_policy(plan: &exact_plan::Plan) -> OwnerPolicy {
 
 pub(super) fn emit_owner_hooks(out: &mut String, hooks: &super::SwiftHooks) {
     let owner = hooks.owner.enabled;
+    if !(hooks.header_search && hooks.owner.search_detail) {
+        out.push_str(r#"@MainActor @inline(__always) func bindSearchPanes(_ host: SessionView, _ scene: Snapshot, _ geometry: inout [UInt32]) {}
+@MainActor @inline(__always) func resultParent(_ host: SessionView, _ id: UInt32) -> UIView? { nil }
+@MainActor @inline(__always) func replacedSearchRoot(_ host: SessionView, _ scene: Snapshot) -> Bool { false }
+@MainActor @inline(__always) func layoutSearchPanes(_ host: SessionView) {}
+@MainActor @inline(__always) func reportSearchKeyboards(_ host: SessionView) {}
+@MainActor @inline(__always) func revealSearchResults(_ host: SessionView, _ bar: UISearchBar) {}
+@MainActor @inline(__always) func searchSidebar(_ host: SessionView, _ outlet: UInt32, _ frame: CGRect) -> CGRect { frame }
+"#);
+    }
     if owner && hooks.window_host && hooks.owner.routed {
         out.push_str("@MainActor func usesOwnerViewport(_ view: SessionView) -> Bool { true }\n");
     }
@@ -329,6 +345,7 @@ pub(super) fn emit_owner_hooks(out: &mut String, hooks: &super::SwiftHooks) {
         out.push_str(
             r#"@MainActor func usesOwnerKeyboard(_ view: SessionView) -> Bool { true }
 @MainActor func refreshOwnerKeyboards(_ view: SessionView) {
+  reportSearchKeyboards(view)
   for controller in view.controllers.values {
     if let content = controller.viewIfLoaded as? SceneContent, content.window != nil {
       view.scheduleOwnerReport(content)

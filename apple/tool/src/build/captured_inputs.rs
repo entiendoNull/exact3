@@ -714,6 +714,9 @@ impl super::swift_hooks::SwiftHooks {
             search && self.field && self.window_host && !self.worker_engine && !self.canvas;
         if self.header_search {
             sources.push(crate::root().join("apple/swift/HeaderSearch.swift"));
+            if self.owner.search_detail {
+                sources.push(crate::root().join("apple/swift/SearchResults.swift"));
+            }
         }
     }
 }

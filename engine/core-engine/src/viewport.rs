@@ -177,13 +177,23 @@ where
         let Some(row) = reader.get(slot) else {
             return Verdict::AppRefused;
         };
-        if row.layout.and_then(|l| l.parent).is_none()
-            || !matches!(
-                row.properties
-                    .owned(exact_core::scene_delta::StringProperty::NavigationKey),
-                Ok(Some(_))
-            )
-        {
+        let mounted = matches!(
+            row.properties
+                .owned(exact_core::scene_delta::StringProperty::NavigationKey),
+            Ok(Some(_))
+        );
+        #[cfg(exact_native)]
+        let mounted = mounted
+            || (next.is_none() && session.has_content_owner(slot))
+            || (owner.node != 0
+                && self
+                    .view
+                    .scene
+                    .snapshot()
+                    .rows::<exact_scene::ChromeItem>()
+                    .values()
+                    .any(|(item, _)| item.results == owner.node));
+        if !mounted || row.layout.and_then(|l| l.parent).is_none() {
             return Verdict::AppRefused;
         }
         let epoch = reader.epoch();

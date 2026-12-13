@@ -75,6 +75,8 @@ func exact_session_dismiss_modal(_ raw: UnsafeMutableRawPointer?, _ visit: UInt6
 func exact_session_back(_ raw: UnsafeMutableRawPointer?) -> Bool { true }
 
 @MainActor @inline(__always)
+func layoutSearchPanes(_ host: SessionView) {}
+func searchSidebar(_ host: SessionView, _ outlet: UInt32, _ frame: CGRect) -> CGRect { frame }
 func sceneContentDidLayoutHook(_ view: SessionView, _ content: UIView) {
   if let c = content as? SceneContent { view.sceneContentDidLayout(c) }
 }
@@ -208,6 +210,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     if shouldRun("push") && !shouldRun("present") {
       let snap = Snapshot()
       let detail = ExactSceneEntry(visit: 4, node: 40, outlet: 100, order: 1)
+      var secondary = detail
+      secondary.column = 1
+      check(!SessionView.changesNavigation(from: detail, to: detail), "unchanged visit moved")
+      check(SessionView.changesNavigation(from: secondary, to: detail), "missed collapse")
+      check(SessionView.changesNavigation(from: detail, to: secondary), "missed expansion")
       let next = ExactSceneEntry(visit: 5, node: 50, outlet: 100, order: 2)
       host.snapshot = snap
       snap.all = [100, 10, 40, 50]

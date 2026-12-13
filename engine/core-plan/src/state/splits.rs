@@ -121,6 +121,14 @@ impl<const DATA: bool, const SELECT: u32> super::Session<DATA, SELECT> {
         exact_schema::safe_area::Ignore::from_plan(self.plan.str(exact_plan::StrId(word)))
     }
 
+    /// A detached result controller may withdraw only an allocation it held.
+    pub fn has_content_owner(&self, slot: SlotId) -> bool {
+        self.state
+            .as_ref()
+            .and_then(|s| s.split_saved_styles.saved.get(&slot))
+            .is_some_and(|pane| pane.owner.is_some())
+    }
+
     /// Stage one mounted route's allocation in the same transaction as layout.
     pub fn update_owner(
         &mut self,
