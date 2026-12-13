@@ -524,6 +524,93 @@ fn local_wheel_accumulates_fractional_travel_without_a_lock() {
 }
 
 #[test]
+fn wheel_travel_axis_records_a_signed_pulse_beside_directional_actions() {
+    use exact_game_core::{InputKind, Player};
+
+    let journal = |parts: &[([f64; 2], [f64; 2])], captured: bool| {
+        let mut game = page();
+        let mut table = bindings();
+        table
+            .bind_axis(Player(0), "zoom", "WheelTravel", Default::default())
+            .unwrap();
+        assert!(table.wants_wheel(Player(0)));
+        assert_eq!(
+            exact_game_input::Bindings::parse(&table.to_text()).unwrap(),
+            table
+        );
+        table.bind_action(Player(0), "cycle", "WheelDown").unwrap();
+        game.shared().rebind(table).unwrap();
+        let _record = game.shared().sim().unwrap().record_inputs();
+        assert_eq!(devices::pointer(&mut game, [20., 30.], [0., 0.], 0), 0);
+        if captured {
+            assert_eq!(devices::lock(&mut game, true), 0);
+        }
+        for (delta, factor) in parts {
+            if captured {
+                game.shared().wheel_pixels(*delta, 1. / factor[0]).unwrap();
+            } else {
+                assert_eq!(devices::canvas_wheel(&mut game, *delta, *factor), 0);
+            }
+        }
+        run(&mut game, 1);
+        let events = game.shared().sim().unwrap().inputs_queued(0).unwrap();
+        assert!(events
+            .iter()
+            .any(|(_, e)| matches!(e.kind, InputKind::Pointer(_))));
+        let mut replay = support::field(Args::default());
+        for (_, event) in &events {
+            replay.input(event.clone()).unwrap();
+        }
+        for _ in 0..2 {
+            replay.advance(1, &Default::default());
+            assert_eq!(replay.hash(), game.shared().hash().unwrap());
+            run(&mut game, 1);
+        }
+        events
+            .into_iter()
+            .filter_map(|(_, event)| match &event.kind {
+                InputKind::Axis(name, _) if name == "zoom" => Some(event),
+                InputKind::Pressed(name) | InputKind::Released(name) if name == "cycle" => {
+                    Some(event)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let canvas = |parts: &[([f64; 2], [f64; 2])]| journal(parts, false);
+    let pixels = canvas(&[([0., 100.], [1. / 16.; 2])]);
+    let lines = canvas(&[([0., 7.], [1.; 2]), ([0., -0.75], [1.; 2])]);
+    let page = canvas(&[([0., 0.125], [50.; 2])]);
+    assert_eq!(pixels, lines);
+    assert_eq!(pixels, page);
+    assert_eq!(pixels, journal(&[([0., 100.], [1. / 16.; 2])], true));
+    let axis = |events: &[exact_game_core::InputEvent]| {
+        events
+            .iter()
+            .filter_map(|e| match e.kind {
+                InputKind::Axis(_, value) => Some((e.at.0, value)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let zoom = axis(&pixels);
+    assert_eq!(zoom.len(), 2);
+    assert_eq!(zoom[0].1, [0., -6.25]);
+    assert_eq!(zoom[1], (zoom[0].0 + 1, [0.; 2]));
+    assert_eq!(
+        pixels
+            .iter()
+            .filter(|e| matches!(e.kind, InputKind::Pressed(_)))
+            .count(),
+        1
+    );
+    let fine = canvas(&[([-0.25, -0.5], [1.; 2])]);
+    assert_eq!(axis(&fine)[0].1, [-0.25, 0.5]);
+    assert_eq!(fine.len(), 2);
+    assert!(canvas(&[([0., 1.], [1.; 2]), ([0., -1.], [1.; 2])]).is_empty());
+}
+
+#[test]
 fn mixed_wheel_partitions_at_one_and_a_half_scale() {
     for parts in [
         vec![(12., 24.), (0.5, 1.)],
