@@ -49,6 +49,7 @@ mod grouped;
 pub(crate) mod head;
 mod height_drag;
 pub(crate) mod img_dims;
+mod keyframes;
 pub(crate) mod leaf_updates;
 mod list_maximum;
 pub(crate) mod lowering;
@@ -1180,6 +1181,7 @@ fn prepare_inner(
         }
         layout_css.push_str(html_css(&census.pointer.css, HtmlCss::StyleElement).as_ref());
         layout_css.push_str(html_css(&page.part_style, HtmlCss::StyleElement).as_ref());
+        layout_css.push_str(html_css(&page.animation_style, HtmlCss::StyleElement).as_ref());
         layout_css.push_str(html_css(&page.grouped_style, HtmlCss::StyleElement).as_ref());
         layout_css.push_str(html_css(&page.drag_style, HtmlCss::StyleElement).as_ref());
         if page.destructive_ink {

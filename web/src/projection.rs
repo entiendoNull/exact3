@@ -65,6 +65,7 @@ pub(crate) struct Page {
     pub split_style: String,
     pub grouped_style: String,
     pub part_style: String,
+    pub animation_style: String,
     pub paired_paint: bool,
     pub destructive_ink: bool,
     pub head: exact_plan_kernel_helpers::head::Head,
@@ -315,10 +316,10 @@ pub(crate) fn project_plan<'p>(
         })
         .collect();
     if style_candidate {
-        plan.facts.live_shadow = runner
+        plan.facts.live_style_choice = runner
             .roots()
             .iter()
-            .any(|root| mounted_live_shadow(runner.view_node(*root).unwrap(), runner, &plan));
+            .any(|root| mounted_live_style_choice(runner.view_node(*root).unwrap(), runner, &plan));
         plan.facts.live_length = crate::bindings::reachable_length(&plan);
     }
     census.live_style |= plan.facts.local_style_turn();
@@ -519,6 +520,7 @@ pub(crate) fn project_plan<'p>(
     }
     page.html.push_str(&page.activation);
     page.control_needs = crate::control::needs(plan, context.map, context.app);
+    page.animation_style = crate::keyframes::stylesheet(plan);
     page.part_style = plan.facts.part_rules.borrow().iter().cloned().collect();
     context.census.local_insets |= plan.facts.local_insets.get();
     Ok(page)
@@ -603,7 +605,7 @@ fn viewport_inputs(plan: &crate::plan::Plan, codes: &mut Vec<exact_plan::Code>) 
     }
 }
 
-fn mounted_live_shadow(
+fn mounted_live_style_choice(
     node: SsrNode<'_>,
     runner: &DevStyleSnapshot,
     plan: &crate::plan::Plan,
@@ -618,10 +620,10 @@ fn mounted_live_shadow(
         plan.node(site)
             .bindings
             .iter()
-            .any(|id| crate::resource::live_shadow_binding(plan, &plan.binding(id)))
+            .any(|id| crate::bindings::styles::live_choice(plan, &plan.binding(id)))
     }) || node
         .child_nodes()
-        .any(|child| mounted_live_shadow(child, runner, plan))
+        .any(|child| mounted_live_style_choice(child, runner, plan))
 }
 
 fn emit(

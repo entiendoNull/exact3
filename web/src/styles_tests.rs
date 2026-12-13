@@ -85,6 +85,7 @@ fn values(id: StyleId, printer: Printer) -> Vec<(String, String)> {
         Fill | Stroke | StopColor | FloodColor | LightingColor => {
             return quoted(&["red", "#008000", "currentcolor", "none"])
         }
+        Animation => return quoted(&["none", "probe 1s linear paused"]),
         Filter => return quoted(&["none", "blur(2px)", "contrast(1.5) saturate(0.5)"]),
         Rotate => return quoted(&["none", "0deg", "45deg", "x 30deg", "1 2 3 20deg"]),
         BackdropFilter => return quoted(&["none", "blur(4px)", "saturate(1.5) blur(2px)"]),
@@ -232,7 +233,9 @@ pub(crate) fn lower(cases: &[Case]) -> (Vec<Outcome>, String) {
     std::fs::copy(hello, temp.join("app.json")).unwrap();
     let mut outcomes: Vec<Option<Outcome>> = cases.iter().map(|_| None).collect();
     let page = loop {
-        let mut source = String::from("component Styles\n  view\n    column\n");
+        let mut source = String::from(
+            "keyframes probe:\n  to opacity=1\ncomponent Styles\n  view\n    column\n",
+        );
         let mut lines = BTreeMap::new();
         for (index, case) in cases
             .iter()
@@ -467,6 +470,12 @@ fn every_row_the_web_does_not_print_says_why() {
 /// The retained seeds: each mutates a printed declaration as a wrong table row would,
 /// and the recorded verdict refuses it. The browser comparison runs the same seeds.
 pub(crate) const SEEDS: &[(&str, &str, &str, &str)] = &[
+    (
+        "a paused animation runs",
+        "animation=\"probe 1s linear paused\"",
+        "paused probe",
+        "running probe",
+    ),
     (
         "lost rotation axis",
         "rotate=\"x 30deg\"",

@@ -260,7 +260,7 @@ pub(crate) fn admit(
     map: &contract::SourceMap,
     app: &Path,
     snapshot: bool,
-    shadow_candidate: bool,
+    style_candidate: bool,
     census: &mut crate::census::Census,
 ) -> Result<(), Box<Diagnostic>> {
     authored_hatches(plan, manifest, map, app, census);
@@ -274,7 +274,7 @@ pub(crate) fn admit(
         return Err(diagnostic.into());
     }
     let live = crate::resource::live(plan, snapshot);
-    if !live && (snapshot || !shadow_candidate) {
+    if !live && (snapshot || !style_candidate) {
         admit_static(plan, map, app, census)?;
     }
     let unsupported_surface = plan.view_nodes().find_map(|(id, n)| {
@@ -327,7 +327,11 @@ pub(crate) fn admit(
             unsupported_surface.map(Source::Node),
         ),
         (!plan.faces.is_empty(), "an external font", None),
-        (!plan.keyframes.is_empty(), "an animation", None),
+        (
+            !plan.keyframes.is_empty() && census.fragment.is_some(),
+            "standalone document scope for CSS keyframes",
+            None,
+        ),
     ];
     for (needed, requirement, source) in requirements {
         if needed {

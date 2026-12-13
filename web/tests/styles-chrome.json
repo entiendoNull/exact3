@@ -3726,6 +3726,24 @@
    "absent": true,
    "inherited": false
   },
+  "animation=\"none\"": {
+   "generated": "animation:none;",
+   "same": true,
+   "absent": false,
+   "inherited": false
+  },
+  "animation=\"probe 1s linear paused\"": {
+   "generated": "animation:1s linear 0s 1 normal none paused probe;",
+   "same": true,
+   "absent": false,
+   "inherited": false
+  },
+  "animation=<absent>": {
+   "generated": "",
+   "same": true,
+   "absent": true,
+   "inherited": false
+  },
   "x=12": {
    "generated": "width:50px;height:40px;x:12px;",
    "same": true,

@@ -84,12 +84,10 @@ pub(crate) fn transactional(plan: &Plan) -> bool {
 pub(crate) fn shadow_binding(b: &exact_plan::BindingsRow) -> bool {
     b.kind == BindingKind::Style && b.id == exact_kernel_style::StyleId::BoxShadow as u16
 }
-pub(crate) fn live_shadow_binding(plan: &Plan, b: &exact_plan::BindingsRow) -> bool {
-    shadow_binding(b) && crate::active::reads_state(plan, b.expr)
-}
 pub(crate) fn has_live_style(plan: &Plan) -> bool {
-    plan.view_bindings()
-        .any(|b| live_shadow_binding(plan, &b) || crate::bindings::live_length(plan, &b))
+    plan.view_bindings().any(|b| {
+        crate::bindings::styles::live_choice(plan, &b) || crate::bindings::live_length(plan, &b)
+    })
 }
 fn transactional_fact(plan: &Plan) -> bool {
     crate::height_drag::releases(plan)

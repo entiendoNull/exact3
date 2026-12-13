@@ -179,7 +179,7 @@ pub(crate) struct Facts {
     pub(crate) window_pins: OnceCell<bool>,
     pub(crate) list_windows: OnceCell<BTreeMap<usize, crate::list_window::Window>>,
     pub(crate) ink_boundaries: OnceCell<Result<Vec<crate::mode::Ink>, String>>,
-    pub(crate) live_shadow: bool,
+    pub(crate) live_style_choice: bool,
     pub(crate) live_length: bool,
     pub(crate) dead_length_arms: Rc<OnceCell<BTreeSet<exact_plan::ArmsId>>>,
     pub(crate) height_drag: OnceCell<Option<crate::height_drag::Shape>>,
@@ -250,7 +250,7 @@ impl Facts {
         target.modules = self.modules.clone();
         target.app_module = self.app_module.clone();
         target.motion = self.motion.clone();
-        target.live_shadow = self.live_shadow;
+        target.live_style_choice = self.live_style_choice;
         target.viewport_bake = self.viewport_bake.clone();
         target.route_arms = self.route_arms.clone();
         target.authored_tab_keys = self.authored_tab_keys.clone();
@@ -263,7 +263,7 @@ impl Facts {
     }
 
     pub(crate) fn local_style_turn(&self) -> bool {
-        self.live_shadow || self.live_length
+        self.live_style_choice || self.live_length
     }
 }
 
