@@ -213,8 +213,8 @@ pub fn expand_file(file: &File) -> (Cow<'_, File>, Vec<SyntaxError>) {
             continue;
         }
         let mut cx = Cx {
-            actions: &c.actions,
-            component: Some(c),
+            actions: by_name(&c.actions),
+            local: true,
             records: &records,
             writes: &writes,
             tags: ('s', 'v'),
@@ -259,8 +259,8 @@ pub(super) fn resolve(
         .map(|(span, _)| *span)
         .collect();
     let mut cx = Cx {
-        actions: &originals,
-        component: None,
+        actions: by_name(&originals),
+        local: false,
         records,
         writes: &writes,
         tags: ('t', 'u'),
@@ -577,13 +577,29 @@ fn dedup(errors: &mut Vec<SyntaxError>) {
     errors.retain(|e| seen.insert((e.span, e.id, e.message.clone())));
 }
 
+#[derive(Clone, Copy)]
+struct Callee<'a> {
+    action: &'a Action,
+    /// The first step on the current path with this name, if any.
+    start: Option<usize>,
+}
+
+/// Keep the first declaration on a duplicate, as the lookup before expansion does.
+fn by_name(actions: &[Action]) -> BTreeMap<&str, Callee<'_>> {
+    let mut named = BTreeMap::new();
+    for action in actions {
+        named.entry(action.name.as_str()).or_insert(Callee {
+            action,
+            start: None,
+        });
+    }
+    named
+}
+
 struct Cx<'a> {
-    /// The actions a call may name: the component's (step 1), or the
-    /// expanded root's (step 2).
-    actions: &'a [Action],
-    /// Step 1's component: a statement naming one of its actions is a call.
-    /// Step 2 expands only the calls lifting marked.
-    component: Option<&'a Component>,
+    actions: BTreeMap<&'a str, Callee<'a>>,
+    /// Step 1 recognizes local calls. Step 2 expands only the calls lifting marked.
+    local: bool,
     records: &'a BTreeSet<String>,
     writes: &'a BTreeSet<Span>,
     /// The letters a callee's parameters and binders are renamed with:
@@ -601,12 +617,32 @@ struct Cx<'a> {
 }
 
 impl Cx<'_> {
+    fn calls_local(&self, name: &str) -> bool {
+        self.local && !HOST_COMMANDS.contains(&name) && self.actions.contains_key(name)
+    }
+
     /// `action`'s body with its calls expanded.
     fn action(&mut self, action: &Action) -> Vec<Stmt> {
-        self.path = vec![action.name.clone()];
         self.size = size(&action.body);
         self.over = false;
-        self.block(&action.body)
+        self.expand(&action.name, &action.body)
+    }
+
+    /// A lifted body can repeat a name. Keep the outermost step for the cycle diagnostic.
+    fn expand(&mut self, name: &str, body: &[Stmt]) -> Vec<Stmt> {
+        let depth = self.path.len();
+        if let Some(callee) = self.actions.get_mut(name) {
+            callee.start.get_or_insert(depth);
+        }
+        self.path.push(name.to_string());
+        let body = self.block(body);
+        self.path.pop();
+        if let Some(callee) = self.actions.get_mut(name) {
+            if callee.start == Some(depth) {
+                callee.start = None;
+            }
+        }
+        body
     }
 
     fn refuse(&mut self, id: &'static str, message: String, span: Span) {
@@ -662,9 +698,7 @@ impl Cx<'_> {
                     .collect(),
                 span: *span,
             },
-            Stmt::Command { name, args, span }
-                if self.component.is_some_and(|c| calls_own(c, name)) =>
-            {
+            Stmt::Command { name, args, span } if self.calls_local(name) => {
                 self.call(name, args.clone(), args.len(), None, *span)
             }
             Stmt::Call {
@@ -689,10 +723,8 @@ impl Cx<'_> {
                 curried,
                 binding,
                 span,
-            } if self.component.is_none() => {
-                self.path.push(action.clone());
-                let body = self.block(body);
-                self.path.pop();
+            } if !self.local => {
+                let body = self.expand(action, body);
                 Stmt::Call {
                     action: action.clone(),
                     args: args.clone(),
@@ -721,10 +753,10 @@ impl Cx<'_> {
         binding: Option<Span>,
         span: Span,
     ) -> Stmt {
-        let actions = self.actions;
-        let callee = actions.iter().find(|a| a.name == target);
+        let callee = self.actions.get(target).copied();
         let captures = callee.map_or(0, |c| {
-            c.params
+            c.action
+                .params
                 .iter()
                 .take_while(|p| p.name.starts_with(CAPTURE))
                 .count()
@@ -757,7 +789,7 @@ impl Cx<'_> {
             if !seen.insert(name) {
                 continue;
             }
-            let Some(action) = self.actions.iter().find(|a| a.name == name) else {
+            let Some(Callee { action, .. }) = self.actions.get(name) else {
                 continue;
             };
             let mut blocks = vec![action.body.as_slice()];
@@ -768,7 +800,7 @@ impl Cx<'_> {
                             if self.writes.contains(span) {
                                 return Some(*span);
                             }
-                            if self.component.is_some_and(|c| calls_own(c, name)) {
+                            if self.calls_local(name) {
                                 pending.push(name);
                             }
                         }
@@ -797,12 +829,16 @@ impl Cx<'_> {
 
     fn body(
         &mut self,
-        callee: Option<&Action>,
+        callee: Option<Callee<'_>>,
         target: &str,
         args: &[Expr],
         span: Span,
     ) -> Vec<Stmt> {
-        let Some(callee) = callee else {
+        let Some(Callee {
+            action: callee,
+            start,
+        }) = callee
+        else {
             self.refuse(
                 "syntax-call-target",
                 format!("`{target}` is not an action"),
@@ -813,7 +849,7 @@ impl Cx<'_> {
         if self.over {
             return Vec::new();
         }
-        if let Some(start) = self.path.iter().position(|p| p == target) {
+        if let Some(start) = start {
             if let Some(write) = self.recursive_write(start) {
                 self.refuse(
                     "syntax-collection-write-cycle",
@@ -863,9 +899,7 @@ impl Cx<'_> {
             &BTreeMap::new(),
         );
         let own = apart(&own, self.tags.1, self.records, &mut self.fresh);
-        self.path.push(target.to_string());
-        let inner = self.block(&own);
-        self.path.pop();
+        let inner = self.expand(target, &own);
         let mut body: Vec<Stmt> = callee
             .params
             .iter()
