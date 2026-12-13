@@ -26,15 +26,15 @@ pub fn why(site: &Path, element: &str) -> Result<Range, String> {
 }
 
 pub(crate) fn range(map: &contract::SourceMap, node: usize, app: &Path) -> Result<Range, String> {
+    let (file, at) = node_span(map, node)?;
+    location(map, file, at, app)
+}
+
+fn node_span(map: &contract::SourceMap, node: usize) -> Result<(&Path, [u32; 4]), String> {
     let (file, (first, last)) = map
         .node(node)
         .ok_or_else(|| format!("Node {node} has no compiler source range"))?;
-    location(
-        map,
-        file,
-        [first.line, first.col, last.line, last.end_col],
-        app,
-    )
+    Ok((file, [first.line, first.col, last.line, last.end_col]))
 }
 
 pub(crate) fn write(
@@ -138,12 +138,7 @@ fn location(
     at: [u32; 4],
     app: &Path,
 ) -> Result<Range, String> {
-    let (_, text) = map
-        .compiled_sources()
-        .find(|(path, _)| *path == file)
-        .ok_or(
-            "The source range is outside the compiled source set; recompile the current inputs",
-        )?;
+    let text = source(map, file)?;
     let offset = |line: u32, col: u32| {
         let lines = text
             .split_inclusive('\n')
@@ -151,14 +146,90 @@ fn location(
         lines.map(str::len).sum::<usize>() + col.saturating_sub(1) as usize
     };
     let (start, end) = (offset(at[0], at[1]), offset(at[2], at[3]));
-    let display = if file.to_str().is_some_and(|s| s.starts_with("exact:")) {
+    Ok(Range::in_text(display(file, app)?, text, start, end))
+}
+
+fn source<'a>(map: &'a contract::SourceMap, file: &Path) -> Result<&'a str, String> {
+    map.compiled_sources()
+        .find(|(path, _)| *path == file)
+        .map(|(_, text)| text)
+        .ok_or_else(|| {
+            "The source range is outside the compiled source set; recompile the current inputs"
+                .into()
+        })
+}
+
+fn display<'a>(file: &'a Path, app: &Path) -> Result<std::borrow::Cow<'a, str>, String> {
+    Ok(if file.to_str().is_some_and(|s| s.starts_with("exact:")) {
         file.to_string_lossy()
     } else {
         file.strip_prefix(app.parent().unwrap_or(app))
             .map_err(|_| format!("Source {} lies outside the app tree", file.display()))?
             .to_string_lossy()
-    };
-    Ok(Range::in_text(display, text, start, end))
+    })
+}
+
+/// Each projected document uses the same compiler snapshot for every node.
+pub(crate) struct NodeRanges<'a> {
+    map: &'a contract::SourceMap,
+    files: BTreeMap<&'a Path, Lines<'a>>,
+}
+
+impl<'a> NodeRanges<'a> {
+    pub(crate) fn new(map: &'a contract::SourceMap) -> Self {
+        Self {
+            map,
+            files: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn range(&mut self, node: usize, app: &Path) -> Result<Range, String> {
+        use std::collections::btree_map::Entry;
+        let (file, at) = node_span(self.map, node)?;
+        let lines = match self.files.entry(file) {
+            Entry::Occupied(e) => e.into_mut(),
+            Entry::Vacant(e) => e.insert(Lines::new(source(self.map, file)?)),
+        };
+        Ok(lines.range(display(file, app)?, at))
+    }
+}
+
+struct Lines<'a> {
+    text: &'a str,
+    starts: Vec<usize>,
+}
+
+impl<'a> Lines<'a> {
+    fn new(text: &'a str) -> Self {
+        let starts = std::iter::once(0)
+            .chain(text.match_indices('\n').map(|(i, _)| i + 1))
+            .collect();
+        Self { text, starts }
+    }
+
+    fn range(&self, file: impl Into<String>, [line, col, end_line, end_col]: [u32; 4]) -> Range {
+        let start_line = (line.saturating_sub(1) as usize).min(self.starts.len() - 1);
+        let base = self.starts[start_line];
+        let offset = |line: u32, col: u32| {
+            self.starts
+                .get(line.saturating_sub(1) as usize)
+                .copied()
+                .unwrap_or(self.text.len())
+                + col.saturating_sub(1) as usize
+        };
+        // Preserve the diagnostic reader's UTF-8 clamping and character columns
+        // without scanning all preceding lines for each endpoint.
+        let mut range = Range::in_text(
+            file,
+            &self.text[base..],
+            offset(line, col) - base,
+            offset(end_line, end_col).saturating_sub(base),
+        );
+        range.start += base;
+        range.end += base;
+        range.line += start_line;
+        range
+    }
 }
 
 /// Read the same plan-bound compiler table installed by the engine's development host.

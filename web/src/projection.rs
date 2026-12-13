@@ -105,7 +105,7 @@ pub(crate) fn record_region_link(links: &mut Vec<String>, href: &str) {
 struct Context<'a> {
     row_markup: Option<&'a crate::markup::row::Bake>,
     plan: &'a crate::plan::Plan<'a>,
-    map: &'a contract::SourceMap,
+    ranges: provenance::NodeRanges<'a>,
     app: &'a Path,
     routes: &'a [(String, String)],
     census: &'a mut crate::census::Census,
@@ -369,7 +369,7 @@ pub(crate) fn project_plan<'p>(
     let mut context = Context {
         row_markup: row_markup.as_deref(),
         plan,
-        map,
+        ranges: provenance::NodeRanges::new(map),
         app,
         routes,
         census,
@@ -518,7 +518,7 @@ pub(crate) fn project_plan<'p>(
         page.has_inline_script = true;
     }
     page.html.push_str(&page.activation);
-    page.control_needs = crate::control::needs(plan, context.map, context.app);
+    page.control_needs = crate::control::needs(plan, map, context.app);
     page.part_style = plan.facts.part_rules.borrow().iter().cloned().collect();
     context.census.local_insets |= plan.facts.local_insets.get();
     Ok(page)
@@ -685,7 +685,7 @@ fn emit_checked(
     let Context {
         row_markup,
         plan,
-        map,
+        ranges,
         app,
         routes,
         census,
@@ -747,7 +747,7 @@ fn emit_checked(
             .push_str(&format!("<div data-k=\"n{}\"></div>", site.0));
         return Ok(());
     }
-    let range = provenance::range(map, site.0 as usize, app).map_err(unsupported)?;
+    let range = ranges.range(site.0 as usize, app).map_err(unsupported)?;
     let needs = |e| unsupported(format!("Node {} needs {e}", site.0)).range(range.clone());
     if node.node_type == NodeType::Head {
         for (id, _) in node.props.iter() {
