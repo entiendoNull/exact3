@@ -1087,6 +1087,31 @@ impl<const SELECT: u32> Sites<SELECT> {
                 exact_schema::apple_symbol_name
             };
             if let Some(image) = row.image(resolve).map_err(fault)? {
+                // A native caption has no independent image box. Its glyph
+                // still has its own point size and weight beside the title.
+                if image.kind == 2 {
+                    if let Some(layout) = row.layout.filter(|l| {
+                        l.parent
+                            .and_then(|p| self.site(core, p))
+                            .is_some_and(|(k, _)| k == Kind::Button)
+                    }) {
+                        if layout.text.font() {
+                            side(sides, Font::new(node, layout.text.size(layout.font_size)));
+                        }
+                        let weight = layout.text.scene_weight(false);
+                        if weight != 0 {
+                            side(
+                                sides,
+                                TextStyle {
+                                    node,
+                                    weight: weight.into(),
+                                    own_weight: layout.text.own_weight().into(),
+                                    ..Default::default()
+                                },
+                            );
+                        }
+                    }
+                }
                 insert(
                     sides,
                     exact_scene::ImageSource::new(node, image.kind),

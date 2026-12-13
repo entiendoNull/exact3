@@ -511,7 +511,11 @@ impl SwiftHooks {
             out,
             "  @inline(__always) func controlFace(_ id: UInt32) {{ {} {} }}",
             if self.field { "fieldFace(id);" } else { "" },
-            if self.button { "buttonFace(id)" } else { "" }
+            match (self.button, self.images) {
+                (true, true) => "buttonFace(id, symbolSource: buttonSymbol)",
+                (true, false) => "buttonFace(id)",
+                _ => "",
+            }
         );
         if !self.text_styles {
             out.push_str("  @inline(__always) func styledFont(_ id: UInt32, _ font: UIFont) -> UIFont { font }\n");

@@ -535,6 +535,7 @@ grow = [
   [89, "Visit Table::Reorder rows through exact_snapshot_visit_reorders and its generated exact_images_snapshot_visit_reorders export so exact_gesture_reorder_sync_snapshot never casts opaque snapshot pointers across crate boundaries (LLP 1215.004, P9, P11, P12)."],
   [-28, "Use the compiler’s original collection declaration range during Apple product selection."],
   [23, "Transfer the window font environment to the Apple worker (LLP 1250.001 D1 and LLP 1252 section 8)."],
+  [51, "Preserve embedded accessibility and bind native button symbols with the current caption (LLP 1245.000 S3)."],
 ]
 
 [[piece]]
@@ -812,6 +813,7 @@ grow = [
   [11, "Share installation-directory admission between collection startup and product checks."],
   [161, "Evaluate CSS container dimensions from the fixed pane axes before layout (LLP 1263.000 D4)."],
   [18, "Report the binding behind an admission refusal while inspecting the plan."],
+  [23, "Preserve separate size and weight for native symbol captions (LLP 1245.000 S3)."],
 ]
 
 [[piece]]
