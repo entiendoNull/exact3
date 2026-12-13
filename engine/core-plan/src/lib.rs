@@ -174,29 +174,7 @@ impl Links {
             }
         }) | (if self.run.is_some() { STATEFUL } else { 0 })
             | (if self.columns.is_some() { CARRIED } else { 0 })
-            | (self.property_mask
-                & (PROPERTY_WORDS
-                    | LISTS
-                    | WINDOWS
-                    | CENTERED_CAPTION
-                    | IMAGES
-                    | ROOT_FONT
-                    | SCROLL_ACTIONS
-                    | TIMERS
-                    | CONTROLS
-                    | HOST_COMMANDS
-                    | HIDDEN_TEXT
-                    | UNREAD_ROWS
-                    | DELIVERED
-                    | GUARD_CALLS
-                    | DISPLAY_TOGGLE
-                    | OPTIONAL_DISPLAY
-                    | NATIVE_BAR
-                    | PAINT_ORDER
-                    | VIEWPORT_MINIMA
-                    | TABS
-                    | DECODE_COMPONENTS
-                    | COMPONENTS))
+            | (self.property_mask & links::PROPERTY_SELECTION)
             | (if matches!(self.data, Some(d) if d.schedule) {
                 SCHEDULED
             } else {

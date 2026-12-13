@@ -815,6 +815,7 @@ grow = [
   [18, "Report the binding behind an admission refusal while inspecting the plan."],
   [23, "Preserve separate size and weight for native symbol captions (LLP 1245.000 S3)."],
   [101, "Select and deliver typed scroll actions after movement (LLP 1172.002 and LLP 1252 section 8)."],
+  [-36, "Select native scroll callbacks and hidden text independently while keeping target colour admission out of the executable mask."],
 ]
 
 [[piece]]
